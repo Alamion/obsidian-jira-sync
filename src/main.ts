@@ -21,6 +21,7 @@ import { checkMigrateSettings } from './tools/migrateSettings';
 
 export default class JiraPlugin extends Plugin {
 	settings!: JiraSettingsInterface;
+	private settingsSaveChain: Promise<void> = Promise.resolve();
 
 	// In-memory cache for instant access during synchronization
 	private issueKeyToFilePathCache: Map<string, string> = new Map();
@@ -62,27 +63,37 @@ export default class JiraPlugin extends Plugin {
 
 		// TODO: Cancel and delete migration check in future (approximately 2026-2027)
 		const { result: migratedData, changed: migrationChanged } = checkMigrateSettings(old_data);
+		const defaults: JiraSettingsInterface = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
 
 		this.settings = {
-			...DEFAULT_SETTINGS,
+			...defaults,
 			...migratedData,
 			fieldMapping: {
-				...DEFAULT_SETTINGS.fieldMapping,
+				...defaults.fieldMapping,
 				...(migratedData?.fieldMapping || {}),
 			},
 		};
+		const { result: normalizedData, changed: normalizationChanged } = checkMigrateSettings(this.settings);
+		this.settings = normalizedData;
 
 		this.settings.fieldMapping.fieldMappings = await transform_string_to_functions_mappings(
 			this.settings.fieldMapping.fieldMappingsStrings,
 		);
 
-		if (migrationChanged) {
+		if (migrationChanged || normalizationChanged) {
 			await this.saveSettings();
 		}
 	}
 
-	async saveSettings() {
-		await this.saveData(this.settings);
+	saveSettings(update?: (settings: JiraSettingsInterface) => Partial<JiraSettingsInterface>): Promise<void> {
+		const save = this.settingsSaveChain.then(async () => {
+			const changes = update?.(this.settings);
+			const snapshot: JiraSettingsInterface = JSON.parse(JSON.stringify({ ...this.settings, ...changes }));
+			await this.saveData(snapshot);
+			if (changes) Object.assign(this.settings, changes);
+		});
+		this.settingsSaveChain = save.catch(() => {});
+		return save;
 	}
 
 	private initializeCache() {

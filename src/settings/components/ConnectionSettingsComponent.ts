@@ -3,6 +3,7 @@ import { useTranslations } from '../../localization/translator';
 import { SettingsComponent, SettingsComponentProps } from '../../interfaces/settingsTypes';
 import { fetchSelf } from '../../api';
 import { debugLog } from '../../tools/debugLogging';
+import { createConnectionId } from '../../tools/migrateSettings';
 
 const t = useTranslations('settings.connection').t;
 
@@ -57,22 +58,28 @@ export class ConnectionSettingsComponent implements SettingsComponent {
 					.setButtonText('+')
 					.setTooltip(t('add_connection'))
 					.onClick(async () => {
-						const newConnection = {
-							name: this.getNextConnectionName(),
-							authMethod: 'bearer' as const,
-							apiToken: '',
-							username: '',
-							email: '',
-							password: '',
-							jiraUrl: '',
-							apiVersion: '2' as const,
-							jqlPresets: [],
-							lastJqlQuery: '',
-							sessionCookie: '',
-						};
-						plugin.settings.connections.push(newConnection);
-						plugin.settings.currentConnectionIndex = plugin.settings.connections.length - 1;
-						await plugin.saveSettings();
+						await plugin.saveSettings((settings) => {
+							const newConnection = {
+								connectionId: createConnectionId(
+									new Set(settings.connections.map((connection) => connection.connectionId)),
+								),
+								name: this.getNextConnectionName(),
+								authMethod: 'bearer' as const,
+								apiToken: '',
+								username: '',
+								email: '',
+								password: '',
+								jiraUrl: '',
+								apiVersion: '2' as const,
+								jqlPresets: [],
+								lastJqlQuery: '',
+								sessionCookie: '',
+							};
+							return {
+								connections: [...settings.connections, newConnection],
+								currentConnectionIndex: settings.connections.length,
+							};
+						});
 						this.populateConnectionDropdown(this.connectionDropdown);
 						this.refreshFields();
 					});

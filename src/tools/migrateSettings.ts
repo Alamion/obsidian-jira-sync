@@ -4,11 +4,38 @@ import {
 	GlobalSettingsInterface,
 	TimekeepSettingsInterface,
 } from '../settings/default';
+import type { KanbanStoreV1 } from '../interfaces/kanban';
+
+let fallbackIdSequence = 0;
+
+export function createConnectionId(existingIds: ReadonlySet<string> = new Set()): string {
+	for (let attempt = 0; attempt < 8; attempt++) {
+		const id = globalThis.crypto?.randomUUID?.();
+		if (id && !existingIds.has(id)) return id;
+		if (!id) break;
+	}
+	let id: string;
+	do {
+		const random = globalThis.crypto?.getRandomValues
+			? Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(16)).join('-')
+			: `${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+		id = `connection-${Date.now().toString(36)}-${(++fallbackIdSequence).toString(36)}-${random}`;
+	} while (existingIds.has(id));
+	return id;
+}
+
+export function isSupportedKanbanStore<T>(store: unknown): store is KanbanStoreV1<T> {
+	if (!store || typeof store !== 'object') return false;
+	return 'schemaVersion' in store && store.schemaVersion === 1 && 'entries' in store && Array.isArray(store.entries);
+}
 
 export function checkMigrateSettings(data: any): { result: any; changed: boolean } {
 	if (!data || typeof data !== 'object') return { result: data, changed: false };
 
 	const result = { ...data };
+	for (const key of ['connection', 'global', 'fieldMapping', 'timekeep']) {
+		if (result[key] && typeof result[key] === 'object') result[key] = { ...result[key] };
+	}
 	let data_changed = false;
 
 	// Migrate root-level connection fields
@@ -76,6 +103,7 @@ export function checkMigrateSettings(data: any): { result: any; changed: boolean
 	if (result.connection && !result.connections) {
 		result.connections = [
 			{
+				...result.connection,
 				name: result.connection.name || 'Connection 1',
 				jiraUrl: result.connection.jiraUrl || '',
 				apiVersion: result.connection.apiVersion || '2',
@@ -84,8 +112,8 @@ export function checkMigrateSettings(data: any): { result: any; changed: boolean
 				username: result.connection.username || '',
 				email: result.connection.email || '',
 				password: result.connection.password || '',
-				jqlPresets: [],
-				lastJqlQuery: '',
+				jqlPresets: result.connection.jqlPresets || [],
+				lastJqlQuery: result.connection.lastJqlQuery || '',
 			},
 		];
 		result.currentConnectionIndex = 0;
@@ -95,7 +123,20 @@ export function checkMigrateSettings(data: any): { result: any; changed: boolean
 
 	// Ensure all connections have jqlPresets and lastJqlQuery
 	if (result.connections && Array.isArray(result.connections)) {
+		result.connections = result.connections.map((connection: ConnectionSettingsInterface) => ({ ...connection }));
+		const reservedIds = new Set<string>(
+			result.connections
+				.map((connection: ConnectionSettingsInterface) => connection.connectionId)
+				.filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0),
+		);
+		const seenIds = new Set<string>();
 		for (const conn of result.connections) {
+			if (typeof conn.connectionId !== 'string' || !conn.connectionId.trim() || seenIds.has(conn.connectionId)) {
+				conn.connectionId = createConnectionId(reservedIds);
+				reservedIds.add(conn.connectionId);
+				data_changed = true;
+			}
+			seenIds.add(conn.connectionId);
 			if (!('jqlPresets' in conn)) {
 				conn.jqlPresets = [];
 				data_changed = true;
@@ -104,6 +145,12 @@ export function checkMigrateSettings(data: any): { result: any; changed: boolean
 				conn.lastJqlQuery = '';
 				data_changed = true;
 			}
+		}
+	}
+	for (const key of ['pendingKanbanSync', 'outdatedKanbanStatus']) {
+		if (result[key] === undefined) {
+			result[key] = { schemaVersion: 1, entries: [] };
+			data_changed = true;
 		}
 	}
 

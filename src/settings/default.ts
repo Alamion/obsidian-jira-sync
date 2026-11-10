@@ -1,4 +1,5 @@
 import { FieldMapping } from '../default/obsidianJiraFieldsMapping';
+import type { KanbanStore, OutdatedStatusDiagnosticV1, PendingKanbanSyncV1 } from '../interfaces/kanban';
 
 export interface JQLPreset {
 	name: string;
@@ -6,6 +7,7 @@ export interface JQLPreset {
 }
 
 export interface ConnectionSettingsInterface {
+	connectionId: string;
 	name: string;
 	jiraUrl: string;
 	apiVersion: '2' | '3';
@@ -64,6 +66,8 @@ export interface JiraSettingsInterface {
 
 	sessionCookieName: string;
 	issueKeyToFilePathCache: Record<string, string>;
+	pendingKanbanSync: KanbanStore<PendingKanbanSyncV1>;
+	outdatedKanbanStatus: KanbanStore<OutdatedStatusDiagnosticV1>;
 }
 
 export const DEFAULT_SETTINGS: JiraSettingsInterface = {
@@ -78,6 +82,7 @@ export const DEFAULT_SETTINGS: JiraSettingsInterface = {
 
 	connections: [
 		{
+			connectionId: '',
 			name: 'Connection 1',
 			authMethod: 'bearer',
 			apiToken: '',
@@ -119,4 +124,6 @@ export const DEFAULT_SETTINGS: JiraSettingsInterface = {
 
 	sessionCookieName: 'JSESSIONID',
 	issueKeyToFilePathCache: {},
+	pendingKanbanSync: { schemaVersion: 1, entries: [] },
+	outdatedKanbanStatus: { schemaVersion: 1, entries: [] },
 };
