@@ -1,9 +1,229 @@
 import JiraPlugin from '../main';
 import { JiraIssue, JiraTransitionType } from '../interfaces';
-import { baseRequest, sanitizeObject } from './base';
+import { baseRequest, sanitizeObject, ScopedRequestError } from './base';
+import type { RequestContext } from '../interfaces/kanban';
+import {
+	canonicalUser,
+	isRecord,
+	isSupportedMoveField,
+	type CanonicalUser,
+	type FieldEditMetadata,
+	type TransitionOffer,
+} from '../kanban/movePermissions';
 import { Notice } from 'obsidian';
 import { chunkArray, createLimiter } from '../tools/asyncLimiter';
 import { markdownToAdf } from '../tools/markdownToAdf';
+
+function scopedIssuePath(issueKey: string): string {
+	if (!/^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(issueKey)) throw new ScopedRequestError('blocked', 'invalid-issue-key');
+	return `/issue/${encodeURIComponent(issueKey)}`;
+}
+
+function invalidMetadata(): never {
+	throw new ScopedRequestError('blocked', 'invalid-jira-metadata');
+}
+
+function fieldMetadata(value: unknown): FieldEditMetadata {
+	if (!isRecord(value)) return invalidMetadata();
+	const schema = isRecord(value.schema) ? value.schema : undefined;
+	return {
+		name: typeof value.name === 'string' ? value.name : undefined,
+		required: typeof value.required === 'boolean' ? value.required : undefined,
+		operations:
+			Array.isArray(value.operations) && value.operations.every((operation) => typeof operation === 'string')
+				? value.operations
+				: undefined,
+		allowedValues: Array.isArray(value.allowedValues) ? value.allowedValues : undefined,
+		clearable: typeof value.clearable === 'boolean' ? value.clearable : undefined,
+		hasDefaultValue: typeof value.hasDefaultValue === 'boolean' ? value.hasDefaultValue : undefined,
+		schema: schema
+			? {
+					type: typeof schema.type === 'string' ? schema.type : undefined,
+					items: typeof schema.items === 'string' ? schema.items : undefined,
+					system: typeof schema.system === 'string' ? schema.system : undefined,
+					custom: typeof schema.custom === 'string' ? schema.custom : undefined,
+				}
+			: undefined,
+	};
+}
+
+export async function fetchIssueFields(
+	plugin: JiraPlugin,
+	issueKey: string,
+	fields: readonly string[],
+	context: RequestContext,
+): Promise<{ key: string; fields: Record<string, unknown> }> {
+	if (!fields.length || fields.some((field) => !/^[A-Za-z][A-Za-z0-9_]*$/.test(field)))
+		throw new ScopedRequestError('blocked', 'invalid-read-fields');
+	const result: unknown = await baseRequest(
+		plugin,
+		'get',
+		scopedIssuePath(issueKey),
+		undefined,
+		{ fields: [...new Set(fields)].join(',') },
+		1,
+		context,
+	);
+	if (!isRecord(result) || result.key !== issueKey || !isRecord(result.fields)) return invalidMetadata();
+	return { key: issueKey, fields: result.fields };
+}
+
+export async function fetchDetailedTransitions(
+	plugin: JiraPlugin,
+	issueKey: string,
+	context: RequestContext,
+	generation: number,
+): Promise<TransitionOffer[]> {
+	const result: unknown = await baseRequest(
+		plugin,
+		'get',
+		`${scopedIssuePath(issueKey)}/transitions`,
+		undefined,
+		{ expand: 'transitions.fields' },
+		1,
+		context,
+	);
+	if (!isRecord(result) || !Array.isArray(result.transitions)) return invalidMetadata();
+	return result.transitions.map((value: unknown): TransitionOffer => {
+		if (
+			!isRecord(value) ||
+			typeof value.id !== 'string' ||
+			!value.id ||
+			typeof value.name !== 'string' ||
+			!isRecord(value.to) ||
+			typeof value.to.id !== 'string' ||
+			typeof value.to.name !== 'string'
+		)
+			return invalidMetadata();
+		if ('fields' in value && !isRecord(value.fields)) return invalidMetadata();
+		const category = isRecord(value.to.statusCategory) ? value.to.statusCategory : undefined;
+		return {
+			connectionId: context.connectionId,
+			issueKey,
+			generation,
+			actionId: value.id,
+			actionName: value.name,
+			destination: {
+				id: value.to.id,
+				name: value.to.name,
+				statusCategory: category
+					? {
+							id:
+								typeof category.id === 'number' || typeof category.id === 'string'
+									? category.id
+									: undefined,
+							key: typeof category.key === 'string' ? category.key : undefined,
+							name: typeof category.name === 'string' ? category.name : undefined,
+						}
+					: undefined,
+			},
+			hasScreen: typeof value.hasScreen === 'boolean' ? value.hasScreen : undefined,
+			fields: isRecord(value.fields)
+				? Object.fromEntries(Object.entries(value.fields).map(([key, field]) => [key, fieldMetadata(field)]))
+				: undefined,
+		};
+	});
+}
+
+export async function fetchIssueEditMetadata(
+	plugin: JiraPlugin,
+	issueKey: string,
+	context: RequestContext,
+): Promise<Record<string, FieldEditMetadata>> {
+	const result: unknown = await baseRequest(
+		plugin,
+		'get',
+		`${scopedIssuePath(issueKey)}/editmeta`,
+		undefined,
+		undefined,
+		1,
+		context,
+	);
+	if (!isRecord(result) || !isRecord(result.fields)) return invalidMetadata();
+	return Object.fromEntries(Object.entries(result.fields).map(([key, value]) => [key, fieldMetadata(value)]));
+}
+
+export async function fetchAssignableUsers(
+	plugin: JiraPlugin,
+	issueKey: string,
+	query: string,
+	identityKind: CanonicalUser['kind'],
+	context: RequestContext,
+): Promise<CanonicalUser[]> {
+	scopedIssuePath(issueKey);
+	if (!query.trim() || query.length > 256) throw new ScopedRequestError('blocked', 'invalid-user-query');
+	const result: unknown = await baseRequest(
+		plugin,
+		'get',
+		'/user/assignable/search',
+		undefined,
+		{
+			issueKey,
+			[identityKind === 'cloud' ? 'query' : 'username']: query,
+		},
+		1,
+		context,
+	);
+	if (!Array.isArray(result)) return invalidMetadata();
+	return result
+		.map(canonicalUser)
+		.filter((user): user is CanonicalUser => user !== null && user.kind === identityKind);
+}
+
+export async function postIssueTransition(
+	plugin: JiraPlugin,
+	issueKey: string,
+	actionId: string,
+	context: RequestContext,
+): Promise<null> {
+	if (!actionId.trim() || actionId.length > 128 || Array.from(actionId).some((char) => char.charCodeAt(0) < 32))
+		throw new ScopedRequestError('blocked', 'invalid-transition-id');
+	await baseRequest(
+		plugin,
+		'post',
+		`${scopedIssuePath(issueKey)}/transitions`,
+		JSON.stringify({ transition: { id: actionId } }),
+		undefined,
+		1,
+		context,
+	);
+	return null;
+}
+
+export async function putIssueField(
+	plugin: JiraPlugin,
+	issueKey: string,
+	field: string,
+	value: unknown,
+	context: RequestContext,
+): Promise<null> {
+	const objectTarget =
+		isRecord(value) &&
+		Object.keys(value).length === 1 &&
+		Object.entries(value).every(
+			([key, entry]) =>
+				(field === 'assignee' ? ['accountId', 'name', 'key'].includes(key) : key === 'id') &&
+				typeof entry === 'string' &&
+				entry.trim().length > 0,
+		);
+	const scalarTarget =
+		/^customfield_\d+$/.test(field) &&
+		((typeof value === 'string' && value.trim().length > 0) ||
+			typeof value === 'boolean' ||
+			(typeof value === 'number' && Number.isFinite(value)));
+	if (!isSupportedMoveField(field) || !(value === null || objectTarget || scalarTarget))
+		throw new ScopedRequestError('blocked', 'invalid-field-target');
+	await baseRequest(
+		plugin,
+		'put',
+		scopedIssuePath(issueKey),
+		JSON.stringify({ fields: { [field]: value } }),
+		undefined,
+		1,
+		context,
+	);
+	return null;
+}
 
 /**
  * Fetch an issue from Jira by its key

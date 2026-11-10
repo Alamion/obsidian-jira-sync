@@ -58,3 +58,7 @@ open-web-link: 'Open web link: {value}'
 open-note-link: 'Open note: {value}'
 move-to: Move to…
 move-unavailable: Moving cards is not available yet.
+auth:
+    missing-credentials: Configure credentials for this board's Jira connection.
+    session-expired: The Jira session expired. Sign in to this board's connection again.
+    authentication-failed: Authentication failed for this board's Jira connection.

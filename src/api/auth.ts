@@ -1,8 +1,52 @@
 import { Notice, requestUrl } from 'obsidian';
 import JiraPlugin from '../main';
+import type { RequestContext, ScopedAuthError } from '../interfaces/kanban';
+import { resolveContextConnection } from '../tools/kanbanConnection';
+
+export class ScopedAuthenticationError extends Error implements ScopedAuthError {
+	readonly kind = 'scoped-auth-error';
+	constructor(readonly code: ScopedAuthError['code']) {
+		super(code);
+	}
+}
+
+export function scopedAuthMessageKey(error: ScopedAuthError): `auth.${ScopedAuthError['code']}` {
+	return `auth.${error.code}`;
+}
+
+async function authenticateScoped(plugin: JiraPlugin, context: RequestContext): Promise<boolean> {
+	const connection = resolveContextConnection(plugin.settings.connections, context);
+	if (!connection.username || !connection.password) throw new ScopedAuthenticationError('session-expired');
+	let cookie: unknown;
+	try {
+		const response = await requestUrl({
+			url: `${context.expectedBaseUrl}/rest/auth/1/session`,
+			method: 'post',
+			body: JSON.stringify({ username: connection.username, password: connection.password }),
+			contentType: 'application/json',
+			headers: { 'Content-type': 'application/json', Origin: new URL(context.expectedBaseUrl).origin },
+			throw: false,
+		});
+		if (response.status < 200 || response.status >= 300) throw new Error();
+		cookie = response.json?.session?.value as unknown;
+		if (typeof cookie !== 'string' || !cookie || /[\r\n;]/.test(cookie)) throw new Error();
+	} catch {
+		throw new ScopedAuthenticationError('authentication-failed');
+	}
+	const current = resolveContextConnection(plugin.settings.connections, context);
+	current.sessionCookie = cookie;
+	try {
+		await plugin.saveSettings();
+	} catch {
+		throw new ScopedAuthenticationError('authentication-failed');
+	}
+	resolveContextConnection(plugin.settings.connections, context);
+	return true;
+}
 
 // Session cookie only
-export async function authenticate(plugin: JiraPlugin): Promise<boolean> {
+export async function authenticate(plugin: JiraPlugin, context?: RequestContext): Promise<boolean> {
+	if (context) return authenticateScoped(plugin, context);
 	try {
 		if (!validateSettings(plugin)) {
 			return false;
@@ -34,7 +78,17 @@ export async function authenticate(plugin: JiraPlugin): Promise<boolean> {
 	}
 }
 
-export function validateSettings(plugin: JiraPlugin): boolean {
+export function validateSettings(plugin: JiraPlugin, context?: RequestContext): boolean {
+	if (context) {
+		const connection = resolveContextConnection(plugin.settings.connections, context);
+		const method = connection.authMethod || 'bearer';
+		const valid =
+			method === 'session'
+				? !!connection.sessionCookie || !!(connection.username && connection.password)
+				: !!connection.apiToken?.trim() && (method !== 'basic' || !!connection.email?.trim());
+		if (!valid) throw new ScopedAuthenticationError('missing-credentials');
+		return true;
+	}
 	const conn = plugin.getCurrentConnection();
 	if (!conn || !conn.jiraUrl) {
 		new Notice('Please configure Jira URL in plugin settings');
@@ -55,7 +109,33 @@ function createBasicAuthHeader(email: string, token: string): string {
 	return `Basic ${base64Credentials}`;
 }
 
-export async function getAuthHeaders(plugin: JiraPlugin): Promise<Record<string, string>> {
+export async function getAuthHeaders(plugin: JiraPlugin, context?: RequestContext): Promise<Record<string, string>> {
+	if (context) {
+		validateSettings(plugin, context);
+		let connection = resolveContextConnection(plugin.settings.connections, context);
+		const headers: Record<string, string> = {
+			'Content-type': 'application/json',
+			Origin: new URL(context.expectedBaseUrl).origin,
+		};
+		if (connection.authMethod === 'session') {
+			if (!connection.sessionCookie) await authenticate(plugin, context);
+			connection = resolveContextConnection(plugin.settings.connections, context);
+			if (/[\r\n;]/.test(connection.sessionCookie) || /[\r\n;=]/.test(plugin.settings.sessionCookieName))
+				throw new ScopedAuthenticationError('authentication-failed');
+			headers.Cookie = `${plugin.settings.sessionCookieName}=${connection.sessionCookie}`;
+		} else {
+			try {
+				headers.Authorization =
+					connection.authMethod === 'basic'
+						? createBasicAuthHeader(connection.email.trim(), connection.apiToken.trim())
+						: `Bearer ${connection.apiToken.trim()}`;
+				if (/[\r\n]/.test(headers.Authorization)) throw new Error();
+			} catch {
+				throw new ScopedAuthenticationError('authentication-failed');
+			}
+		}
+		return headers;
+	}
 	const conn = plugin.getCurrentConnection();
 	if (!conn) throw new Error('No connection configured');
 

@@ -58,3 +58,7 @@ open-web-link: 'Открыть веб-ссылку: {value}'
 open-note-link: 'Открыть заметку: {value}'
 move-to: Переместить в…
 move-unavailable: Перемещение карточек пока недоступно.
+auth:
+    missing-credentials: Настройте учётные данные подключения Jira для этой доски.
+    session-expired: Сессия Jira истекла. Войдите снова в подключение этой доски.
+    authentication-failed: Не удалось выполнить вход в подключение Jira для этой доски.
