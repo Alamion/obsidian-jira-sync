@@ -1,0 +1,138 @@
+# Research: Jira Kanban Board
+
+Date: 2026-11-10. Local code and the [spike findings](../../docs/research/kanban-spike-results.md) establish repository/observed host behavior. Public sources establish API contracts. Recommendations below are design decisions, not tested implementation claims.
+
+## Evidence baseline
+
+- Spike: custom Bases view works on Obsidian 1.15.0; grouping, Values, config.set persistence, independent subtask writes. groupOrder hides unlisted values and creates no empty groups. The early hot-reload warning is qualified by the later verified manual hot-reload plus close/reopen procedure.
+- Installed obsidian.d.ts: BasesView/registerBasesView/onDataUpdated/config.get/set/getOrder/getSort/groupedData are annotated since 1.10.0. Registration returns false if Bases is disabled. Results and entries are replaced on updates. groupBy typing is only `{}`. No color-picker option. createFileForView/evaluated-formula helpers are 1.10.2 and unnecessary.
+- src/api/issues.ts: the brief's “getTransitions” is actually fetchIssueTransitions. It discards target IDs/categories/screens/fields. updateJiraStatus takes a transition ID despite its parameter name. Successful PUT/POST can return 204/null, not the updated issue. Batch/JQL helpers are existing sync infrastructure, not the board source.
+- src/api/base.ts/auth.ts/self.ts and src/main.ts: requests, headers and auth retries use global current connection. fetchSelf is array-typed though `/myself` returns one user. Connections have no stable IDs; the key-only cache cannot establish ownership/duplicates.
+- src/api/base.ts logs requestParams (including Authorization/Cookie) and whole responses; src/tools/debugLogging.ts is always enabled in Obsidian. Scoped requests must omit inherited headers/secrets/raw bodies and unsafe errors (T051); T042 spies on logs for bearer/basic/session success/rejection/retry. src/api/auth.ts authenticate/validateSettings emit hardcoded English Notices: scoped auth returns typed localizable reasons and suppresses helper Notices (T052), with en/ru missing/expired/failed-auth proof in T042/T098. Unscoped behavior is preserved.
+- mapObsidianJiraFields.ts: generic conversion catches/skips errors/null. Generic local sync updates existing fields, skips null clearing and updates body markers. createOrUpdateIssueNote may search/create/open notes. Neither is an appropriate targeted move writer. updateJiraToLocal currently receives no connection context and reads the active API version. fetchAndOpenIssue awaits fetchIssue before createOrUpdateIssueNote calls that writer, and fetchIssue uses configured field selection, which may omit status. Current selection/URL alone cannot establish fetch-time account identity for diagnostic clearance (especially same-URL accounts).
+- Default template has key/summary/status/assignee/tags/description, optional fields are not guaranteed. Parent/type/priority/labels/provenance depend on custom templates. Handle missing properties and expose field selectors, including tags as a label source; do not hydrate every card from Jira.
+- Localization: en/ru YAML sources compile to JSON. Validator logs issues but does not reliably fail its process; inspect output.
+- E2e: separate Xvfb/vault/profile, CDP and reported prior 20/20. Current checks use spike commands and synthetic DragEvents, not Jira-backed gestures, actual color UI, full app restarts or mobile hardware.
+
+## 1. Source filtering and FR-028
+
+**Decision**: Retain native Bases filters for source/folder/general constraints. Add a saved board toolbar for assignee including Me, type, label and free text in jiraKanban.filters. Apply these predicates to the native filtered dataset, then build nesting. OR values within a category; AND categories and native filters. Text is case-insensitive literal substring over key/summary/displayed field text. Empty results keep columns and show No cards match. Explain that source filters can already exclude notes.
+
+Resolve Me through scoped `/myself` per connection on activation. Match exact accountId or server name/key against the selected local assignee property. The default mapping uses `.name`, potentially absent on Cloud; allow explicit per-connection aliases selected from actual note values. Persist aliases in view config for offline filtering. Do not assume configured username/email or equate display names across servers. If identity cannot be resolved, show an action to connect/bind; do not silently interpret Me as All. Missing/unassigned never equals Me. Cache identities in memory per connection/account and invalidate on changes.
+
+**Rationale**: Public Bases APIs do not establish Jira-current-user semantics or the mandatory text toolbar. Saved controls make all FR-028 filters discoverable without hand editing while preserving native filtering.
+
+**Alternatives considered**: Native-only lacks a verified Me/text solution; rewriting native filters for shortcuts risks expression escaping/version coupling and changes to user source filters; JQL violates local-source scope.
+
+## 2. Drag layer and tests
+
+**Decision**: Bundle SortableJS with forceFallback true, cross-column grouping, sort false, handles, links/controls excluded, dragoverBubble false, and touch-only activation delay. Centralize initial adapter constants: 200 ms touch delay, 5 px touch threshold, 4 px fallback tolerance, adjusted from gesture tests. Child pointer/drag/click initiation calls stopPropagation and resolves the nearest card. Only column zones accept status drops; nesting zones never accept re-parenting or accidental status changes.
+
+Start asynchronous permission loading on drag initiation, visibly mark every destination Checking and reject until ready. Sortable onMove is synchronous: consult session permissions only. On drop refresh/validate again. Restore provisional Sortable DOM insertion and render pending state from the authoritative model; a moved child remains nested. Dispose instances/registered listeners on rebuild/unload; defer destructive DOM updates during gestures.
+
+**Rationale**: Sortable documents touch/fallback, handles, cross-list operation, synchronous rejection and destroy. One mouse/touch fallback path can be tested with CDP. [Sortable documentation](https://github.com/SortableJS/Sortable/blob/master/README.md).
+
+**Alternatives considered**: Native HTML5 DnD is smaller and spike handler tests work, but do not establish mobile gestures. Custom pointer sorting adds unnecessary gesture/scroll complexity. No need for card ranking or within-column reordering.
+
+**Verification**: CDP Input.dispatchMouseEvent and Input.dispatchTouchEvent exercise real handles, empty targets, delayed permission lookup, cancellation, blocked columns, scrolling and child independence. Synthetic DragEvent tests alone cannot certify Sortable. [CDP Input protocol](https://chromedevtools.github.io/devtools-protocol/tot/Input/).
+
+## 3. Transition screens and validation
+
+**Decision**: Add a detailed transition helper using expand=transitions.fields. Preserve action ID, destination ID/name/category, screen flag and field requirements. Match status by ID when known, otherwise a unique exact name. v1 blocks transitions needing user-supplied required fields, showing field names and Open in Jira; do not invent resolution/comment defaults. A screen alone is not a block if no additional required input exists. Unknown workflow validators can still reject the POST and their reason is surfaced. If several usable actions reach one status, prompt to choose an action rather than guessing.
+
+Refresh transitions at drop. POST only the chosen transition ID, never PUT status. Keep the existing lightweight helper/interface for current callers. The [Jira Cloud issue API](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/) documents expanded transition metadata and edits; [Server 8.20.1 reference](https://docs.atlassian.com/software/jira/docs/api/REST/8.20.1/) provides the v2 counterpart.
+
+**Rationale**: Existing helper loses required metadata. Jira remains the workflow authority, including when local status is stale.
+
+**Alternatives considered**: Generic transition forms expand v1 into Jira screen/custom-field rendering. Blind POST cannot explain drag-time blocks. Local-only transition validation fails concurrent Jira changes.
+
+## 4. Per-note routing, field writes and local sync
+
+**Decision**: Persist `connectionId: string` on each connection record, generating it during legacy normalization and when creating each new connection in src/settings/components/ConnectionSettingsComponent.ts before immediate board use. Persist before exposing the new connection to binding/moves; preserve records/active index and IDs across rename/reorder/reload. Delete/re-add creates a new ID; board references name this field, never an array index. Test add → immediate binding/move → reload, delete/re-add and rename/reorder. Resolve ownership using explicit view file binding first, otherwise a unique configured Jira base URL matching note self/link/openLink (include server context path). A sole configured connection is a legacy fallback only without conflicting URL evidence. Multiple accounts at one URL, ambiguous matches, conflicting provenance or deleted bindings require an explicit selection. Save `{path,issueKey,connectionId}` bindings in the view; rename updates paths; mismatched keys invalidate bindings. Never silently use the global active connection when ownership is ambiguous.
+
+Pass a captured connection context through every issue/self/metadata/write request, auth headers, authentication and 401 retry. Existing callers retain getCurrentConnection as default. Do not mutate currentConnectionIndex or clone plugin instances. If a bound connection disappears, block; do not adopt another record by array position. The board's scoped identity/path indexes replace the global key-only cache for board operations.
+
+After confirmed Jira write, read back the affected field and use its fromJira mapping to patch exactly that note property with processFrontMatter. Recheck file/key/provenance; capture mapping and TFile. Null readback explicitly clears/deletes the local field. Avoid full sync/import/create/open and body writes. This preserves other note content and resolves Jira canonical IDs/names. Failure after remote success is pending synchronization under accepted C-001 variant A, never a rollback. Persist the marker in plugin settings before sending; clear it only after guarded canonical local synchronization.
+
+Non-status moves require a note property, bidirectional mapping, edit metadata permitting set, supported schema and valid target payload. Convert only the chosen property; assert exactly one permitted Jira field. Handle mapping throws/null as blocked instead of generic catch-and-skip behavior. Priority targets use validated IDs; assignee targets use canonical identities with explicit UI binding for ambiguous local text. Cloud can use v2, so detect accountId versus server name from scoped user/metadata responses, not API version alone. Multi-value group fields are viewable but read-only because replacement/add semantics are ambiguous. Unknown schemas are read-only with a reason. No value is writable only when metadata/mapping allow clearing; Unlisted is never a target. Body-marker-only fields are read-only in this frontmatter view.
+
+**Rationale**: Existing settings/templates lack reliable note ownership. UI bindings safely support legacy notes without rewriting them. Write helpers may return no issue; full sync is broader than a move.
+
+**Alternatives considered**: Global connection switching races FR-020; always using current connection violates FR-019; broad cache migration is unnecessary; full note re-sync touches body/other fields and mishandles null; optimistic frontmatter writes violate confirmation-before-write.
+
+## 5. Performance, live updates and conservation
+
+**Decision**: Use onDataUpdated as source of truth, snapshot primitives/file identities and never retain BasesEntry across updates. Build path/group/scoped parent maps in O(cards + columns + displayed values), preserve native sorting, use keyed card/column Components, memoized scalar signatures, lifecycle-owned handlers and animation-frame coalescing. No per-card Jira calls on opening; metadata is fetched for active moves; explicit or scheduled pending refresh reads only the affected issues, never hydrates the whole board. Unknown category colors stay neutral.
+
+Merge configured columns with groupedData and check data.data for uncovered paths. Missing/null/empty scalar enters No value; unknown/ambiguous enters Unlisted with original-value badges. Multi-value grouping entries render once by path. Do not use groupOrder. If an externally authored legacy groupOrder exists on this custom view, clear with config.set('groupOrder', null), explain the reset, and wait for fresh results before claiming completeness; this uses baseline config APIs only.
+
+Column visibility means collapsed visible header/count with expand control, never a hidden workflow group. Build nesting after filtering. Self/cyclic/ambiguous relations stay top-level with parent warnings. Nested children count once and show their own value/status badge even in a different parent column.
+
+During gestures retain newest pending snapshot, cancel/revalidate affected sources, and reject stale async results by session/view generation. Plugin-scoped per-issue locks survive view recreation. Rename updates file references/bindings; delete prevents local writes. Do not poll the whole vault or attach duplicate vault listeners for native query updates.
+
+**Rationale**: Typings explicitly promise new query data on vault/config changes. Seven-card spike performance says nothing about SC-006. Benchmark 300 cards with long/nested fields.
+
+**Alternatives considered**: Full DOM rebuild per event/pointer motion is excessive; remote hydration slows local opening; initial virtualization complicates nested drag. Measure keyed rendering first; virtualization is not a v1 prerequisite.
+
+## 6. Minimum version and mobile
+
+**Decision**: Keep 1.10.1. Guard exported BasesView constructor and registerBasesView method before evaluating/loading any subclass. Register after layout readiness; false means unavailable/disabled. Hide/disable creation entry points and show localized enable-Bases/upgrade explanation in existing settings. Recheck on plugin reload; explain that enabling Bases may require reloading Jira Issue Manager. Do not use private internalPlugins or undocumented enable events. Dispose views/drag and prevent writes when host support disappears.
+
+**Rationale**: Required API annotations start at 1.10.0. The [desktop 1.10.0 changelog](https://obsidian.md/changelog/2025-10-01-desktop-v1.10.0/) introduces Bases API; the [mobile 1.10.1 changelog](https://obsidian.md/changelog/2025-10-21-mobile-v1.10.1/) incorporates desktop functionality. This supports compatibility intent, not proof of execution on old/mobile apps. Historical early-access labels do not create a Catalyst dependency.
+
+On mobile provide horizontal scrolling, touch-sized handles/actions, delayed drag and a Move to action through the same service for precise touch/keyboard use. Colors use our modal/input, not a nonexistent Bases option. Apply solid border/dot and standard text colors first, with optional color-mix tint; arbitrary selected colors never determine essential text contrast.
+
+**Alternatives considered**: Raising to 1.14.3 is unnecessary; method-only checks fail if extends undefined is evaluated first; desktop-only acceptance fails FR-035. CDP touch emulation cannot certify physical Android/iOS WebViews. Minimum-version and physical mobile execution remain unverified release gates.
+
+## 7. Module layout and spike evolution
+
+**Decision**: Follow [plan.md](plan.md)'s layout. Adapt native grouping/config/value/subtask lessons. Replace demo local writes with the move service; replace debug commands/singleton state with instance UI; replace inline styles/full rebuilds with scoped CSS/owned Components. Keep creation/actions in existing commands/modals patterns, API/auth in api, precise writes in file_operations. Remove spike registration/code before release. Put every new user-visible string in en/ru YAML and compile through existing scripts.
+
+**Rationale**: main remains lifecycle glue; model tests need no DOM, renderer tests need no Jira, service tests need no drag. Fix the spike's unreliable innerHTML-before/after URL fallback by parsing safe URLs/markdown links before native rendering.
+
+**Alternatives considered**: Separate plugin/ItemView contradict fixed decisions. Productionizing the spike unchanged retains unsafe writes and static state. Broad API/cache refactoring exceeds scope.
+
+## 8. Tests and fixture strategy
+
+**Decision**: Vitest covers config/merge/normalization/filters/graphs, renderer event/link safety, capability guards, service ordering/mapping/no-op/rejection/auth/concurrency. E2e retains Xvfb, separate user-data-dir/vault and trust setup; T005 must replace legacy selector-based cleanup and validate override collisions to establish owned-process cleanup; add real gestures and loopback fake Jira, exercising production request construction rather than stubbing move methods. Assert DOM + note + fake Jira state + request ledger; blocked/no-op/invalid cases produce zero writes.
+
+Extend seven spike notes with unlisted/null/missing/case-distinct values, long data, within/across-connection duplicate keys, filtered parents, cycles, editable/unsupported fields, required fields/multiple transitions, stale status, concurrent/delayed moves and a deterministic 300-card generator. Two loopback Jira base paths can use the same key to test routing. Fake credentials go only in throwaway settings. Harness refuses non-loopback test destinations. Full isolated app restart on the same temporary vault/profile proves persistence, not merely tab reopen.
+
+| Story | Vitest                                          | Autonomous CDP                                                                                                              |
+| ----- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| US1   | Config, merge, typed grouping, conservation     | Create, grouping switch, empty/fallbacks, edit/add/rename/delete, restart, 300-card timings                                 |
+| US2   | Values, links, propagation/order                | Actual link/body clicks, chosen fields, long/missing values                                                                 |
+| US3   | Metadata, scoped context, locks, payload/no-op  | Allowed/blocked/loading mouse+touch drag, errors/required fields, stale state, non-status, two connections and interleaving |
+| US4   | Filter-before-nesting, cycles/duplicate parents | Parent/child clicks/drags, badge, orphan/flat, explicit cascade mixed results                                               |
+| US5   | Me bindings per connection, filter composition  | All four filters, no matches, filtered parent, full restart, My issues timing                                               |
+| US6   | Color/default/clear validation                  | Real picker set/clear, restart, light/dark and fallback                                                                     |
+
+Cross-cutting: missing/disabled Bases, en/ru UI, payload/path tampering, out-of-board writes and cleanup. Optional real Jira tests use explicitly configured disposable issues; never the user's default connection. Existing API integration tests are gated and predominantly read-only; yarn test does not prove live Jira write correctness. Accepted C-001 fault injection covers commit-then-response-loss, no-commit response loss, canonical-read failure, local-write failure and restart; refresh must issue GETs only and leave ledger mutation counts unchanged.
+
+**Alternatives considered**: Taking over developer UI violates the brief. Method-only e2e does not prove gestures/UI persistence. Default live Jira is nondeterministic and risks unrelated issues.
+
+## Recorded decision C-001 (variant A)
+
+**Decision**: The owner accepted variant A and updated FR-015, FR-015a, US3.3/3a/3b and SC-005. Explicit Jira rejection returns the card to its local-model column, leaves note bytes unchanged and explains the rejection. An outcome that cannot be determined after sending, or remote confirmation followed by readback/local-write failure, becomes **pending synchronization**. Tell the user what is unknown or not yet local; never claim completed success/failure, retry the move automatically, or submit a compensating transition.
+
+**Recorded reasoning**:
+
+1. If the note says To Do, Jira already says In Progress and Done is rejected, retaining the note cannot itself establish agreement. SC-005 explicitly permits this pre-existing staleness: preserve rejection bytes and retain a separate durable outdated-status warning until verified regular sync, successful move or pending reconciliation repairs status and durably removes the diagnostic, or disappearance of the issue/note is confirmed. Compare scoped current Jira status against the captured local mapped status; do not enroll the warning in pending recovery.
+2. If Jira commits Done but the response is lost, an offline client cannot determine whether the request took effect. Replaying the non-idempotent action can apply it twice.
+3. If Jira confirms Done but the file becomes read-only/deleted, a reverse transition may not exist and would be a second remote mutation that can itself fail. SC-005 explicitly requires a writable note: retain pending and its actionable reason until the first reachable, writable, identity-safe refresh restores agreement in one pass.
+
+**Recovery contract**: Save a minimal versioned journal in plugin data.json before dispatch (connection ID, expected connection identity, operation ID, exact path/key/file creation stamp, originating Base/view, affected local/Jira field, status property and reason/timestamp). It is shared across views and survives restart; no credential copy, target mutation payload or retained BasesEntry. Persistence failure blocks dispatch. Incomplete entries after a crash are conservatively pending. The issue is locked against repeat moves until reconciled.
+
+On explicit Refresh or the plugin-owned 60-second scheduled pass, read current status and the affected field through the captured configured connection, validate the exact note/key/provenance/mapping, patch only those mapped properties and persist removal of the journal entry. For status moves this is one status property; for non-status moves also reconcile status so the same consistency rule holds. Failures retain the marker with an actionable reason, including connection removal, deleted/reused paths and mapping changes. Rename follows owned vault events. A missing note is never recreated or replaced by a same-key file. Reopen shows pending state immediately; a scheduled GET may later resolve it, but never replays a move. Persisted journal cleanup failure keeps a conservative marker. Successful reachable/writable refresh clears it in one pass.
+
+**Alternatives considered**: Keeping the former absolute failure-agreement rule would imply distributed atomicity. Silent retry and reverse transitions can cause unintended mutations. Volatile view-only markers lose uncertainty on restart. A `.base`-only journal splits an issue's state across views and disappears if that view is closed; plugin settings provide shared durable state without placing credentials in the board.
+
+**Outdated-status lifecycle (I-005)**: The plugin-owned pendingSyncStore.ts also owns a distinct `outdatedKanbanStatus` key next to `pendingKanbanSync`, carrying exact scoped issue/file identity and observed canonical status; no credentials or `.base` storage. Restore across rerender/reopen/restart. Verified regular-sync completion, a successful move or successful pending reconciliation can clear it only after the same verification used for pending clearance: captured exact file/key/connection/account/provenance and mapping, canonical Jira status readback, successful persistence and verification of the mapped status, then durable diagnostic removal before UI clearance. Thus a stale diagnostic followed by a successful status move clears; diagnostic + pending followed by successful GET-only recovery clears both stores/UI after their respective durable removals. Failed/ambiguous repair retains the diagnostic, with any pending marker retained/removed under its own rules; journal-cleanup failure retains both, while diagnostic-cleanup failure after journal clearance retains its warning without recreating pending state. A non-status move without verified status agreement retains the diagnostic and still patches only its one affected property. Confirmed issue/note disappearance also clears only the diagnostic, without relaxing pending guards or selecting a replacement note. Ordinary edits/metadata reads never clear it. Owned metadata/vault events track readiness/identity changes, not completed sync. This diagnostic neither adds a pending cause nor enters the pending-only 60-second scheduler.
+
+**Regular-sync evidence (G-003)**: Add optional [RegularSyncEvidence](data-model.md#regular-sync-evidence), preserving ordinary sync defaults. In `fetchAndOpenIssue` (src/commands/getIssue.ts), capture the configured connectionId/base/account/API version, key, existing exact TFile identity and status mapping before the fetch await. `fetchIssue` (src/api/issues.ts) accepts/forwards an optional captured RequestContext through the scoped API/auth chain without changing configurable fields or its JiraIssue return shape. Attach canonical status only from actually returned issue.fields.status after checking the returned key. Thread evidence through `createOrUpdateIssueNote` (src/file_operations/getIssue.ts) to both `updateJiraToLocal` writer branches (src/tools/mapObsidianJiraFields.ts), using captured API version for evidence-bearing mapping. Emit the completion callback only after frontmatter and body updates finish; pendingSyncStore.ts verifies persisted status against this evidence before durable clearance. If no existing file was captured at fetch time, the writer resolves a different file, evidence/status is absent or ambiguous, or identity/mapping verification fails, retain the warning. Never reconstruct the account from current selection or URL alone, borrow a key-cache replacement or infer canonical status from local bytes; configured fields may legitimately omit status. This minimal producer/call-chain work belongs to T059 and guarded consumption/lifecycle to T062; no general sync/cache refactor. T045/T049 prove successful status-move repair; T047/T050 prove the real normal-sync fetch → writer → observer with selection changed mid-flight, same-URL accounts, omitted status, diagnostic + pending recovery and failed-repair retention.
+
+**Approval**: C-001 is a recorded owner decision. Both current SC-005 exception branches are required passing assertions in tasks.md and quickstart.md; runtime proof remains future work.
+
+## Verification limits
+
+No source/dependency/settings/constitution/version/changelog changes in this phase. No runtime, real Jira, physical mobile, 300-card benchmark, Vitest or e2e execution here. Prior spike results and public API annotations have the limits above; planned validation is in [quickstart.md](quickstart.md).

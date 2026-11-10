@@ -18,6 +18,7 @@
 		"test": "vitest run --config tests/vitest.config.ts",
 		"test:watch": "vitest --config tests/vitest.config.ts",
 		"test:int": "vitest run --config tests/vitest.config.ts tests/__tests__/api/",
+		"test:e2e:spike": "bash tests/e2e/run-spike.sh",
 		"format": "prettier --write ."
 	},
 	"keywords": [],
