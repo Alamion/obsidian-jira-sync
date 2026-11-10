@@ -238,6 +238,8 @@ export async function createBoardHelpers(initialClient, { jiraUrl, vaultPath, re
 			client = await connect(port, { timeoutMs: 30000 });
 			await installCapture();
 			await waitFor(`Boolean(app.plugins.plugins['jira-sync'])`, 30000);
+			await waitFor(`app.workspace.layoutReady && app.workspace.rootSplit && app.workspace.getLeaf(true)`, 30000);
+			await waitFor(`app.plugins.plugins['jira-sync']?.kanbanAvailability?.available === true`, 30000);
 		},
 	};
 }

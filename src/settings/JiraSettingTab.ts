@@ -1,4 +1,5 @@
-import { App, PluginSettingTab } from 'obsidian';
+import { App, PluginSettingTab, Setting } from 'obsidian';
+import { kanbanUnavailableReason } from '../kanban/registerKanbanView';
 import JiraPlugin from '../main';
 import { SettingsComponentProps } from '../interfaces/settingsTypes';
 import { ConnectionSettingsComponent } from './components/ConnectionSettingsComponent';
@@ -66,6 +67,12 @@ export class JiraSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 
 		containerEl.empty();
+
+		if (!this.plugin.kanbanAvailability.available) {
+			new Setting(containerEl)
+				.setName(t('kanban.title'))
+				.setDesc(kanbanUnavailableReason(this.plugin.kanbanAvailability));
+		}
 
 		// remember to add collapsable section name ("connection", "general", etc.) in settings/default.ts in order to be able to save last state
 

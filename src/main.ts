@@ -12,15 +12,19 @@ import {
 	registerBatchFetchIssuesCommand,
 	registerAddCommentCommand,
 	registerRebuildCacheCommand,
+	registerCreateKanbanBoardCommand,
 } from './commands';
 import { transform_string_to_functions_mappings } from './tools/convertFunctionString';
 import { createJiraSyncExtension } from './postprocessing/livePreview';
 import { hideJiraPointersReading } from './postprocessing/reading';
 import { buildCacheFromFilesystem } from './tools/cacheUtils';
 import { checkMigrateSettings } from './tools/migrateSettings';
+import { registerKanbanView } from './kanban/registerKanbanView';
+import type { KanbanAvailability } from './kanban/registerKanbanView';
 
 export default class JiraPlugin extends Plugin {
 	settings!: JiraSettingsInterface;
+	kanbanAvailability: KanbanAvailability = { available: false, reason: 'waiting' };
 	private settingsSaveChain: Promise<void> = Promise.resolve();
 
 	// In-memory cache for instant access during synchronization
@@ -47,6 +51,9 @@ export default class JiraPlugin extends Plugin {
 
 		// Add settings tab
 		this.addSettingTab(new JiraSettingTab(this.app, this));
+
+		this.kanbanAvailability = registerKanbanView(this);
+		registerCreateKanbanBoardCommand(this);
 
 		// Handle Reading mode (post-processor for rendered markdown)
 		this.registerMarkdownPostProcessor(hideJiraPointersReading());

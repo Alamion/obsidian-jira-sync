@@ -14,7 +14,7 @@ const PORT = process.env.CDP_PORT || '9223';
 
 async function main() {
 	let client = await connect(PORT);
-	await client.waitFor('app && app.appId', 20000);
+	await client.waitFor('app && app.appId && app.plugins && app.plugins.isEnabled', 60000);
 
 	const appId = await client.evaluate('app.appId');
 	const enabled = await client.evaluate('app.plugins.isEnabled()');

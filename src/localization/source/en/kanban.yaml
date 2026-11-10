@@ -1,0 +1,55 @@
+view-name: Jira Kanban
+columns: Columns
+missing-key: Missing issue key — read-only
+read-only: Read-only board
+unlisted: Unlisted
+no-value: No value
+empty-column: No cards
+collapse: Collapse
+expand: Expand
+invalid-config: Invalid board configuration. Cards remain visible; editing is disabled. Fix jiraKanban in the Base file to continue.
+future-schema: This board uses a newer configuration version. Upgrade Jira Issue Manager; editing is disabled.
+legacy-group-order: Legacy groupOrder was reset to prevent hidden cards. Waiting for complete query results.
+save-error: Could not save or read the board configuration. Check the Base file and try again.
+column-error: Could not save columns. Use unique values and IDs, a nonempty value, and a valid property. Check that the Base file is writable.
+fallback-explanation: Unlisted and No value always remain accessible. Collapsing a column keeps its header and card count.
+group-property: Group by property
+apply-group: Apply grouping
+column-value: Value
+column-label: Label
+value-type: Value type
+types:
+    string: Text
+    number: Number
+    boolean: Boolean
+save: Save
+up: Move up
+down: Move down
+remove: Remove column
+add-column: Add empty column
+close: Close
+create-title: Create Jira Kanban board
+base-name: Base name
+base-folder: Base location (existing folder; blank for vault root)
+source-folder: Source folder (blank for all notes)
+default-name: Jira board
+initial-columns: Initial columns (one text value per line)
+initial-columns-help: Leave blank to discover local values. Add empty workflow columns here or edit typed values using Columns after creation.
+connection: Bind source notes to a connection (optional)
+unbound: Leave connection ownership unresolved
+use-tags: Use tags for labels
+create: Create board
+create-error: Could not create the board. Check the name, existing folders, unique columns, property roles and vault write access.
+roles:
+    key: Issue key property
+    summary: Summary property
+    status: Status property
+    parent: Parent key property
+    assignee: Assignee property
+    type: Issue type property
+    labels: Labels property (labels or tags)
+capability:
+    waiting: Board creation is unavailable until the workspace is ready.
+    unsupported: Board creation is unavailable. Upgrade Obsidian to a version with the Bases API, enable Bases, then reload Jira Issue Manager.
+    disabled: Board creation is unavailable because Bases did not accept the view. Enable Bases in core plugins, then reload Jira Issue Manager.
+    failed: Board creation is unavailable because view registration failed. Enable Bases, check your Obsidian version, then reload Jira Issue Manager.

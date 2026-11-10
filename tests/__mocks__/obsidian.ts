@@ -353,6 +353,12 @@ export class ListValue extends Value {
 	toString(): string {
 		return this.values.map((value) => value.toString()).join(', ');
 	}
+	length(): number {
+		return this.values.length;
+	}
+	get(index: number): Value {
+		return this.values[index] ?? new NullValue();
+	}
 }
 export class BasesEntry {
 	constructor(
@@ -381,11 +387,17 @@ export class BasesQueryResult {
 }
 export class BasesViewConfig {
 	constructor(public values: Record<string, unknown> = {}) {}
+	get groupBy(): unknown {
+		return this.values.groupBy;
+	}
+	setGroupBy(value: unknown): void {
+		this.values.groupBy = value;
+	}
 	get name(): string {
 		return String(this.values.name ?? 'Board');
 	}
 	get(key: string): unknown {
-		return this.values[key];
+		return key === 'groupBy' ? undefined : this.values[key];
 	}
 	set(key: string, value: unknown): void {
 		if (value === null) delete this.values[key];

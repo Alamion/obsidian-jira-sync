@@ -100,6 +100,7 @@ export async function runBoard(args = process.argv.slice(2)) {
 			if (args[index] === '--self-test') selection = ['setup'];
 			else if (args[index] === '--suite' && args[index + 1]) selection = args[++index].toLowerCase().split(',');
 			else if (args[index].startsWith('--suite=')) selection = args[index].slice(8).toLowerCase().split(',');
+			else if (stories.includes(args[index])) selection = [args[index]];
 			else throw new Error(`Unknown runner argument: ${args[index]}`);
 		}
 		for (const story of stories)

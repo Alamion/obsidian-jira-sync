@@ -88,11 +88,19 @@ export async function connect(port, options = {}) {
 
 	const waitFor = async (expression, timeout = 8000) => {
 		const started = Date.now();
+		let lastError = null;
 		while (Date.now() - started < timeout) {
-			if (await evaluate(`Boolean(${expression})`)) return true;
+			try {
+				if (await evaluate(`Boolean(${expression})`)) return true;
+				lastError = null;
+			} catch (error) {
+				lastError = error;
+			}
 			await delay(150);
 		}
-		throw new Error(`Timed out waiting for: ${expression}`);
+		throw new Error(
+			`Timed out waiting for: ${expression}${lastError ? ` (last error: ${lastError.message})` : ''}`,
+		);
 	};
 
 	return {
