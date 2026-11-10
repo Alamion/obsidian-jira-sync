@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import { readFile, writeFile, rename } from 'node:fs/promises';
+import { join } from 'node:path';
+import { connect, delay } from '../cdp-client.mjs';
+import { assertLoopbackUrl } from '../fake-jira.mjs';
+
+/** Runs only in the isolated renderer. Fail closed if the Electron opener cannot be captured. */
+function captureExternalOpens() {
+	if (window.__boardExternalCapture) return true;
+	const shell = window.require('electron').shell;
+	const destinations = [];
+	const originals = new Map();
+	for (const name of ['openExternal', 'openPath']) {
+		const original = shell[name];
+		if (typeof original !== 'function') throw new Error(`Cannot capture Electron ${name}`);
+		const replacement = (destination) => {
+			destinations.push({ kind: name, destination: String(destination) });
+			return Promise.resolve(name === 'openPath' ? '' : undefined);
+		};
+		shell[name] = replacement;
+		if (shell[name] !== replacement) throw new Error(`Electron ${name} is not replaceable`);
+		originals.set(name, original);
+	}
+	const originalOpen = window.open;
+	window.open = (destination) => {
+		destinations.push({ kind: 'window.open', destination: String(destination) });
+		return null;
+	};
+	const listener = (event) => {
+		const anchor = event.target.closest?.('a[href]');
+		if (!anchor || event.defaultPrevented) return;
+		const destination = anchor.href;
+		if (/^https?:/i.test(destination)) {
+			event.preventDefault();
+			destinations.push({ kind: 'anchor', destination });
+		}
+	};
+	document.addEventListener('click', listener);
+	window.__boardExternalCapture = {
+		destinations,
+		restore() {
+			for (const [name, original] of originals) shell[name] = original;
+			window.open = originalOpen;
+			document.removeEventListener('click', listener);
+			delete window.__boardExternalCapture;
+		},
+	};
+	return true;
+}
+
+/** Real CDP input and read-only assertions; all mutations are explicit fixture/fault operations. */
+export async function createBoardHelpers(initialClient, { jiraUrl, vaultPath, restartDirectory, port, check } = {}) {
+	const origin = assertLoopbackUrl(jiraUrl).origin;
+	let client = initialClient;
+	const captureScript = `(${captureExternalOpens.toString()})()`;
+	const preloadScript = `(() => {
+		const install = () => { if (typeof window.require !== 'function') return false; ${captureScript}; return true; };
+		if (!install()) { const timer = setInterval(() => { if (install()) clearInterval(timer); }, 0); }
+	})()`;
+	const installCapture = async () => {
+		await client.send('Runtime.enable');
+		await client.send('Page.enable');
+		await client.waitFor(`typeof window.require === 'function' && typeof app !== 'undefined' && app.vault`);
+		await client.evaluate(captureScript);
+		await client.send('Page.addScriptToEvaluateOnNewDocument', { source: preloadScript });
+		// Reload after installing the preload hook so plugin imports cannot retain an uncaptured opener.
+		await client.send('Page.reload');
+		await client.waitFor(
+			`typeof app !== 'undefined' && Boolean(app.plugins?.plugins['jira-sync']) && Boolean(window.__boardExternalCapture)`,
+			30000,
+		);
+		await client.send('Emulation.setDeviceMetricsOverride', {
+			width: 1440,
+			height: 900,
+			deviceScaleFactor: 1,
+			mobile: false,
+		});
+	};
+	await installCapture();
+	const evaluate = (expression) => client.evaluate(expression);
+	const waitFor = (expression, timeout) => client.waitFor(expression, timeout);
+	const bounds = async (selector) => {
+		await waitFor(`document.querySelector(${JSON.stringify(selector)})`);
+		const result = await evaluate(`(() => {
+			const el = document.querySelector(${JSON.stringify(selector)});
+			el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+			const rect = el.getBoundingClientRect();
+			return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: rect.width, height: rect.height };
+		})()`);
+		assert(result.width > 0 && result.height > 0, `Element has no visible bounds: ${selector}`);
+		return result;
+	};
+	const click = async (selector) => {
+		const { x, y } = await bounds(selector);
+		await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+		await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+		await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+	};
+	const gesture = async (
+		handle,
+		destination,
+		{ touch = false, holdMs = touch ? 600 : 200, steps = 20, permissionExpression, cancel = false } = {},
+	) => {
+		assert(Number.isInteger(steps) && steps > 0, 'Gesture requires positive steps');
+		// Resolve both after scrolling; target discovery must not invalidate the handle coordinates.
+		await bounds(destination);
+		const start = await bounds(handle);
+		const target = await evaluate(
+			`(() => { const r = document.querySelector(${JSON.stringify(destination)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + Math.min(r.height / 2, 60) }; })()`,
+		);
+		if (touch) await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+		const dispatch = async (phase, point) => {
+			if (touch)
+				await client.send('Input.dispatchTouchEvent', {
+					type:
+						phase === 'start'
+							? 'touchStart'
+							: phase === 'move'
+								? 'touchMove'
+								: cancel
+									? 'touchCancel'
+									: 'touchEnd',
+					touchPoints: phase === 'end' ? [] : [{ x: point.x, y: point.y, id: 1 }],
+				});
+			else
+				await client.send('Input.dispatchMouseEvent', {
+					type: phase === 'start' ? 'mousePressed' : phase === 'move' ? 'mouseMoved' : 'mouseReleased',
+					x: point.x,
+					y: point.y,
+					button: 'left',
+					buttons: phase === 'end' ? 0 : 1,
+					clickCount: phase === 'move' ? 0 : 1,
+				});
+		};
+		await dispatch('start', start);
+		try {
+			await delay(holdMs);
+			await dispatch('move', { x: start.x + 8, y: start.y + 8 });
+			if (permissionExpression) await waitFor(permissionExpression, 15000);
+			for (let step = 1; step <= steps; step++) {
+				await dispatch('move', {
+					x: start.x + ((target.x - start.x) * step) / steps,
+					y: start.y + ((target.y - start.y) * step) / steps,
+				});
+				await delay(16);
+			}
+			if (cancel && !touch)
+				await client.send('Input.dispatchKeyEvent', {
+					type: 'keyDown',
+					key: 'Escape',
+					code: 'Escape',
+					windowsVirtualKeyCode: 27,
+				});
+		} finally {
+			await dispatch('end', target);
+			if (touch) await client.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+		}
+	};
+	const jiraRequest = async (path, options = {}) => {
+		assert(path.startsWith('/') && !path.startsWith('//'), 'Fixture request must use a relative path');
+		const url = new URL(origin + path);
+		assert.equal(url.origin, origin);
+		const response = await fetch(url, { ...options, redirect: 'error' });
+		assert(response.ok, `Fixture HTTP ${response.status}`);
+		return response.status === 204 ? null : response.json();
+	};
+	const control = (body) =>
+		jiraRequest('/__control', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(body),
+		});
+	return {
+		get client() {
+			return client;
+		},
+		evaluate,
+		waitFor,
+		bounds,
+		click,
+		gesture,
+		mouseDrag: (handle, destination, options) => gesture(handle, destination, { ...options, touch: false }),
+		touchDrag: (handle, destination, options) => gesture(handle, destination, { ...options, touch: true }),
+		check,
+		readVault: (path) => evaluate(`app.vault.adapter.read(${JSON.stringify(path)})`),
+		readSettings: async () =>
+			JSON.parse(await readFile(join(vaultPath, '.obsidian/plugins/jira-sync/data.json'), 'utf8')),
+		ledger: () => jiraRequest('/__ledger'),
+		readIssue: (contextPath, key, headers) =>
+			jiraRequest(`${contextPath}/rest/api/3/issue/${encodeURIComponent(key)}`, { headers }),
+		assertVaultUnchanged: async (path, before) =>
+			assert.equal(await evaluate(`app.vault.adapter.read(${JSON.stringify(path)})`), before),
+		assertMutations: async (expected) => {
+			const ledger = await jiraRequest('/__ledger');
+			const writes = ledger.filter(
+				(item) =>
+					(item.method === 'POST' && item.path.endsWith('/transitions')) ||
+					(item.method === 'PUT' && /\/issue\//.test(item.path)),
+			);
+			assert.equal(writes.length, expected);
+			return writes;
+		},
+		externalDestinations: () => evaluate('window.__boardExternalCapture.destinations.slice()'),
+		clearExternalDestinations: () => evaluate('window.__boardExternalCapture.destinations.length = 0'),
+		injectJiraFault: (fault) => control({ ...fault, action: 'fault' }),
+		setJiraOffline: (contextPath, value) => control({ action: 'offline', contextPath, value }),
+		patchJiraFixture: (contextPath, issueKey, fields) =>
+			control({ action: 'patch-issue', contextPath, issueKey, fields }),
+		failNextAppCall: async (target, method) => {
+			assert(
+				['app.fileManager', "app.plugins.plugins['jira-sync']"].includes(target),
+				'Unsupported fault target',
+			);
+			assert(['processFrontMatter', 'saveData'].includes(method), 'Unsupported fault method');
+			await evaluate(`(() => {
+				const target = ${target}; const name = ${JSON.stringify(method)}; const original = target[name];
+				if (typeof original !== 'function') throw new Error('Missing fault target');
+				target[name] = async function(...args) { target[name] = original; throw new Error('Injected isolated-app persistence failure'); };
+				return true;
+			})()`);
+		},
+		restart: async () => {
+			assert(restartDirectory, 'Restart coordination is not configured');
+			const token = `${process.pid}-${Date.now()}`;
+			client.close();
+			await writeFile(join(restartDirectory, 'restart.tmp'), token);
+			await rename(join(restartDirectory, 'restart.tmp'), join(restartDirectory, 'restart.request'));
+			const started = Date.now();
+			while (true) {
+				try {
+					if ((await readFile(join(restartDirectory, 'restart.done'), 'utf8')) === token) break;
+				} catch (error) {
+					if (error.code !== 'ENOENT') throw error;
+				}
+				if (Date.now() - started > 90000) throw new Error('Same-profile app restart timed out');
+				await delay(200);
+			}
+			client = await connect(port, { timeoutMs: 30000 });
+			await installCapture();
+			await waitFor(`Boolean(app.plugins.plugins['jira-sync'])`, 30000);
+		},
+	};
+}

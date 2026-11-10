@@ -19,6 +19,7 @@
 		"test:watch": "vitest --config tests/vitest.config.ts",
 		"test:int": "vitest run --config tests/vitest.config.ts tests/__tests__/api/",
 		"test:e2e:spike": "bash tests/e2e/run-spike.sh",
+		"test:e2e:board": "bash tests/e2e/run-isolated.sh",
 		"format": "prettier --write ."
 	},
 	"keywords": [],
@@ -32,6 +33,7 @@
 		"@eslint/js": "^10.0.1",
 		"@types/lodash": "^4.17.16",
 		"@types/node": "^20.0.0",
+		"@types/sortablejs": "^1.15.9",
 		"@typescript-eslint/eslint-plugin": "^8.59.1",
 		"@typescript-eslint/parser": "^8.59.1",
 		"builtin-modules": "3.3.0",
@@ -53,6 +55,7 @@
 		"chokidar": "^4.0.3",
 		"fs-extra": "^11.3.0",
 		"highlight.js": "^11.11.1",
+		"sortablejs": "^1.15.7",
 		"yaml": "^2.7.0"
 	}
 }

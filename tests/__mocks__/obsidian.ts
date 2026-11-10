@@ -1,4 +1,10 @@
 export class Plugin {
+	basesViews = new Map<string, unknown>();
+	basesRegistrationResult = true;
+	registerBasesView(type: string, registration: unknown): boolean {
+		if (this.basesRegistrationResult) this.basesViews.set(type, registration);
+		return this.basesRegistrationResult;
+	}
 	app: App;
 	settings: Record<string, any> = {};
 
@@ -28,25 +34,76 @@ export class Plugin {
 }
 
 export class App {
-	vault: Vault;
-	workspace: Workspace;
-	metadataCache: MetadataCache;
-	fileManager: FileManager;
+	vault = new Vault();
+	workspace = new Workspace();
+	metadataCache = new MetadataCache();
+	fileManager = new FileManager();
 }
 
 export class Vault {
+	files = new Map<string, TFile>();
+	contents = new Map<TFile, string>();
+	private listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+	seedFile(path: string, content = '', ctime = 1): TFile {
+		const file = new TFile();
+		Object.assign(file, {
+			path,
+			name: path.split('/').pop() ?? path,
+			basename: (path.split('/').pop() ?? path).replace(/\.[^.]+$/, ''),
+			extension: path.includes('.') ? path.split('.').pop() : '',
+			vault: this,
+			stat: { ctime, mtime: ctime, size: content.length },
+		});
+		this.files.set(path, file);
+		this.contents.set(file, content);
+		return file;
+	}
+	getAbstractFileByPath(path: string): TFile | null {
+		return this.files.get(path) ?? null;
+	}
+	getMarkdownFiles(): TFile[] {
+		return [...this.files.values()].filter((file) => file.extension === 'md');
+	}
+	on(name: string, callback: (...args: unknown[]) => void): { off: () => void } {
+		const callbacks = this.listeners.get(name) ?? new Set();
+		callbacks.add(callback);
+		this.listeners.set(name, callbacks);
+		return { off: () => callbacks.delete(callback) };
+	}
+	trigger(name: string, ...args: unknown[]): void {
+		this.listeners.get(name)?.forEach((callback) => callback(...args));
+	}
 	async read(_file: TFile): Promise<string> {
-		return '';
+		return this.contents.get(_file) ?? '';
 	}
 	async process(_file: TFile, _fn: (data: string) => string): Promise<string> {
-		return '';
+		const next = _fn(await this.read(_file));
+		this.contents.set(_file, next);
+		this.trigger('modify', _file);
+		return next;
 	}
 	async create(_path: string, _content: string): Promise<TFile> {
-		return new TFile();
+		const file = this.seedFile(_path, _content);
+		this.trigger('create', file);
+		return file;
 	}
-	async rename(_file: TFile, _newPath: string): Promise<void> {}
+	async rename(_file: TFile, _newPath: string): Promise<void> {
+		const oldPath = _file.path;
+		this.files.delete(oldPath);
+		_file.path = _newPath;
+		_file.name = _newPath.split('/').pop() ?? _newPath;
+		_file.basename = _file.name.replace(/\.[^.]+$/, '');
+		this.files.set(_newPath, _file);
+		this.trigger('rename', _file, oldPath);
+	}
+	async delete(file: TFile): Promise<void> {
+		if (this.files.get(file.path) !== file) return;
+		this.files.delete(file.path);
+		this.contents.delete(file);
+		this.trigger('delete', file);
+	}
 	getFileByPath(_path: string): TFile | null {
-		return null;
+		return this.files.get(_path) ?? null;
 	}
 	getFolderByPath(_path: string): TFolder | null {
 		return null;
@@ -55,6 +112,8 @@ export class Vault {
 }
 
 export class TFile {
+	basename = '';
+	stat = { ctime: 1, mtime: 1, size: 0 };
 	path: string = '';
 	extension: string = 'md';
 	name: string = '';
@@ -85,7 +144,20 @@ export class MetadataCache {
 }
 
 export class FileManager {
-	async processFrontMatter(_file: TFile, _fn: (frontmatter: any) => void): Promise<void> {}
+	frontmatter = new Map<TFile, Record<string, unknown>>();
+	writes: { file: TFile; frontmatter: Record<string, unknown> }[] = [];
+	failNext: Error | null = null;
+	async processFrontMatter(file: TFile, fn: (frontmatter: Record<string, unknown>) => void): Promise<void> {
+		if (this.failNext) {
+			const error = this.failNext;
+			this.failNext = null;
+			throw error;
+		}
+		const next = structuredClone(this.frontmatter.get(file) ?? {});
+		fn(next);
+		this.frontmatter.set(file, next);
+		this.writes.push({ file, frontmatter: structuredClone(next) });
+	}
 }
 
 export class Modal {
@@ -180,4 +252,197 @@ export class Notice {
 
 export function requestUrl(params: any): Promise<any> {
 	return Promise.resolve({ status: 200, json: {}, text: '' });
+}
+
+export class Component {
+	children = new Set<Component>();
+	private disposers: (() => void)[] = [];
+	loaded = false;
+	load(): void {
+		if (this.loaded) return;
+		this.loaded = true;
+		this.onload();
+		this.children.forEach((child) => child.load());
+	}
+	onload(): void {}
+	onunload(): void {}
+	unload(): void {
+		this.children.forEach((child) => child.unload());
+		this.children.clear();
+		this.disposers
+			.splice(0)
+			.reverse()
+			.forEach((dispose) => dispose());
+		this.onunload();
+		this.loaded = false;
+	}
+	addChild<T extends Component>(child: T): T {
+		this.children.add(child);
+		if (this.loaded) child.load();
+		return child;
+	}
+	removeChild<T extends Component>(child: T): T {
+		if (this.children.delete(child)) child.unload();
+		return child;
+	}
+	register(dispose: () => void): void {
+		this.disposers.push(dispose);
+	}
+	registerEvent(event: { off: () => void }): void {
+		this.register(() => event.off());
+	}
+	registerDomEvent(el: EventTarget, name: string, callback: EventListener, options?: boolean): void {
+		el.addEventListener(name, callback, options);
+		this.register(() => el.removeEventListener(name, callback, options));
+	}
+	registerInterval(id: number): number {
+		this.register(() => window.clearInterval(id));
+		return id;
+	}
+}
+
+export type BasesPropertyId = `note.${string}` | `file.${string}` | `formula.${string}`;
+export function parsePropertyId(id: string): { type: string; name: string } {
+	const match = /^(note|file|formula)\.(.+)$/.exec(id);
+	if (!match) return { type: 'note', name: id };
+	return { type: match[1], name: match[2] };
+}
+function propertyId(id: string): BasesPropertyId {
+	const { type, name } = parsePropertyId(id);
+	return `${type}.${name}` as BasesPropertyId;
+}
+
+export class Value {
+	constructor(public value: unknown = null) {}
+	toString(): string {
+		return this.value == null ? '' : String(this.value);
+	}
+	isTruthy(): boolean {
+		return Boolean(this.value);
+	}
+	static equals(a: Value | null, b: Value | null): boolean {
+		return Object.is(a?.value ?? null, b?.value ?? null);
+	}
+	equals(other: Value): boolean {
+		return Value.equals(this, other);
+	}
+	renderTo(el: HTMLElement, _context?: unknown): void {
+		el.append(document.createTextNode(this.toString()));
+	}
+}
+export class NullValue extends Value {}
+export class StringValue extends Value {
+	constructor(value: string) {
+		super(value);
+	}
+}
+export class NumberValue extends Value {
+	constructor(value: number) {
+		super(value);
+	}
+}
+export class BooleanValue extends Value {
+	constructor(value: boolean) {
+		super(value);
+	}
+}
+export class ListValue extends Value {
+	constructor(public values: Value[]) {
+		super(values);
+	}
+	toString(): string {
+		return this.values.map((value) => value.toString()).join(', ');
+	}
+}
+export class BasesEntry {
+	constructor(
+		public file: TFile,
+		public values: Record<string, Value> = {},
+	) {}
+	getValue(id: BasesPropertyId): Value | null {
+		return this.values[id] ?? this.values[parsePropertyId(id).name] ?? null;
+	}
+}
+export class BasesEntryGroup {
+	constructor(
+		public key: Value | undefined = undefined,
+		public entries: BasesEntry[] = [],
+	) {}
+	hasKey(): boolean {
+		return this.key !== undefined && !(this.key instanceof NullValue);
+	}
+}
+export class BasesQueryResult {
+	constructor(
+		public data: BasesEntry[] = [],
+		public groupedData: BasesEntryGroup[] = [new BasesEntryGroup(undefined, data)],
+		public properties: BasesPropertyId[] = [],
+	) {}
+}
+export class BasesViewConfig {
+	constructor(public values: Record<string, unknown> = {}) {}
+	get name(): string {
+		return String(this.values.name ?? 'Board');
+	}
+	get(key: string): unknown {
+		return this.values[key];
+	}
+	set(key: string, value: unknown): void {
+		if (value === null) delete this.values[key];
+		else this.values[key] = value;
+	}
+	getAsPropertyId(key: string): BasesPropertyId | null {
+		const value = this.get(key);
+		return typeof value === 'string' && value.length > 0 ? propertyId(value) : null;
+	}
+	getOrder(): BasesPropertyId[] {
+		const order = this.get('order');
+		return Array.isArray(order) ? order.filter((id): id is string => typeof id === 'string').map(propertyId) : [];
+	}
+	getSort(): { property: BasesPropertyId; direction: 'ASC' | 'DESC' }[] {
+		const sort = this.get('sort');
+		if (!Array.isArray(sort)) return [];
+		return sort.flatMap((item: unknown) => {
+			if (!item || typeof item !== 'object') return [];
+			const { property, direction } = item as Record<string, unknown>;
+			if (typeof property !== 'string' || (direction !== 'ASC' && direction !== 'DESC')) return [];
+			return [{ property: propertyId(property), direction }];
+		});
+	}
+	getDisplayName(id: BasesPropertyId): string {
+		return parsePropertyId(id).name;
+	}
+}
+export class QueryController {
+	views = new Set<BasesView>();
+	constructor(
+		public app = new App(),
+		public config = new BasesViewConfig(),
+		public data = new BasesQueryResult(),
+	) {}
+	replaceResults(result: BasesQueryResult): void {
+		this.data = result;
+		this.views.forEach((view) => view.onDataUpdated());
+	}
+}
+export abstract class BasesView extends Component {
+	abstract type: string;
+	constructor(public controller: QueryController) {
+		super();
+		controller.views.add(this);
+		this.register(() => controller.views.delete(this));
+	}
+	get app(): App {
+		return this.controller.app;
+	}
+	get config(): BasesViewConfig {
+		return this.controller.config;
+	}
+	get data(): BasesQueryResult {
+		return this.controller.data;
+	}
+	get allProperties(): BasesPropertyId[] {
+		return this.data.properties;
+	}
+	abstract onDataUpdated(): void;
 }
