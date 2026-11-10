@@ -137,11 +137,14 @@ export async function run(h, { jiraOrigin }) {
 	await reset();
 	await h.click(`${card} [data-action="move-to"]`);
 	assert.equal((await opens()).length, 0);
+	await h.waitFor(`document.querySelector('.modal-container .modal')`);
+	await h.click('.modal-container .modal-close-button');
+	await h.waitFor(`!document.querySelector('.modal-container .modal')`);
 	await h.click(`${card} .jira-kanban-summary`);
 	await h.waitFor(`app.workspace.getActiveFile()?.path === ${JSON.stringify(path)}`);
 	assert.equal((await opens()).length, 1);
 	assert.equal((await opens())[0][0], path);
-	h.check('body click opens the exact card note once and Move to stays inert', true);
+	h.check('body click opens the exact card note once and Move to opens only its dialog', true);
 	await openBoard();
 	// Native property picker selection uses actual clicks; changing selection changes native order.
 	await h.click('.workspace-leaf.mod-active .bases-toolbar-properties-menu .text-icon-button');

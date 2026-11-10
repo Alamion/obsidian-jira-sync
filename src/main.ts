@@ -1,3 +1,4 @@
+import { KanbanRuntime } from './kanban/kanbanRuntime';
 import { Plugin } from 'obsidian';
 import { JiraSettingTab } from './settings/JiraSettingTab';
 import { ConnectionSettingsInterface, DEFAULT_SETTINGS, JiraSettingsInterface } from './settings/default';
@@ -24,6 +25,7 @@ import type { KanbanAvailability } from './kanban/registerKanbanView';
 
 export default class JiraPlugin extends Plugin {
 	settings!: JiraSettingsInterface;
+	kanbanRuntime!: KanbanRuntime;
 	kanbanAvailability: KanbanAvailability = { available: false, reason: 'waiting' };
 	private settingsSaveChain: Promise<void> = Promise.resolve();
 
@@ -32,6 +34,14 @@ export default class JiraPlugin extends Plugin {
 
 	async onload() {
 		await this.loadSettings();
+		this.kanbanRuntime = new KanbanRuntime(this);
+		let disposed = false;
+		this.register(() => {
+			disposed = true;
+		});
+		this.app.workspace.onLayoutReady(() => {
+			if (!disposed) void this.kanbanRuntime.registerLifecycle();
+		});
 
 		// initialize cache from settings
 		this.initializeCache();

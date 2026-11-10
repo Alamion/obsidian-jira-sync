@@ -62,3 +62,90 @@ auth:
     missing-credentials: Configure credentials for this board's Jira connection.
     session-expired: The Jira session expired. Sign in to this board's connection again.
     authentication-failed: Authentication failed for this board's Jira connection.
+pending-sync: Pending synchronization
+refresh: Refresh
+checking: … Checking targets
+allowed: ✓ Allowed target
+blocked: ⊘ Unavailable target
+local-status-outdated: Local status is outdated. Sync this note from Jira or complete a verified status move to repair it.
+drag-handle: Drag issue to another column. Use Move to for keyboard access.
+move-title: Move {key} to…
+choose-action: Choose an action for {key} → {target}
+transition-action: Transition action {id}
+open-in-jira: Open in Jira
+move-success: Move synchronized with the note.
+move-no-op: The issue is already in this column.
+bindings-title: Connection and canonical field targets
+binding-file: Issue note
+binding-connection: Jira connection/account
+bind-note: Bind this note to the selected account
+binding-error: Could not save the binding. Check the current key, note, property and account.
+target-column: Column to bind
+assignee-query: Assignee search (for assignee grouping)
+assignee-identity: Assignee identity format
+cloud-identity: Cloud account ID
+server-identity: Server username/key
+load-targets: Load supported Jira targets for this note
+no-targets: No supported targets. Check the field mapping, Jira metadata or assignee search.
+move-http: Jira returned HTTP {status}. {detail}
+move-reasons:
+    field-read-only: This grouping field is read-only. Use a supported bidirectional frontmatter mapping.
+    field-not-clearable: Jira does not allow clearing this field.
+    invalid-local-value: This local value cannot be sent to Jira.
+    mapping-failed: Field conversion failed. Check the field mapping.
+    mapping-unavailable: Configure a supported field mapping first.
+    note-missing-or-reused: The original note is missing or has been replaced. Restore the original note.
+    source-membership-changed: The original Base/view membership could not be verified. Open the originating board and check its source filters.
+    note-key-or-roles-changed: The note key or field roles changed. Check the original note and board configuration.
+    mapping-changed: The mapping changed. Restore the original mapping before refreshing.
+    note-connection-changed: The note connection changed. Check its explicit binding.
+    not-a-board-member: This note is not a verified member of the board.
+    invalid-write-properties: The requested note properties cannot be safely written.
+    persisted-value-mismatch: The saved note does not match Jira. Check write access and refresh.
+    frontmatter-unavailable: Could not read note properties. Check the note frontmatter.
+    unsupported-kanban-store: Saved board recovery data is invalid or from a newer version. Moves are disabled.
+    invalid-pending-entry: Recovery data could not be validated. The move was blocked.
+    issue-already-pending: This issue is pending synchronization. Refresh it before moving again.
+    invalid-status-diagnostic: Could not validate the saved status warning.
+    pending-identity-changed: The original issue identity changed. Check the note, account and binding.
+    canonical-status-unavailable: Jira did not return a usable current status. Refresh when Jira is available.
+    kanban-persistence-failed: Could not save recovery state. Check plugin data write access.
+    stale-source: The board changed during the move. Choose the target again.
+    invalid-move-request: The move request could not be validated.
+    invalid-target-column: This column cannot be used as a move target.
+    issue-busy: An operation for this issue is still running. Wait for it to finish.
+    transition-unavailable: Jira does not currently offer a transition to this status.
+    ambiguous-status: Several Jira statuses match. Bind a canonical status ID in Columns.
+    action-choice-required: Choose the Jira transition action explicitly.
+    invalid-field-target: This target is not valid for the current Jira field. Check its canonical binding.
+    ambiguous-field-target: Several field targets match. Keep one canonical binding.
+    outdated-status-persistence-failed: Could not save the outdated-status warning. The move was blocked.
+    connection-unavailable: The bound Jira connection is unavailable. Restore or explicitly rebind it.
+    connection-changed: The Jira connection changed during this operation. Check the account and URL.
+    invalid-connection-url: The configured Jira URL is invalid.
+    invalid-issue-identity: The issue key is invalid or missing.
+    invalid-binding: The note binding no longer matches its key. Bind it again in Columns.
+    ambiguous-connection: Choose this note’s Jira account explicitly in Columns.
+    conflicting-provenance: The note links identify conflicting Jira sources. Check them or bind an account explicitly.
+    duplicate-scoped-issue: Multiple notes share this issue key and connection. Resolve the duplicate before moving.
+    unknown-transition-input: Jira did not describe the required transition inputs. Open the issue in Jira.
+    ambiguous-action: The transition actions are ambiguous. Open the issue in Jira.
+    kanban-operation-failed: The operation could not be completed. Check the connection and note, then refresh.
+    dispatching: The move was saved before sending; its outcome is not yet verified. Refresh to read Jira’s current state.
+    outcome-unknown: Jira may have applied the move. Refresh to read its current state; the move will not be replayed.
+    local-sync-failed: Jira confirmed the move, but local synchronization is incomplete. Check note write access and refresh.
+    required-input: 'This transition requires input in Jira: {detail}. Open the issue in Jira.'
+    request-rejected: 'Jira rejected the request: {detail}'
+    request-failed: The Jira request failed. Refresh to check its current state.
+    transport-failed: Jira could not be reached. If the move was sent, its outcome remains unknown. Refresh when the connection is restored.
+    transport-uncertain: Jira could not be reached. If the move was sent, its outcome remains unknown. Refresh when the connection is restored.
+    jira-unavailable: Jira could not be reached. If the move was sent, its outcome remains unknown. Refresh when the connection is restored.
+    jira-rejected: 'Jira rejected the request: {detail}'
+    invalid-request-path: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-request-origin: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-issue-key: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-jira-metadata: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-read-fields: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-user-query: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-transition-id: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+move-updating: The note is synchronized. Waiting for the board to display the saved value…

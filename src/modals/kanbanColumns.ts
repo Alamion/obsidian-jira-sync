@@ -1,5 +1,14 @@
 import { Component, Modal } from 'obsidian';
 import type { App, BasesPropertyId, BasesViewConfig } from 'obsidian';
+import type JiraPlugin from '../main';
+import { captureRequestContext, resolveContextConnection, resolveKanbanConnection } from '../tools/kanbanConnection';
+import { kanbanMappings } from '../tools/mapObsidianJiraFields';
+import { readKanbanFrontmatter, noteProperty } from '../file_operations/kanbanMove';
+import { fetchAssignableUsers, fetchDetailedTransitions, fetchIssueEditMetadata } from '../api/issues';
+import { assigneePayload, evaluateFieldTarget, isRecord } from '../kanban/movePermissions';
+import { kanbanProblem } from '../kanban/moveService';
+import { moveReason } from '../kanban/moveMessages';
+import type { CardSnapshot } from '../interfaces/kanban';
 import type { BoardConfigV1, Scalar } from '../interfaces/kanban';
 import { getGrouping, parseBoardConfig, patchBoardConfig, setGrouping } from '../kanban/boardConfig';
 import { useTranslations } from '../localization/translator';
@@ -10,11 +19,14 @@ const t = useTranslations('kanban').t;
 export class KanbanColumnsModal extends Modal {
 	private owner = new Component();
 	private error = document.createElement('div');
+	private revision = 0;
 	constructor(
 		app: App,
 		private config: BasesViewConfig,
 		private properties: BasesPropertyId[],
 		private changed: () => void,
+		private plugin?: JiraPlugin,
+		private cards: () => CardSnapshot[] = () => [],
 	) {
 		super(app);
 	}
@@ -22,6 +34,7 @@ export class KanbanColumnsModal extends Modal {
 		this.render();
 	}
 	onClose(): void {
+		this.revision++;
 		this.owner.unload();
 		this.contentEl.replaceChildren();
 	}
@@ -53,6 +66,7 @@ export class KanbanColumnsModal extends Modal {
 		}
 	}
 	private render(): void {
+		this.revision++;
 		this.owner.unload();
 		this.owner = new Component();
 		this.owner.load();
@@ -169,11 +183,239 @@ export class KanbanColumnsModal extends Modal {
 				];
 			}),
 		);
+		this.renderBindings(property);
 		const fallback = document.createElement('p');
 		fallback.textContent = t('fallback-explanation');
 		this.contentEl.append(fallback);
 		this.button(this.contentEl, t('close'), 'close', () => this.close());
 	}
+	private renderBindings(property: string): void {
+		const plugin = this.plugin;
+		if (!plugin) return;
+		const section = document.createElement('section');
+		section.className = 'jira-kanban-bindings';
+		const heading = document.createElement('h3');
+		heading.textContent = t('bindings-title');
+		section.append(heading);
+		this.contentEl.append(section);
+		const select = (
+			name: string,
+			label: string,
+			choices: Array<{ value: string; label: string }>,
+		): HTMLSelectElement => {
+			const wrapper = document.createElement('label');
+			wrapper.textContent = label;
+			const el = document.createElement('select');
+			el.name = name;
+			for (const choice of choices) {
+				const option = document.createElement('option');
+				option.value = choice.value;
+				option.textContent = choice.label;
+				el.append(option);
+			}
+			wrapper.append(el);
+			section.append(wrapper);
+			return el;
+		};
+		const file = select(
+			'binding-file',
+			t('binding-file'),
+			this.cards().map((card) => ({ value: card.filePath, label: card.issueKey + ' — ' + card.filePath })),
+		);
+		const connection = select(
+			'binding-connection',
+			t('binding-connection'),
+			plugin.settings.connections.map((configured) => ({
+				value: configured.connectionId,
+				label: configured.name,
+			})),
+		);
+		const revision = this.revision;
+		const currentCard = (): CardSnapshot => {
+			const card = this.cards().find((card) => card.filePath === file.value);
+			if (!card || plugin.app.vault.getFileByPath(card.filePath) !== card.file)
+				throw new Error('note-missing-or-reused');
+			return card;
+		};
+		this.button(section, t('bind-note'), 'bind-note', () => {
+			void (async () => {
+				try {
+					const card = currentCard(),
+						context = captureRequestContext(plugin.settings.connections, connection.value);
+					const fm = await readKanbanFrontmatter(plugin, card.file);
+					if (revision !== this.revision) return;
+					resolveContextConnection(plugin.settings.connections, context);
+					this.patch((board) => {
+						if (currentCard().file !== card.file || fm[noteProperty(board.fields.key)] !== card.issueKey)
+							throw new Error('note-key-or-roles-changed');
+						board.connectionBindings = board.connectionBindings.filter(
+							(binding) => binding.path !== card.filePath,
+						);
+						board.connectionBindings.push({
+							path: card.filePath,
+							issueKey: card.issueKey,
+							connectionId: context.connectionId,
+						});
+					});
+				} catch {
+					if (revision === this.revision) this.error.textContent = t('binding-error');
+				}
+			})();
+		});
+		const columns = parseBoardConfig(this.config.get('jiraKanban')).config.columnsByProperty[property] ?? [];
+		const column = select(
+			'target-column',
+			t('target-column'),
+			columns.map((column) => ({ value: column.id, label: column.label })),
+		);
+		const query = this.input(section, t('assignee-query'), 'assignee-query', '');
+		const identityKind = select('assignee-identity', t('assignee-identity'), [
+			{ value: 'cloud', label: t('cloud-identity') },
+			{ value: 'server', label: t('server-identity') },
+		]);
+		const choices = document.createElement('div');
+		choices.className = 'jira-kanban-target-choices';
+		section.append(choices);
+		this.button(section, t('load-targets'), 'load-targets', () => {
+			void (async () => {
+				try {
+					choices.replaceChildren();
+					const card = currentCard(),
+						parsed = parseBoardConfig(this.config.get('jiraKanban'));
+					if (parsed.readOnly || getGrouping(this.config, parsed.config).property !== property)
+						throw new Error('field-read-only');
+					const definition = parsed.config.columnsByProperty[property]?.find(
+						(item) => item.id === column.value,
+					);
+					if (!definition) throw new Error('invalid-target-column');
+					const fm = await readKanbanFrontmatter(plugin, card.file);
+					if (fm[noteProperty(parsed.config.fields.key)] !== card.issueKey)
+						throw new Error('note-key-or-roles-changed');
+					const resolved = resolveKanbanConnection(
+						{ filePath: card.filePath, issueKey: card.issueKey, urls: [fm.self, fm.link, fm.openLink] },
+						plugin.settings.connections,
+						parsed.config.connectionBindings,
+					);
+					if (resolved.kind === 'blocked') throw new Error(resolved.reason);
+					const context = resolved.context,
+						local = noteProperty(property),
+						mapping = kanbanMappings(plugin)[local],
+						field = mapping?.jiraFieldName ?? local;
+					if (!mapping) throw new Error('mapping-unavailable');
+					const candidates: Array<{ label: string; value: unknown }> = [];
+					if (field === 'status') {
+						const offers = await fetchDetailedTransitions(plugin, card.issueKey, context, 0);
+						const seen = new Set<string>();
+						for (const offer of offers)
+							if (!seen.has(offer.destination.id)) {
+								seen.add(offer.destination.id);
+								candidates.push({
+									label: offer.destination.name + ' (' + offer.destination.id + ')',
+									value: { id: offer.destination.id },
+								});
+							}
+					} else {
+						const metadata = (await fetchIssueEditMetadata(plugin, card.issueKey, context))[field];
+						const users =
+							field === 'assignee' && query.value.trim()
+								? await fetchAssignableUsers(
+										plugin,
+										card.issueKey,
+										query.value.trim(),
+										identityKind.value === 'cloud' ? 'cloud' : 'server',
+										context,
+									)
+								: [];
+						if (field === 'assignee')
+							for (const user of users) {
+								const value = assigneePayload(user);
+								if (evaluateFieldTarget(field, metadata, value, users).state === 'allowed')
+									candidates.push({
+										label: (user.displayName ?? '') + ' (' + Object.values(value)[0] + ')',
+										value,
+									});
+							}
+						else {
+							for (const value of metadata?.allowedValues ?? [definition.value]) {
+								const canonical = isRecord(value) ? { id: value.id } : value;
+								if (evaluateFieldTarget(field, metadata, canonical).state === 'allowed')
+									candidates.push({
+										label: isRecord(value)
+											? String(value.name ?? value.value ?? value.id) +
+												' (' +
+												String(value.id) +
+												')'
+											: String(value),
+										value: canonical,
+									});
+							}
+						}
+					}
+					if (revision !== this.revision) return;
+					resolveContextConnection(plugin.settings.connections, context);
+					if (!candidates.length) {
+						choices.textContent = t('no-targets');
+						return;
+					}
+					for (const candidate of candidates)
+						this.button(choices, candidate.label, 'bind-field-target', () => {
+							void (async () => {
+								try {
+									const latestFm = await readKanbanFrontmatter(plugin, card.file);
+									if (revision !== this.revision) return;
+									resolveContextConnection(plugin.settings.connections, context);
+									this.patch((board) => {
+										const latest = board.columnsByProperty[property]?.find(
+											(item) => item.id === definition.id,
+										);
+										const ownership = resolveKanbanConnection(
+											{
+												filePath: card.filePath,
+												issueKey: card.issueKey,
+												urls: [latestFm.self, latestFm.link, latestFm.openLink],
+											},
+											plugin.settings.connections,
+											board.connectionBindings,
+										);
+										if (
+											currentCard().file !== card.file ||
+											latestFm[noteProperty(board.fields.key)] !== card.issueKey ||
+											!latest ||
+											latest.value !== definition.value ||
+											ownership.kind !== 'resolved' ||
+											ownership.issueRef.connectionId !== context.connectionId ||
+											getGrouping(this.config, board).property !== property ||
+											kanbanMappings(plugin)[local] !== mapping
+										)
+											throw new Error('stale-source');
+										board.fieldTargets = board.fieldTargets.filter(
+											(target) =>
+												!(
+													target.connectionId === context.connectionId &&
+													target.property === property &&
+													target.localValue === definition.value
+												),
+										);
+										board.fieldTargets.push({
+											connectionId: context.connectionId,
+											property,
+											localValue: definition.value,
+											jiraField: field,
+											jiraValue: candidate.value,
+										});
+									});
+								} catch {
+									if (revision === this.revision) this.error.textContent = t('binding-error');
+								}
+							})();
+						});
+				} catch (error) {
+					if (revision === this.revision) this.error.textContent = moveReason(kanbanProblem(error));
+				}
+			})();
+		});
+	}
+
 	private typedValue(text: string, type: string): Scalar {
 		if (type === 'number') {
 			if (!text.trim() || !Number.isFinite(Number(text))) throw new Error();

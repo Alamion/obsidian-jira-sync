@@ -61,6 +61,9 @@ export class Vault {
 	getAbstractFileByPath(path: string): TFile | null {
 		return this.files.get(path) ?? null;
 	}
+	getFiles(): TFile[] {
+		return [...this.files.values()];
+	}
 	getMarkdownFiles(): TFile[] {
 		return [...this.files.values()].filter((file) => file.extension === 'md');
 	}

@@ -1,3 +1,4 @@
+import type { KanbanRuntime } from './kanbanRuntime';
 import * as obsidian from 'obsidian';
 import type { BasesViewRegistration } from 'obsidian';
 import type { ConnectionSettingsInterface } from '../settings/default';
@@ -11,6 +12,7 @@ export interface KanbanAvailability {
 	reason: 'waiting' | 'unsupported' | 'disabled' | 'failed' | null;
 }
 interface RegistrationHost {
+	kanbanRuntime?: KanbanRuntime;
 	settings?: { connections: Pick<ConnectionSettingsInterface, 'connectionId' | 'jiraUrl'>[] };
 	app: { workspace: { onLayoutReady(callback: () => void): void } };
 	registerBasesView?: (type: string, registration: BasesViewRegistration) => boolean;
@@ -38,14 +40,18 @@ export function registerKanbanView(
 			return;
 		}
 		try {
-			const View = (dependencies.defineView ?? createJiraKanbanViewClass)(dependencies.BasesView, (card) => {
-				if (!card.issueRef) return undefined;
-				const matches =
-					plugin.settings?.connections.filter(
-						(connection) => connection.connectionId === card.issueRef?.connectionId,
-					) ?? [];
-				return matches.length === 1 ? matches[0].jiraUrl : undefined;
-			});
+			const View = (dependencies.defineView ?? createJiraKanbanViewClass)(
+				dependencies.BasesView,
+				(card) => {
+					if (!card.issueRef) return undefined;
+					const matches =
+						plugin.settings?.connections.filter(
+							(connection) => connection.connectionId === card.issueRef?.connectionId,
+						) ?? [];
+					return matches.length === 1 ? matches[0].jiraUrl : undefined;
+				},
+				plugin.kanbanRuntime,
+			);
 			state.available = plugin.registerBasesView(KANBAN_VIEW_TYPE, {
 				name: t('view-name'),
 				icon: 'columns-3',

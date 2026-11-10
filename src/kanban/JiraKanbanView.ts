@@ -1,5 +1,14 @@
 import { Component } from 'obsidian';
 import type { BasesView, QueryController } from 'obsidian';
+import type { KanbanRuntime, KanbanViewSource } from './kanbanRuntime';
+import { sameCard } from './kanbanRuntime';
+import { BoardDrag } from './boardDrag';
+import { resolveKanbanConnections } from '../tools/kanbanConnection';
+import { kanbanMappings } from '../tools/mapObsidianJiraFields';
+import { isSupportedMoveField } from './movePermissions';
+import { moveReason } from './moveMessages';
+import { KanbanMoveModal } from '../modals/kanbanMove';
+import type { TargetPermission, IssueRef } from '../interfaces/kanban';
 import type { BoardConfigV1, CardSnapshot } from '../interfaces/kanban';
 import {
 	getGrouping,
@@ -31,6 +40,7 @@ interface ColumnShell {
 export function createJiraKanbanViewClass(
 	Base: typeof BasesView,
 	resolveJiraBaseUrl: (card: CardSnapshot) => string | undefined = () => undefined,
+	runtime?: KanbanRuntime,
 ): new (controller: QueryController, containerEl: HTMLElement) => BasesView {
 	return class JiraKanbanView extends Base {
 		type = 'jira-kanban';
@@ -42,11 +52,45 @@ export function createJiraKanbanViewClass(
 		private cards = new Map<string, KanbanCard>();
 		private latest: { snapshot: BoardSnapshot; config: BoardConfigV1; readOnly: boolean } | null = null;
 		private frame: number | null = null;
+		private generation = 0;
+		private drag: BoardDrag | null = null;
+		private notices = document.createElement('div');
+		private noticeOwner: Component | null = null;
+		private sourceView: KanbanViewSource;
+		private refreshing = false;
+		private moveModal: KanbanMoveModal | null = null;
 		private disposed = false;
 		private legacyReset = false;
 
 		constructor(controller: QueryController, containerEl: HTMLElement) {
 			super(controller);
+			// eslint-disable-next-line @typescript-eslint/no-this-alias
+			const self = this;
+			this.sourceView = {
+				get name() {
+					return self.config.name;
+				},
+				config: () => parseBoardConfig(this.config.get('jiraKanban')).config,
+				source: (ref: IssueRef) => {
+					const latest = this.latest;
+					const card = latest?.snapshot.cards.get(ref.filePath);
+					const parsed = parseBoardConfig(this.config.get('jiraKanban'));
+					if (this.disposed || !latest || parsed.readOnly || !card || !sameCard(ref, card)) return null;
+					return {
+						file: card.file,
+						config: parsed.config,
+						groupingProperty: getGrouping(this.config, parsed.config).property,
+						dataGeneration: this.generation,
+						scopedIssueCount:
+							latest.snapshot.scopedIssues.get(JSON.stringify([ref.connectionId, ref.issueKey]))
+								?.length ?? 0,
+					};
+				},
+			};
+			if (runtime) {
+				this.register(runtime.registerView(this.sourceView));
+				this.register(runtime.subscribe(() => this.updateMoveState()));
+			}
 			this.root.className = 'jira-kanban';
 			this.warning.className = 'jira-kanban-warning';
 			this.warning.setAttribute('role', 'status');
@@ -56,10 +100,19 @@ export function createJiraKanbanViewClass(
 			const toolbar = document.createElement('div');
 			toolbar.className = 'jira-kanban-toolbar';
 			toolbar.append(this.columnsButton);
-			this.root.append(toolbar, this.warning, this.boardEl);
+			this.notices.className = 'jira-kanban-notices';
+			this.notices.setAttribute('role', 'status');
+			this.root.append(toolbar, this.warning, this.notices, this.boardEl);
 			containerEl.append(this.root);
 			this.registerDomEvent(this.columnsButton, 'click', () => {
-				new KanbanColumnsModal(this.app, this.config, this.allProperties, () => this.onDataUpdated()).open();
+				new KanbanColumnsModal(
+					this.app,
+					this.config,
+					this.allProperties,
+					() => this.onDataUpdated(),
+					runtime?.plugin,
+					() => [...(this.latest?.snapshot.cards.values() ?? [])],
+				).open();
 			});
 			this.registerEvent(
 				this.app.vault.on('rename', (file, oldPath) => {
@@ -92,6 +145,8 @@ export function createJiraKanbanViewClass(
 			);
 			this.register(() => {
 				this.disposed = true;
+				this.drag?.destroy();
+				this.moveModal?.close();
 				if (this.frame !== null) cancelAnimationFrame(this.frame);
 				this.frame = null;
 				this.latest = null;
@@ -109,6 +164,9 @@ export function createJiraKanbanViewClass(
 		}
 		onDataUpdated(): void {
 			if (this.disposed) return;
+			this.drag?.destroy();
+			this.drag = null;
+			this.generation++;
 			try {
 				if (resetLegacyGroupOrder(this.config)) {
 					this.legacyReset = true;
@@ -124,6 +182,49 @@ export function createJiraKanbanViewClass(
 					grouping.property,
 					getPropertyOrder(this.config, parsed.config),
 				);
+				if (runtime) {
+					const resolved = resolveKanbanConnections(
+						this.data.data.map((entry) => ({
+							filePath: entry.file.path,
+							issueKey: snapshot.cards.get(entry.file.path)?.issueKey ?? '',
+							urls: ['self', 'link', 'openLink'].map((name) => {
+								try {
+									return entry.getValue(normalizeProperty('note.' + name))?.toString();
+								} catch {
+									return undefined;
+								}
+							}),
+						})),
+						runtime.plugin.settings.connections,
+						parsed.config.connectionBindings,
+					);
+					snapshot.scopedIssues.clear();
+					for (const card of snapshot.cards.values()) {
+						const resolution = resolved.get(card.filePath);
+						card.issueRef = resolution?.kind === 'resolved' ? resolution.issueRef : null;
+						card.readOnlyReason = resolution?.kind === 'blocked' ? resolution.reason : undefined;
+						if (card.issueRef) {
+							const key = JSON.stringify([card.issueRef.connectionId, card.issueKey]);
+							const paths = snapshot.scopedIssues.get(key) ?? [];
+							paths.push(card.filePath);
+							snapshot.scopedIssues.set(key, paths);
+						}
+						const mapping = snapshot.property.startsWith('note.')
+							? kanbanMappings(runtime.plugin)[snapshot.property.slice(5)]
+							: undefined;
+						const field = mapping?.jiraFieldName ?? snapshot.property.slice(5);
+						if (
+							parsed.readOnly ||
+							card.actualGroupValue.kind === 'multi-value' ||
+							!mapping ||
+							(field !== 'status' && !isSupportedMoveField(field)) ||
+							(snapshot.property === parsed.config.fields.status) !== (field === 'status')
+						)
+							card.readOnlyReason = 'field-read-only';
+						this.restoreMarks(card);
+						runtime.consume(card, snapshot.property);
+					}
+				}
 				this.latest = { snapshot, config: parsed.config, readOnly: parsed.readOnly };
 				// Render Values synchronously; neither this view nor the card retains the native entries.
 				for (const entry of this.data.data) {
@@ -141,6 +242,11 @@ export function createJiraKanbanViewClass(
 							}),
 						),
 						jiraBaseUrl: resolveJiraBaseUrl(card),
+						canMove: !!runtime && !!card.issueRef && !card.readOnlyReason && !card.pending,
+						moveTo: (path: string) => this.moveTo(path),
+						refreshPending: () => {
+							void this.refreshPending();
+						},
 					};
 					const rendered = this.cards.get(card.cardId);
 					if (rendered) rendered.update(card, context);
@@ -162,6 +268,238 @@ export function createJiraKanbanViewClass(
 				this.warning.textContent = t('save-error');
 			}
 		}
+		private restoreMarks(card: CardSnapshot): void {
+			if (!runtime) return;
+			try {
+				card.pending =
+					runtime.store
+						.pending()
+						.find(
+							(entry) =>
+								entry.issueKey === card.issueKey &&
+								(card.issueRef
+									? entry.connectionId === card.issueRef.connectionId
+									: entry.filePath === card.filePath && entry.fileCtime === card.fileCtime),
+						) ?? null;
+				card.outdatedStatus = runtime.store
+					.outdated()
+					.find(
+						(entry) =>
+							(card.issueRef ? entry.connectionId === card.issueRef.connectionId : true) &&
+							entry.issueKey === card.issueKey &&
+							entry.filePath === card.filePath &&
+							entry.fileCtime === card.fileCtime,
+					);
+			} catch {
+				card.readOnlyReason = 'unsupported-kanban-store';
+			}
+		}
+		private updateMoveState(): void {
+			if (!runtime || this.disposed) return;
+			for (const card of this.latest?.snapshot.cards.values() ?? []) {
+				this.restoreMarks(card);
+				this.cards.get(card.cardId)?.setMoveState(
+					card,
+					() => {
+						void this.refreshPending();
+					},
+					!card.issueRef || runtime.isBusy(card.issueRef),
+				);
+			}
+			if (this.noticeOwner) this.removeChild(this.noticeOwner);
+			const noticeOwner = this.addChild(new Component());
+			this.noticeOwner = noticeOwner;
+			this.notices.replaceChildren();
+			const add = (key: string, message: string, pending = false): void => {
+				const notice = document.createElement('div');
+				notice.className = 'jira-kanban-issue-notice';
+				notice.dataset.key = key;
+				notice.textContent = key ? key + ': ' + message : message;
+				if (pending) {
+					const button = document.createElement('button');
+					button.textContent = t('refresh');
+					button.dataset.action = 'refresh-pending';
+					button.disabled = this.refreshing;
+					noticeOwner.registerDomEvent(button, 'click', () => {
+						void this.refreshPending();
+					});
+					notice.append(button);
+				}
+				this.notices.append(notice);
+			};
+			try {
+				const pending = runtime.store.pending();
+				for (const entry of pending)
+					add(
+						entry.issueKey,
+						t('pending-sync') +
+							'. ' +
+							moveReason(entry.reason) +
+							' ' +
+							(entry.lastProblem ? moveReason(entry.lastProblem) : ''),
+						true,
+					);
+				for (const [key, notice] of runtime.notices) {
+					if (pending.some((entry) => key === JSON.stringify([entry.connectionId, entry.issueKey]))) continue;
+					const result = notice.result;
+					add(
+						notice.issueKey,
+						notice.waiting
+							? t('move-updating')
+							: 'reason' in result
+								? moveReason(result.reason)
+								: t(result.kind === 'success' ? 'move-success' : 'move-no-op'),
+					);
+				}
+			} catch {
+				add('', moveReason('unsupported-kanban-store'));
+			}
+			if (runtime.problem) add('', moveReason(runtime.problem));
+		}
+		private async refreshPending(): Promise<void> {
+			if (!runtime || this.refreshing) return;
+			this.refreshing = true;
+			this.updateMoveState();
+			try {
+				await runtime.service.refreshPending('explicit');
+			} catch {
+				runtime.problem = 'kanban-operation-failed';
+			} finally {
+				this.refreshing = false;
+				this.updateMoveState();
+			}
+		}
+		private targets(): Array<{ id: string; label: string }> {
+			const latest = this.latest;
+			return latest
+				? buildBoard(latest.snapshot, latest.config).columns.map((column) => ({
+						id: column.id,
+						label: column.kind === 'configured' ? column.label : t(column.kind),
+					}))
+				: [];
+		}
+		private async preflight(
+			path: string,
+			publish: (permissions: TargetPermission[]) => void,
+		): Promise<TargetPermission[]> {
+			const card = this.latest?.snapshot.cards.get(path);
+			if (!runtime || !card?.issueRef || card.readOnlyReason || card.pending) return [];
+			const generation = this.generation;
+			const result = await runtime.run(this.sourceView, card.issueRef, (service) =>
+				service.preflight(
+					card.issueRef!,
+					this.targets().map((target) => target.id),
+					(permissions) => {
+						if (generation === this.generation && !this.disposed) publish(permissions);
+					},
+				),
+			);
+			const permissions =
+				result ??
+				this.targets().map(
+					(target): TargetPermission => ({
+						columnId: target.id,
+						state: 'blocked',
+						actionIds: [],
+						reason: 'source-membership-changed',
+					}),
+				);
+			if (generation === this.generation && !this.disposed) publish(permissions);
+			return permissions;
+		}
+		private moveTo(path: string): void {
+			const card = this.latest?.snapshot.cards.get(path),
+				generation = this.generation;
+			if (!runtime || !card?.issueRef || card.pending || card.readOnlyReason) return;
+			this.moveModal?.close();
+			this.moveModal = new KanbanMoveModal(
+				this.app,
+				card.issueKey,
+				this.targets(),
+				(publish) => this.preflight(path, publish),
+				(id, action) => {
+					void this.submit(path, id, generation, action);
+				},
+				this.jiraUrl(card),
+			);
+			this.moveModal.open();
+		}
+		private jiraUrl(card: CardSnapshot): string | undefined {
+			const base = resolveJiraBaseUrl(card);
+			return base ? base.replace(/\/$/, '') + '/browse/' + encodeURIComponent(card.issueKey) : undefined;
+		}
+		private async submit(path: string, target: string, generation: number, action?: string): Promise<void> {
+			const latest = this.latest,
+				card = latest?.snapshot.cards.get(path);
+			if (
+				!runtime ||
+				!latest ||
+				!card?.issueRef ||
+				generation !== this.generation ||
+				this.disposed ||
+				card.pending ||
+				card.readOnlyReason
+			)
+				return;
+			const result = await runtime.run(this.sourceView, card.issueRef, (service) =>
+				service.move({
+					operationId: 'move-' + crypto.randomUUID(),
+					source: card.issueRef!,
+					groupingProperty: latest.snapshot.property,
+					sourceValue: card.actualGroupValue.kind === 'scalar' ? card.actualGroupValue.value : null,
+					targetColumnId: target,
+					dataGeneration: generation,
+					chosenTransitionId: action,
+				}),
+			);
+			if (
+				result?.kind === 'blocked' &&
+				result.reason === 'action-choice-required' &&
+				!this.disposed &&
+				generation === this.generation
+			) {
+				this.moveTo(path);
+				return;
+			}
+			runtime.report(
+				card.issueRef,
+				result ?? { kind: 'blocked', operationId: '', reason: 'source-membership-changed' },
+				{ view: this.sourceView, file: card.file, property: latest.snapshot.property },
+			);
+			const current = this.latest?.snapshot.cards.get(path);
+			if (current) runtime.consume(current, this.latest!.snapshot.property);
+		}
+		private installDrag(): void {
+			if (!runtime || this.disposed) return;
+			this.drag = new BoardDrag(this.boardEl, {
+				generation: () => this.generation,
+				canDrag: (path) => {
+					const card = this.latest?.snapshot.cards.get(path);
+					return !!card?.issueRef && !card.readOnlyReason && !card.pending && !runtime.isBusy(card.issueRef);
+				},
+				preflight: (path, publish) => this.preflight(path, publish),
+				drop: (path, target, generation) => {
+					void this.submit(path, target, generation);
+				},
+				permissions: (permissions) => this.showPermissions(permissions),
+			});
+		}
+		private showPermissions(permissions: TargetPermission[]): void {
+			for (const column of this.columns.values()) {
+				const permission = permissions.find((item) => item.columnId === column.el.dataset.columnId);
+				column.el.dataset.permission = permission?.state ?? 'idle';
+				for (const state of ['checking', 'allowed', 'blocked'])
+					column.el.classList.toggle('is-' + state, permission?.state === state);
+				const reason = column.el.querySelector<HTMLElement>('.jira-kanban-target-reason');
+				if (reason)
+					reason.textContent = permission
+						? permission.state === 'blocked'
+							? '⊘ ' + moveReason(permission.reason ?? 'transition-unavailable')
+							: t(permission.state)
+						: '';
+			}
+		}
+
 		private openNote(path: string): void {
 			const current = this.latest?.snapshot.cards.get(path);
 			if (
@@ -205,10 +543,15 @@ export function createJiraKanbanViewClass(
 					this.warning.textContent = t('save-error');
 				}
 				this.root.dataset.groupProperty = snapshot.property;
+				this.latest = { snapshot, config, readOnly };
 				this.render(buildBoard(snapshot, config), snapshot.property, readOnly);
+				this.updateMoveState();
+				this.installDrag();
 			});
 		}
 		private render(model: BoardModel, property: string, readOnly: boolean): void {
+			this.drag?.destroy();
+			this.drag = null;
 			const liveCards = new Set(model.cards.keys());
 			for (const [id, shell] of this.cards)
 				if (!liveCards.has(id)) {
@@ -238,6 +581,7 @@ export function createJiraKanbanViewClass(
 					toggle.dataset.action = 'toggle';
 					const body = document.createElement('div');
 					body.className = 'jira-kanban-column-body';
+					body.dataset.dropZone = column.id;
 					const empty = document.createElement('div');
 					empty.className = 'jira-kanban-empty';
 					empty.textContent = t('empty-column');
@@ -267,6 +611,12 @@ export function createJiraKanbanViewClass(
 						: column.kind === 'unlisted'
 							? t('unlisted')
 							: t('no-value');
+				if (!shell.el.querySelector('.jira-kanban-target-reason')) {
+					const reason = document.createElement('div');
+					reason.className = 'jira-kanban-target-reason';
+					reason.setAttribute('role', 'status');
+					shell.el.append(reason);
+				}
 				shell.el.dataset.label = label;
 				shell.el.dataset.kind = column.kind;
 				shell.title.textContent = label;
