@@ -231,11 +231,19 @@ export async function putIssueField(
  * @param issueKey The issue key to fetch
  * @returns The issue data
  */
-export async function fetchIssue(plugin: JiraPlugin, issueKey: string): Promise<JiraIssue> {
-	return (await baseRequest(plugin, 'get', `/issue/${issueKey}`, undefined, {
-		fields: plugin.settings.fetchIssue.fields || ['*all'],
-		expand: plugin.settings.fetchIssue.expand.join(',') || '',
-	})) as Promise<JiraIssue>;
+export async function fetchIssue(plugin: JiraPlugin, issueKey: string, context?: RequestContext): Promise<JiraIssue> {
+	return (await baseRequest(
+		plugin,
+		'get',
+		context ? scopedIssuePath(issueKey) : `/issue/${issueKey}`,
+		undefined,
+		{
+			fields: plugin.settings.fetchIssue.fields || ['*all'],
+			expand: plugin.settings.fetchIssue.expand.join(',') || '',
+		},
+		1,
+		context,
+	)) as JiraIssue;
 }
 
 /**

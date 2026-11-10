@@ -6,6 +6,7 @@ import { updateJiraToLocal } from '../tools/mapObsidianJiraFields';
 import { Notice, TFile, TFolder } from 'obsidian';
 import { defaultTemplate } from '../default/defaultTemplate';
 import { debugLog } from '../tools/debugLogging';
+import type { RegularSyncEvidence } from '../interfaces/kanban';
 
 export function generateFilenameFromTemplate(
 	template: string,
@@ -74,7 +75,12 @@ export async function renameExistingIssueFiles(plugin: JiraPlugin): Promise<{ re
 	return { renamed, errors };
 }
 
-export async function createOrUpdateIssueNote(plugin: JiraPlugin, issue: JiraIssue, filePath?: string): Promise<void> {
+export async function createOrUpdateIssueNote(
+	plugin: JiraPlugin,
+	issue: JiraIssue,
+	filePath?: string,
+	evidence?: RegularSyncEvidence,
+): Promise<void> {
 	try {
 		await ensureIssuesFolder(plugin);
 
@@ -115,12 +121,12 @@ export async function createOrUpdateIssueNote(plugin: JiraPlugin, issue: JiraIss
 		}
 
 		if (targetFile) {
-			await updateJiraToLocal(plugin, targetFile, issue);
+			await updateJiraToLocal(plugin, targetFile, issue, evidence);
 			await plugin.app.workspace.openLinkText(targetFile.path, '');
 			await plugin.setFilePathForIssueKey(issue.key, targetFile.path);
 		} else {
 			const newFile = await createNewIssueFile(plugin, targetPath);
-			await updateJiraToLocal(plugin, newFile, issue);
+			await updateJiraToLocal(plugin, newFile, issue, evidence);
 			await plugin.app.workspace.openLinkText(newFile.path, '');
 			await plugin.setFilePathForIssueKey(issue.key, newFile.path);
 		}
