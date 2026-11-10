@@ -89,13 +89,13 @@ description: 'Implementation tasks for Jira Kanban Board'
 
 **Independent Test**: Select type/priority/labels/custom links; actual CDP link clicks open the intended target once, body clicks open the exact note, and missing/long values remain readable without null/undefined or layout overflow.
 
-- [ ] T035 [P] [US2] CU: Add Vitest rich-value tests in tests/**tests**/kanban/cardRenderer.test.ts for native property order, missing/list/date values, key/summary deduplication, safe URL/markdown/wikilinks and unsafe protocol text rendering.
-- [ ] T036 [P] [US2] CU: Add Vitest event-isolation tests in tests/**tests**/kanban/cardInteractions.test.ts proving inner links/buttons do not open the card note, source-relative links open correctly and Components/listeners are disposed.
-- [ ] T037 [P] [US2] CU: Add autonomous actual-click CDP cases in tests/e2e/board/us2.mjs for property selection/reordering, note/web/markdown/Jira links, exact body-open path, lists, missing fields, long-value layout bounds and full-restart retention of selected property order.
-- [ ] T038 [US2] CU: Render current-generation ordered Values and explicitly parsed safe http/https/markdown links before Value.renderTo in src/kanban/cardRenderer.ts; use scoped Jira URLs, omit duplicate role properties and never insert raw property HTML.
-- [ ] T039 [US2] CU: Isolate anchor/control/body interactions in src/kanban/cardRenderer.ts using owned handlers and source-relative wikilinks; expose shared Move to action hook without yet bypassing US3 validation.
-- [ ] T040 [US2] CU: Constrain summaries/lists/URLs in styles.css with wrapping/truncation and accessible full-value affordances; preserve host theme text/background colors.
-- [ ] T041 [US2] CU: Add rich-field/missing-key/link/action labels in src/localization/source/en/kanban.yaml and src/localization/source/ru/kanban.yaml.
+- [x] T035 [P] [US2] CU: Add Vitest rich-value tests in tests/**tests**/kanban/cardRenderer.test.ts for native property order, missing/list/date values, key/summary deduplication, safe URL/markdown/wikilinks and unsafe protocol text rendering.
+- [x] T036 [P] [US2] CU: Add Vitest event-isolation tests in tests/**tests**/kanban/cardInteractions.test.ts proving inner links/buttons do not open the card note, source-relative links open correctly and Components/listeners are disposed.
+- [x] T037 [P] [US2] CU: Add autonomous actual-click CDP cases in tests/e2e/board/us2.mjs for property selection/reordering, note/web/markdown/Jira links, exact body-open path, lists, missing fields, long-value layout bounds and full-restart retention of selected property order.
+- [x] T038 [US2] CU: Render current-generation ordered Values and explicitly parsed safe http/https/markdown links before Value.renderTo in src/kanban/cardRenderer.ts; use scoped Jira URLs, omit duplicate role properties and never insert raw property HTML.
+- [x] T039 [US2] CU: Isolate anchor/control/body interactions in src/kanban/cardRenderer.ts using owned handlers and source-relative wikilinks; expose shared Move to action hook without yet bypassing US3 validation.
+- [x] T040 [US2] CU: Constrain summaries/lists/URLs in styles.css with wrapping/truncation and accessible full-value affordances; preserve host theme text/background colors.
+- [x] T041 [US2] CU: Add rich-field/missing-key/link/action labels in src/localization/source/en/kanban.yaml and src/localization/source/ru/kanban.yaml.
 
 **Checkpoint**: Validate this story independently before accepting the increment.
 

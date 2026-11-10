@@ -346,6 +346,11 @@ export class BooleanValue extends Value {
 		super(value);
 	}
 }
+export class DateValue extends Value {
+	static parseFromString(input: string): DateValue | null {
+		return Number.isNaN(Date.parse(input)) ? null : new DateValue(input);
+	}
+}
 export class ListValue extends Value {
 	constructor(public values: Value[]) {
 		super(values);

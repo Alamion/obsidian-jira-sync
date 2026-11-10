@@ -1,5 +1,6 @@
 import * as obsidian from 'obsidian';
 import type { BasesViewRegistration } from 'obsidian';
+import type { ConnectionSettingsInterface } from '../settings/default';
 import { createJiraKanbanViewClass } from './JiraKanbanView';
 import { useTranslations } from '../localization/translator';
 
@@ -10,6 +11,7 @@ export interface KanbanAvailability {
 	reason: 'waiting' | 'unsupported' | 'disabled' | 'failed' | null;
 }
 interface RegistrationHost {
+	settings?: { connections: Pick<ConnectionSettingsInterface, 'connectionId' | 'jiraUrl'>[] };
 	app: { workspace: { onLayoutReady(callback: () => void): void } };
 	registerBasesView?: (type: string, registration: BasesViewRegistration) => boolean;
 	register(callback: () => void): void;
@@ -36,7 +38,14 @@ export function registerKanbanView(
 			return;
 		}
 		try {
-			const View = (dependencies.defineView ?? createJiraKanbanViewClass)(dependencies.BasesView);
+			const View = (dependencies.defineView ?? createJiraKanbanViewClass)(dependencies.BasesView, (card) => {
+				if (!card.issueRef) return undefined;
+				const matches =
+					plugin.settings?.connections.filter(
+						(connection) => connection.connectionId === card.issueRef?.connectionId,
+					) ?? [];
+				return matches.length === 1 ? matches[0].jiraUrl : undefined;
+			});
 			state.available = plugin.registerBasesView(KANBAN_VIEW_TYPE, {
 				name: t('view-name'),
 				icon: 'columns-3',

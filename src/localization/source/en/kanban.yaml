@@ -53,3 +53,8 @@ capability:
     unsupported: Board creation is unavailable. Upgrade Obsidian to a version with the Bases API, enable Bases, then reload Jira Issue Manager.
     disabled: Board creation is unavailable because Bases did not accept the view. Enable Bases in core plugins, then reload Jira Issue Manager.
     failed: Board creation is unavailable because view registration failed. Enable Bases, check your Obsidian version, then reload Jira Issue Manager.
+card-fields: Card properties
+open-web-link: 'Open web link: {value}'
+open-note-link: 'Open note: {value}'
+move-to: Move to…
+move-unavailable: Moving cards is not available yet.

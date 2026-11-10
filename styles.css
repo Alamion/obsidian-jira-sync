@@ -1629,3 +1629,55 @@ code.hljs {
 	flex: 1 1 140px;
 	min-width: 0;
 }
+
+.jira-kanban-fields {
+	margin: 8px 0;
+	min-width: 0;
+}
+
+.jira-kanban-field {
+	min-width: 0;
+	max-width: 100%;
+	margin: 4px 0;
+}
+
+.jira-kanban-field dt {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.jira-kanban-field dd {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.jira-kanban-field ul {
+	margin: 0;
+	padding-inline-start: 18px;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+
+.jira-kanban-field li,
+.jira-kanban-card a {
+	min-width: 0;
+	max-width: 100%;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.jira-kanban-summary {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+	overflow: hidden;
+}
+
+.jira-kanban-card [aria-disabled='true'] {
+	color: var(--text-muted);
+	cursor: default;
+}

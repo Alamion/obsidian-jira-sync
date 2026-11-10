@@ -1,6 +1,6 @@
 import { Component } from 'obsidian';
 import type { BasesView, QueryController } from 'obsidian';
-import type { BoardConfigV1 } from '../interfaces/kanban';
+import type { BoardConfigV1, CardSnapshot } from '../interfaces/kanban';
 import {
 	getGrouping,
 	getPropertyOrder,
@@ -8,6 +8,7 @@ import {
 	patchBoardConfig,
 	resetLegacyGroupOrder,
 	scalarId,
+	normalizeProperty,
 } from './boardConfig';
 import type { BoardModel, BoardSnapshot } from './boardModel';
 import { buildBoard, snapshotResults } from './boardModel';
@@ -29,6 +30,7 @@ interface ColumnShell {
 /** Called by the capability wrapper; importing this module never evaluates a Bases subclass. */
 export function createJiraKanbanViewClass(
 	Base: typeof BasesView,
+	resolveJiraBaseUrl: (card: CardSnapshot) => string | undefined = () => undefined,
 ): new (controller: QueryController, containerEl: HTMLElement) => BasesView {
 	return class JiraKanbanView extends Base {
 		type = 'jira-kanban';
@@ -123,6 +125,32 @@ export function createJiraKanbanViewClass(
 					getPropertyOrder(this.config, parsed.config),
 				);
 				this.latest = { snapshot, config: parsed.config, readOnly: parsed.readOnly };
+				// Render Values synchronously; neither this view nor the card retains the native entries.
+				for (const entry of this.data.data) {
+					const card = snapshot.cards.get(entry.file.path);
+					if (!card) continue;
+					const context = {
+						app: this.app,
+						values: new Map(
+							card.properties.map(({ property }) => {
+								try {
+									return [property, entry.getValue(normalizeProperty(property))] as const;
+								} catch {
+									return [property, null] as const;
+								}
+							}),
+						),
+						jiraBaseUrl: resolveJiraBaseUrl(card),
+					};
+					const rendered = this.cards.get(card.cardId);
+					if (rendered) rendered.update(card, context);
+					else
+						this.cards.set(
+							card.cardId,
+							this.addChild(new KanbanCard(card, (path) => this.openNote(path), context)),
+						);
+				}
+
 				this.warning.textContent = parsed.warning
 					? t(parsed.warning)
 					: this.legacyReset
@@ -133,6 +161,16 @@ export function createJiraKanbanViewClass(
 			} catch {
 				this.warning.textContent = t('save-error');
 			}
+		}
+		private openNote(path: string): void {
+			const current = this.latest?.snapshot.cards.get(path);
+			if (
+				!this.disposed &&
+				current &&
+				this.cards.has(path) &&
+				this.app.vault.getFileByPath(path) === current.file
+			)
+				void this.app.workspace.openLinkText(path, '', false);
 		}
 		private scheduleRender(): void {
 			if (this.frame !== null) return;
@@ -243,23 +281,8 @@ export function createJiraKanbanViewClass(
 				shell.el.style.setProperty('--jira-kanban-accent', column.color ?? 'var(--text-muted)');
 				this.boardEl.append(shell.el);
 				for (const id of column.cardIds) {
-					const card = model.cards.get(id)!;
-					let rendered = this.cards.get(id);
-					if (!rendered) {
-						rendered = this.addChild(
-							new KanbanCard(card, (path) => {
-								const current = this.latest?.snapshot.cards.get(path);
-								if (
-									!this.disposed &&
-									current &&
-									this.cards.has(path) &&
-									this.app.vault.getFileByPath(path) === current.file
-								)
-									void this.app.workspace.openLinkText(path, '', false);
-							}),
-						);
-						this.cards.set(id, rendered);
-					} else rendered.update(card);
+					const rendered = this.cards.get(id);
+					if (!rendered) continue;
 					shell.body.append(rendered.el);
 				}
 			}

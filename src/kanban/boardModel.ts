@@ -109,7 +109,9 @@ export function snapshotResults(
 			issueRef,
 			actualGroupValue: groupValue(readValue(entry, property)),
 			status: snapshotValue(readValue(entry, config.fields.status)),
-			properties: order.map((id) => ({ property: id, value: snapshotValue(readValue(entry, id)) })),
+			properties: [...new Set(order.map(normalizeProperty))]
+				.filter((id) => id !== config.fields.key && id !== config.fields.summary)
+				.map((id) => ({ property: id, value: snapshotValue(readValue(entry, id)) })),
 			...(parent && parent !== 'null' && parent !== 'undefined' ? { parentKey: parent } : {}),
 			displayedChildren: [],
 			pending: null,
