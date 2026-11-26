@@ -22,8 +22,13 @@
 - Distribution audit and safety boundaries are recorded in
   `.opencode/skills/jira-sync/references/kanban.md`.
 - `r-vision` contains an enabled 1.7.5 plugin with its own settings. Layout check
-  passed (28 directories). Obsidian is currently open: installation is blocked until
-  maintainer closes it. No working-vault files changed during this audit.
+  passed (28 directories). Following maintainer closure confirmation, installed the
+  accepted `testing` candidate (`164a8b8`), replacing only `main.js`. Hash readback
+  matches native-tested `588cf451…`; settings, enabled-plugin list and all 385
+  Markdown/Base files remained byte-identical. Private artifact/settings backup:
+  `~/.cache/obsidian-jira-sync/r-vision-before-testing-164a8b8-cvyXMx`.
+  Stop for maintainer startup and 1–2 week real-case trial. No automated production
+  UI actions or live Jira mutations; no release/tag/master changes.
 
 ## Reuse decision
 

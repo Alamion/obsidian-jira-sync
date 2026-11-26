@@ -24,7 +24,13 @@
 - Working-vault installation is authorized for `r-vision`, but only while Obsidian
   is closed. Back up existing artifacts/settings privately, preserve its `data.json`
   and notes/Base files; do not copy dev settings, credentials or pending journals.
-  Installation and real-workflow acceptance remain pending at this checkpoint.
+  Installed accepted candidate from `testing` commit `164a8b8` after maintainer
+  closed Obsidian: only `main.js` changed, SHA-256 `588cf4513cfa45ec4ebff502795bef52c148106a46d6b905e5c8dbf250044dea`.
+  Settings, enabled-plugin list and 385 Markdown/Base files were byte-identical
+  before/after. Private backup: `~/.cache/obsidian-jira-sync/r-vision-before-testing-164a8b8-cvyXMx`.
+  Installation record: `tmp/kanban-v2/direct-jira-choice-20261126/r-vision-installation.json`.
+  Real-workflow acceptance awaits maintainer startup and the requested 1–2 week trial;
+  no production UI automation or live Jira mutations were performed for installation.
 - Sources: [Obsidian submission and installation](https://github.com/obsidianmd/obsidian-developer-docs/blob/main/en/Plugins/Releasing/Submit%20your%20plugin.md),
   [official beta guidance](https://github.com/obsidianmd/obsidian-developer-docs/blob/main/en/Plugins/Releasing/Beta-testing%20plugins.md),
   [GitHub draft visibility](https://docs.github.com/en/rest/releases/releases#list-releases).
