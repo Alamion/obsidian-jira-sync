@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from 'obsidian';
+import { App, Component, PluginSettingTab, Setting } from 'obsidian';
 import { kanbanUnavailableReason } from '../kanban/registerKanbanView';
 import JiraPlugin from '../main';
 import { SettingsComponentProps } from '../interfaces/settingsTypes';
@@ -11,8 +11,10 @@ import { debugLog } from '../tools/debugLogging';
 import { CollapsibleSection } from './CollapsibleSection';
 import { useTranslations } from '../localization/translator';
 import { TimekeepSettingsComponent } from './components/TimekeepSettingsComponent';
+import { KanbanSettingsComponent } from './components/KanbanSettingsComponent';
 
 const t = useTranslations('settings').t;
+const kanbanT = useTranslations('kanban').t;
 /**
  * Settings tab for the Jira plugin
  * Orchestrates all components and manages the overall settings UI
@@ -25,6 +27,8 @@ export class JiraSettingTab extends PluginSettingTab {
 	private fetchIssue: FetchIssueComponent;
 	private testFieldMappings: TestFieldMappingsComponent;
 	private timekeepSettings: TimekeepSettingsComponent;
+	private kanbanSettings: KanbanSettingsComponent;
+	private kanbanOwner: Component | null = null;
 
 	constructor(app: App, plugin: JiraPlugin) {
 		super(app, plugin);
@@ -49,6 +53,11 @@ export class JiraSettingTab extends PluginSettingTab {
 		this.fetchIssue.onIssueDataChange = () =>
 			this.testFieldMappings.setCurrentIssue(this.fetchIssue.getCurrentIssue());
 		this.timekeepSettings = new TimekeepSettingsComponent(componentProps);
+		this.kanbanSettings = new KanbanSettingsComponent(componentProps);
+		plugin.register(() => {
+			this.kanbanOwner?.unload();
+			this.kanbanSettings.hide();
+		});
 	}
 
 	/**
@@ -65,6 +74,11 @@ export class JiraSettingTab extends PluginSettingTab {
 	 */
 	display(): void {
 		const { containerEl } = this;
+		this.kanbanOwner?.unload();
+		this.kanbanSettings.hide();
+		const kanbanOwner = new Component();
+		kanbanOwner.load();
+		this.kanbanOwner = kanbanOwner;
 
 		containerEl.empty();
 
@@ -75,7 +89,6 @@ export class JiraSettingTab extends PluginSettingTab {
 		}
 
 		// remember to add collapsable section name ("connection", "general", etc.) in settings/default.ts in order to be able to save last state
-
 		new CollapsibleSection(
 			this.plugin,
 			containerEl,
@@ -129,12 +142,27 @@ export class JiraSettingTab extends PluginSettingTab {
 			this.plugin.settings.collapsedSections.statistics,
 			'statistics',
 		).getContentContainer();
+
+		const kanban = new CollapsibleSection(
+			null,
+			containerEl,
+			this.kanbanSettings,
+			kanbanT('v2.defaults.title'),
+			false,
+			undefined,
+			kanbanOwner,
+			true,
+		);
+		kanban.getContainer().dataset.section = 'kanban-defaults';
 	}
 
 	/**
 	 * Called when the settings tab is hidden
 	 */
 	hide(): void {
+		this.kanbanOwner?.unload();
+		this.kanbanOwner = null;
+		this.kanbanSettings.hide();
 		// Call hide on components that need cleanup
 		if (this.fieldMappingsSettings.hide) {
 			this.fieldMappingsSettings.hide();

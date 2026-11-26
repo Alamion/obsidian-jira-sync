@@ -1,0 +1,148 @@
+US3 desktop implementation and acceptance — 2026-11-11
+
+US3 T049/T050/T071 are complete. The accepted desktop-first transport and closed-view source limitations remain in force. US4/US5/US6 are separate, unfinished stories.
+
+Implemented in this continuation:
+- src/kanban/registerKanbanView.ts registers the capability-checked factory during onload, before workspace restoration. Recovery lifecycle still waits for layout readiness. Physical restart checks the restored board before any harness reload/reopen.
+- src/kanban/JiraKanbanView.ts uses per-source revisions for modal/service intents and retains whole-query generations for drag sessions. Unrelated issues can finish independently. Exact file/ctime, scoped identity/count, value/configuration changes, removal/re-entry and failed query invalidate unsafe intents. Pending issue notices initialize immediately, including empty/fully filtered boards.
+- src/kanban/kanbanRuntime.ts waits for exact persisted config/read completion after a debounced Bases edit, with an owned five-second deadline, scoped lock and lifecycle cleanup. Ambiguous/missing/replaced origins never authorize a send; in-flight document reads cannot create false uniqueness.
+- src/file_operations/kanbanMove.ts and runtime pass fresh persisted/atomic frontmatter only for the exact target, preserving file/ctime, provenance, mapping and membership guards. Context and executable mappings are pinned before the first await. This fixes both own-write verification and regular-sync diagnostic clearance while metadata is invalidated.
+- Closed-source filter capability is checked across every AND/OR branch. Any unsupported branch or source limit requires a reopened current native query. Another source candidate with unavailable FileCache prevents claiming scoped uniqueness; known empty caches and unrelated files outside source do not.
+- boardModel.ts, cardRenderer.ts, interfaces/kanban.ts, styles.css and en/ru YAML provide scoped post-filter parent graphs, cycle/orphan diagnostics, stable nested DOM, own-value/status badges, counts and nearest-card event isolation. Saved literal text projection runs before nesting without changing raw source authorization. T074/T077/T078 are delivered; flat/nested UI, cascade, other filter predicates/toolbars and dedicated US4/US5 acceptance remain open.
+- Unit regressions cover revisions, unreadable queries, initial-read account/URL/mapping changes, metadata gaps, scoped duplicate guards, origin-save lifecycle, graph conservation and event boundaries. Mock host tests assert boundary contracts; actual host behavior is evidenced separately below.
+- CDP helpers wait for a new reload document, actual saved workspace layout, native RAF readiness and current DOM nodes after query/paint frames. The disposable native profile disables updates, uses the same packaged host through restart and enables foreground rendering. Physical mouse/touch input remains real CDP input. Source fixtures close prior split Bases; no assertion was removed or weakened. Recovery waits for the original attempt to settle before asserting first eligible refresh.
+- run-isolated.sh archives explicit source entries, excluding live main.js, dependencies/git and transient sandbox directories. Builds never overwrite the bundle in the development checkout.
+
+Real-host acceptance (all exit 0):
+
+JIRA_PORT=19108 CDP_PORT=9238 E2E_DISPLAY=118 bash tests/e2e/run-isolated.sh --suite us3,us3-restart,us3-source
+  exit 0; 78/78 assertions; report: /tmp/obsidian-board-e2e.a8KwB9/e2e-report.json
+  us3: 43, us3-restart: 5, us3-source: 30
+
+JIRA_PORT=19107 CDP_PORT=9237 E2E_DISPLAY=117 bash tests/e2e/run-isolated.sh us3-pending
+  exit 0; 143/143 assertions; report: /tmp/obsidian-board-e2e.J8HW9W/e2e-report.json
+  us3-pending: 143
+
+JIRA_PORT=19108 CDP_PORT=9238 E2E_DISPLAY=118 bash tests/e2e/run-isolated.sh --suite us1,us2,us3-transport
+  exit 0; 50/50 assertions; report: /tmp/obsidian-board-e2e.ay6BGf/e2e-report.json
+  us1: 19, us2: 12, us3-transport: 19
+
+Host: Obsidian 1.12.7 / Electron 39.8.3 / Chrome 142, private Xvfb 1440x900, fake Jira 300 ms/request. Reports include environment, fixture seed, request ledgers and screenshots. Mouse/touch normal moves passed the strict three-second bound. No recovery/restart mutation replay or rollback was observed. Unsafe replacement notes intentionally retain their pending record.
+
+Code/static verification (all exit 0; final repetition and raw logs are retained in /tmp/kanban-us3-final-checks):
+
+RUN_INTEGRATION_TESTS=false yarn test
+  exit 0; log: /tmp/kanban-us3-final-checks/00.log
+
+yarn tsc --noEmit -p .
+  exit 0; log: /tmp/kanban-us3-final-checks/01.log
+
+yarn eslint src/api/base.ts src/api/nodeMutationRequest.ts src/api/nodeMutationTransport.ts src/file_operations/kanbanMove.ts src/interfaces/kanban.ts src/kanban/JiraKanbanView.ts src/kanban/boardDrag.ts src/kanban/boardModel.ts src/kanban/cardRenderer.ts src/kanban/kanbanRuntime.ts src/kanban/moveMessages.ts src/kanban/moveService.ts src/kanban/registerKanbanView.ts src/main.ts
+  exit 0; log: /tmp/kanban-us3-final-checks/02.log
+
+yarn prettier --check src/api/base.ts src/api/nodeMutationRequest.ts src/api/nodeMutationTransport.ts src/file_operations/kanbanMove.ts src/interfaces/kanban.ts src/kanban/JiraKanbanView.ts src/kanban/boardDrag.ts src/kanban/boardModel.ts src/kanban/cardRenderer.ts src/kanban/kanbanRuntime.ts src/kanban/moveMessages.ts src/kanban/moveService.ts src/kanban/registerKanbanView.ts src/main.ts tests/__tests__/kanban/moveUi.test.ts tests/__tests__/kanban/subtasks.test.ts tests/__tests__/kanban/closedSource.test.ts tests/__tests__/kanban/runtimeOrigin.test.ts tests/__tests__/kanban/pendingSync.test.ts tests/__tests__/kanban/kanbanMove.test.ts tests/__tests__/kanban/view.test.ts tests/__tests__/kanban/cardInteractions.test.ts tests/__tests__/kanban/boardDrag.test.ts tests/e2e/board/us3.mjs tests/e2e/board/us3-common.mjs tests/e2e/board/us3-pending.mjs tests/e2e/board/us3-source.mjs tests/e2e/board/us3-restart.mjs tests/e2e/board/us3-transport.mjs tests/e2e/board/helpers.mjs tests/e2e/cdp-board.mjs styles.css src/localization/source/en/kanban.yaml src/localization/source/ru/kanban.yaml
+  exit 0; log: /tmp/kanban-us3-final-checks/03.log
+
+yarn validate_locale_once
+  exit 0; log: /tmp/kanban-us3-final-checks/04.log
+
+bash -n tests/e2e/run-board.sh
+  exit 0; log: /tmp/kanban-us3-final-checks/05.log
+
+bash -n tests/e2e/run-isolated.sh
+  exit 0; log: /tmp/kanban-us3-final-checks/06.log
+
+node --check tests/e2e/board/us3.mjs
+  exit 0; log: /tmp/kanban-us3-final-checks/07.log
+
+node --check tests/e2e/board/us3-common.mjs
+  exit 0; log: /tmp/kanban-us3-final-checks/08.log
+
+node --check tests/e2e/board/us3-pending.mjs
+  exit 0; log: /tmp/kanban-us3-final-checks/09.log
+
+node --check tests/e2e/board/us3-source.mjs
+  exit 0; log: /tmp/kanban-us3-final-checks/10.log
+
+node --check tests/e2e/board/us3-restart.mjs
+  exit 0; log: /tmp/kanban-us3-final-checks/11.log
+
+node --check tests/e2e/board/us3-transport.mjs
+  exit 0; log: /tmp/kanban-us3-final-checks/12.log
+
+node --check tests/e2e/board/helpers.mjs
+  exit 0; log: /tmp/kanban-us3-final-checks/13.log
+
+node --check tests/e2e/cdp-board.mjs
+  exit 0; log: /tmp/kanban-us3-final-checks/14.log
+
+git diff --check
+  exit 0; log: /tmp/kanban-us3-final-checks/15.log
+
+git status --short
+  exit 0; log: /tmp/kanban-us3-final-checks/16.log
+
+Unit result: 27 files / 334 tests. ESLint: zero errors, six existing no-explicit-any warnings in src/api/base.ts. Locale validator reports consistent structure and defined used keys; dynamic-key unused notices are informational. HTTP/HTTPS contract tests use real loopback servers; product GUI proof comes from the isolated Obsidian gates, not mocked host objects.
+
+Limits/unverified: actual Jira deployments, physical mobile and minimum Obsidian 1.10.1 were not exercised. Mobile Kanban mutations remain unavailable by the accepted initial scope. Viewing/GET recovery and legacy commands retain their existing paths. Complex native filters/formulas/limits retain pending while closed until current query membership is verified after reopening. Later feature-story gates remain open.
+
+Iteration/deviation record: an agent's incorrect yarn exec tsc invocation emitted 88 ignored JS siblings; those owned generated files were removed and correct noEmit checks repeated. Intermediate GUI failures exposed actual startup/metadata/notice bugs and fixture readiness races, fixed above. No checks were skipped/weakened, no tests were deleted, no Git history operation or deployment occurred. Existing scheduled-refresh/spike work was preserved.
+
+Final git status --short (tree intentionally uncommitted):
+ M specs/001-kanban-board/contracts/moves.md
+ M specs/001-kanban-board/data-model.md
+ M specs/001-kanban-board/plan.md
+ M specs/001-kanban-board/quickstart.md
+ M specs/001-kanban-board/research.md
+ M specs/001-kanban-board/spec.md
+ M specs/001-kanban-board/tasks.md
+ M src/api/base.ts
+ M src/file_operations/kanbanMove.ts
+ M src/interfaces/kanban.ts
+ M src/kanban/JiraKanbanView.ts
+ M src/kanban/boardDrag.ts
+ M src/kanban/boardModel.ts
+ M src/kanban/cardRenderer.ts
+ M src/kanban/kanbanRuntime.ts
+ M src/kanban/moveMessages.ts
+ M src/kanban/moveService.ts
+ M src/kanban/registerKanbanView.ts
+ M src/localization/source/en/kanban.yaml
+ M src/localization/source/ru/kanban.yaml
+ M src/main.ts
+ M styles.css
+ M tests/__tests__/kanban/boardDrag.test.ts
+ M tests/__tests__/kanban/cardInteractions.test.ts
+ M tests/__tests__/kanban/cardRenderer.test.ts
+ M tests/__tests__/kanban/fakeJira.test.ts
+ M tests/__tests__/kanban/kanbanMove.test.ts
+ M tests/__tests__/kanban/moveService.test.ts
+ M tests/__tests__/kanban/moveUi.test.ts
+ M tests/__tests__/kanban/pendingSync.test.ts
+ M tests/__tests__/kanban/view.test.ts
+ M tests/__tests__/setup.ts
+ M tests/e2e/board/helpers.mjs
+ M tests/e2e/cdp-board.mjs
+ M tests/e2e/fake-jira.mjs
+ M tests/e2e/fixtures/board/generate.mjs
+ M tests/e2e/run-board.sh
+ M tests/e2e/run-isolated.sh
+?? docs/research/kanban-node-transport-spike.txt
+?? docs/research/kanban-us3-followup.txt
+?? specs/003-scheduled-jql-refresh/
+?? src/api/nodeMutationRequest.ts
+?? src/api/nodeMutationTransport.ts
+?? src/spike/
+?? tests/__tests__/kanban/closedSource.test.ts
+?? tests/__tests__/kanban/nodeMutationBundle.test.ts
+?? tests/__tests__/kanban/nodeMutationRequest.test.ts
+?? tests/__tests__/kanban/nodeMutationTransport.test.ts
+?? tests/__tests__/kanban/runtimeOrigin.test.ts
+?? tests/__tests__/kanban/subtasks.test.ts
+?? tests/e2e/board/us3-common.mjs
+?? tests/e2e/board/us3-pending.mjs
+?? tests/e2e/board/us3-restart.mjs
+?? tests/e2e/board/us3-source.mjs
+?? tests/e2e/board/us3-transport.mjs
+?? tests/e2e/board/us3.mjs
+?? tests/fixtures/

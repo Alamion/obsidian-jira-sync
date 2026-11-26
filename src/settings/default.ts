@@ -55,6 +55,7 @@ export interface CollapsedSections {
 }
 
 export interface JiraSettingsInterface {
+	pendingKanbanCreation?: unknown;
 	collapsedSections: CollapsedSections;
 
 	connections: ConnectionSettingsInterface[];
@@ -68,6 +69,10 @@ export interface JiraSettingsInterface {
 	issueKeyToFilePathCache: Record<string, string>;
 	pendingKanbanSync: KanbanStore<PendingKanbanSyncV1>;
 	outdatedKanbanStatus: KanbanStore<OutdatedStatusDiagnosticV1>;
+	/** Versioned JSON payloads stay opaque until validated by their owning subsystem. */
+	kanbanDefaults: unknown;
+	localStageProperties: unknown;
+	kanbanViewBackups: unknown;
 }
 
 export const DEFAULT_SETTINGS: JiraSettingsInterface = {
@@ -126,4 +131,7 @@ export const DEFAULT_SETTINGS: JiraSettingsInterface = {
 	issueKeyToFilePathCache: {},
 	pendingKanbanSync: { schemaVersion: 1, entries: [] },
 	outdatedKanbanStatus: { schemaVersion: 1, entries: [] },
+	kanbanDefaults: { schemaVersion: 1, presentation: {} },
+	localStageProperties: { schemaVersion: 1, properties: {} },
+	kanbanViewBackups: { schemaVersion: 1, entries: [] },
 };

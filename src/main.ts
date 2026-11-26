@@ -1,4 +1,5 @@
 import { KanbanRuntime } from './kanban/kanbanRuntime';
+import { initializeScopedMutationTransport } from './api/nodeMutationTransport';
 import { Plugin } from 'obsidian';
 import { JiraSettingTab } from './settings/JiraSettingTab';
 import { ConnectionSettingsInterface, DEFAULT_SETTINGS, JiraSettingsInterface } from './settings/default';
@@ -13,7 +14,6 @@ import {
 	registerBatchFetchIssuesCommand,
 	registerAddCommentCommand,
 	registerRebuildCacheCommand,
-	registerCreateKanbanBoardCommand,
 } from './commands';
 import { transform_string_to_functions_mappings } from './tools/convertFunctionString';
 import { createJiraSyncExtension } from './postprocessing/livePreview';
@@ -22,18 +22,33 @@ import { buildCacheFromFilesystem } from './tools/cacheUtils';
 import { checkMigrateSettings } from './tools/migrateSettings';
 import { registerKanbanView } from './kanban/registerKanbanView';
 import type { KanbanAvailability } from './kanban/registerKanbanView';
+import { getPropertyOwnership, type PropertyOwnershipCoordinator } from './kanban/moves/propertyOwnership';
+import { KanbanDefaultsStore } from './kanban/config/defaultsStore';
+import { getLocalMoveService, type LocalMoveService } from './kanban/moves/localMoveService';
 
 export default class JiraPlugin extends Plugin {
 	settings!: JiraSettingsInterface;
 	kanbanRuntime!: KanbanRuntime;
+	propertyOwnership!: PropertyOwnershipCoordinator;
+	localMoves!: LocalMoveService;
 	kanbanAvailability: KanbanAvailability = { available: false, reason: 'waiting' };
 	private settingsSaveChain: Promise<void> = Promise.resolve();
+	readonly kanbanDefaultsStore = new KanbanDefaultsStore({
+		settings: () => this.settings,
+		serialize: (operation) => this.serializeSettings(operation),
+		readData: () => this.loadData(),
+		writeData: (snapshot) => this.saveData(snapshot),
+		changed: () => this.kanbanRuntime?.presentationChanged(),
+	});
 
 	// In-memory cache for instant access during synchronization
 	private issueKeyToFilePathCache: Map<string, string> = new Map();
 
 	async onload() {
 		await this.loadSettings();
+		this.propertyOwnership = getPropertyOwnership(this);
+		this.localMoves = getLocalMoveService(this);
+		initializeScopedMutationTransport(this);
 		this.kanbanRuntime = new KanbanRuntime(this);
 		let disposed = false;
 		this.register(() => {
@@ -63,7 +78,6 @@ export default class JiraPlugin extends Plugin {
 		this.addSettingTab(new JiraSettingTab(this.app, this));
 
 		this.kanbanAvailability = registerKanbanView(this);
-		registerCreateKanbanBoardCommand(this);
 
 		// Handle Reading mode (post-processor for rendered markdown)
 		this.registerMarkdownPostProcessor(hideJiraPointersReading());
@@ -103,13 +117,25 @@ export default class JiraPlugin extends Plugin {
 	}
 
 	saveSettings(update?: (settings: JiraSettingsInterface) => Partial<JiraSettingsInterface>): Promise<void> {
-		const save = this.settingsSaveChain.then(async () => {
+		return this.serializeSettings(async () => {
+			this.kanbanDefaultsStore.assertWritable();
 			const changes = update?.(this.settings);
 			const snapshot: JiraSettingsInterface = JSON.parse(JSON.stringify({ ...this.settings, ...changes }));
 			await this.saveData(snapshot);
 			if (changes) Object.assign(this.settings, changes);
 		});
-		this.settingsSaveChain = save.catch(() => {});
+	}
+	private serializeSettings<T>(operation: () => Promise<T>): Promise<T> {
+		const save = this.settingsSaveChain.then(async () => {
+			const creations = this.kanbanRuntime?.creations;
+			await creations?.ready;
+			creations?.assertWritable();
+			return operation();
+		});
+		this.settingsSaveChain = save.then(
+			() => {},
+			() => {},
+		);
 		return save;
 	}
 

@@ -2,6 +2,9 @@ import { BooleanValue, ListValue, NullValue, NumberValue, StringValue } from 'ob
 import type { BasesEntry, BasesQueryResult, Value } from 'obsidian';
 import type {
 	BoardConfigV1,
+	BoardConfigV2,
+	KanbanPresentationV2,
+	HiddenCardSetV2,
 	CardSnapshot,
 	DisplayValue,
 	GroupValue,
@@ -9,6 +12,8 @@ import type {
 	Scalar,
 } from '../interfaces/kanban';
 import { NO_VALUE_ID, UNLISTED_ID, normalizeProperty, scalarId } from './boardConfig';
+import { jiraOperationConfigV2 } from './config/operationConfig';
+import { resolveJiraMembershipV2 } from './config/jiraMembership';
 
 export interface NativeGroupSnapshot {
 	value: GroupValue;
@@ -24,6 +29,172 @@ export interface BoardSnapshot {
 }
 export interface BoardModel extends BoardSnapshot {
 	columns: RenderedColumn[];
+}
+export interface BoardModelV2 extends BoardModel {
+	hidden: HiddenCardSetV2;
+}
+/** Project native entries without treating incidental Jira-looking properties as identity. */
+export function snapshotResultsV2(
+	data: BasesQueryResult,
+	config: BoardConfigV2,
+	property: string,
+	order: string[],
+	connectionIds: readonly string[],
+	presentation?: KanbanPresentationV2,
+): BoardSnapshot {
+	const snapshot = snapshotResults(data, jiraOperationConfigV2(config), property, order);
+	snapshot.scopedIssues.clear();
+	const titleProperty = presentation
+		? presentation.cardLayout.titleProperty
+		: config.presentation.cardLayout?.titleProperty;
+	for (const entry of data.data) {
+		const card = snapshot.cards.get(entry.file.path);
+		if (!card) continue;
+		const membership = resolveJiraMembershipV2(
+			config,
+			{ path: card.filePath, fileCtime: card.fileCtime, issueKey: card.issueKey },
+			connectionIds,
+		);
+		card.membership = membership;
+		card.issueRef =
+			membership.kind === 'resolved'
+				? {
+						connectionId: membership.binding.connectionId,
+						issueKey: membership.binding.issueKey,
+						filePath: card.filePath,
+					}
+				: null;
+		card.summary =
+			(titleProperty ? displayText(snapshotValue(readValue(entry, titleProperty))).trim() : '') ||
+			entry.file.basename;
+		card.properties = [...new Set(order.map(normalizeProperty))]
+			.filter((id) => id !== titleProperty)
+			.map((id) => ({ property: id, value: snapshotValue(readValue(entry, id)) }));
+		if (!card.issueRef) delete card.parentKey;
+		if (membership.kind === 'unbound' || membership.kind === 'ambiguous')
+			card.readOnlyReason = 'note-connection-changed';
+		if (card.issueRef) {
+			const key = JSON.stringify([card.issueRef.connectionId, card.issueKey]),
+				paths = snapshot.scopedIssues.get(key) ?? [];
+			if (!paths.includes(card.filePath)) paths.push(card.filePath);
+			snapshot.scopedIssues.set(key, paths);
+		}
+	}
+	for (const paths of snapshot.scopedIssues.values())
+		if (paths.length > 1)
+			for (const path of paths) snapshot.cards.get(path)!.readOnlyReason = 'duplicate-scoped-issue';
+	return snapshot;
+}
+
+/** Partition omission before parent projection, preserving every eligible note and its canonical value. */
+export function buildBoardV2(
+	snapshot: BoardSnapshot,
+	config: BoardConfigV2,
+	presentation?: KanbanPresentationV2,
+): BoardModelV2 {
+	const property = snapshot.property,
+		definitions = config.columnsByProperty[property] ?? [];
+	const byValue = new Map(
+		definitions.flatMap((column) => column.representedValues.map((value) => [scalarId(value), column] as const)),
+	);
+	const byId = new Map(definitions.map((column) => [column.id, column]));
+	const placements = config.cardPlacement[property];
+	const assignments = new Map((placements?.ordinaryColumns ?? []).map((entry) => [entry.path, entry]));
+	const hiddenPaths: string[] = [],
+		included = new Map<string, CardSnapshot>();
+	const text = config.filters.text.trim().toLowerCase();
+	for (const path of snapshot.sourcePaths) {
+		const card = snapshot.cards.get(path);
+		if (!card) continue;
+		if (
+			text &&
+			![card.issueKey, card.summary, ...card.properties.map(({ value }) => displayText(value))]
+				.join('\n')
+				.toLowerCase()
+				.includes(text)
+		)
+			continue;
+		let value = card.actualGroupValue;
+		const assignment = assignments.get(path);
+		if (
+			config.mode === 'jira' &&
+			card.membership?.kind === 'ordinary' &&
+			assignment?.fileCtime === card.fileCtime
+		) {
+			const assigned = byId.get(assignment.columnId);
+			if (assigned) value = { kind: 'scalar', value: assigned.representedValues[0] };
+			else if (assignment.columnId === NO_VALUE_ID) value = { kind: 'no-value' };
+			else if (assignment.columnId === UNLISTED_ID) value = { kind: 'multi-value', values: [] };
+		}
+		const column = value.kind === 'scalar' ? byValue.get(scalarId(value.value)) : undefined;
+		const unlisted = value.kind !== 'no-value' && !column;
+		if (unlisted && config.unlistedPolicy === 'hidden') {
+			hiddenPaths.push(path);
+			continue;
+		}
+		included.set(path, {
+			...card,
+			actualGroupValue: column ? { kind: 'scalar', value: column.representedValues[0] } : value,
+			displayedChildren: [],
+		});
+	}
+	const legacy = jiraOperationConfigV2(config);
+	legacy.columnsByProperty[property] = definitions.map((column) => ({
+		id: column.id,
+		value: column.representedValues[0],
+		label: column.label,
+		collapsed: column.collapsed,
+		wipLimit: null,
+	}));
+	legacy.filters = { ...legacy.filters, text: '' };
+	legacy.subtaskMode = presentation?.subtaskMode ?? config.presentation.subtaskMode ?? 'nested';
+	legacy.fallbackColors = presentation?.fallbackColors ?? config.presentation.fallbackColors;
+	const separated = new Map(config.separatedSubtasks?.map((edge) => [edge.child.path, edge]));
+	const visible = buildBoard(
+		{ ...snapshot, cards: included, sourcePaths: new Set(included.keys()), nativeGroups: [] },
+		legacy,
+		[],
+		snapshot.nativeOrder,
+		(child, parent) => {
+			const edge = separated.get(child.filePath);
+			return (
+				!!edge &&
+				edge.child.fileCtime === child.fileCtime &&
+				edge.parent.path === parent.filePath &&
+				edge.parent.fileCtime === parent.fileCtime
+			);
+		},
+	);
+	if (config.unlistedPolicy === 'hidden')
+		visible.columns = visible.columns.filter((column) => column.id !== UNLISTED_ID);
+	const nativeIndex = new Map(snapshot.nativeOrder.map((path, index) => [path, index]));
+	for (const column of visible.columns) {
+		if (column.kind !== 'configured')
+			column.collapsed = config.fallbackCollapsed?.[column.kind === 'unlisted' ? 'unlisted' : 'noValue'] ?? true;
+		const ranks = new Map(
+			(placements?.manualOrder[column.id] ?? [])
+				.filter((entry) => snapshot.cards.get(entry.path)?.fileCtime === entry.fileCtime)
+				.map((entry, index) => [entry.path, index]),
+		);
+		const sort = (paths: string[]): void => {
+			paths.sort(
+				(a, b) =>
+					(ranks.get(a) ?? Infinity) - (ranks.get(b) ?? Infinity) ||
+					(nativeIndex.get(a) ?? Infinity) - (nativeIndex.get(b) ?? Infinity),
+			);
+		};
+		sort(column.cardIds);
+		const pending = [...column.cardIds];
+		for (let index = 0; index < pending.length; index++) {
+			const card = visible.cards.get(pending[index])!;
+			sort(card.displayedChildren);
+			pending.push(...card.displayedChildren);
+		}
+	}
+	for (const [path, card] of visible.cards) card.actualGroupValue = snapshot.cards.get(path)!.actualGroupValue;
+	for (const path of hiddenPaths) visible.cards.set(path, { ...snapshot.cards.get(path)!, displayedChildren: [] });
+	visible.sourcePaths = new Set(visible.cards.keys());
+	return { ...visible, hidden: { paths: hiddenPaths, count: hiddenPaths.length } };
 }
 
 export function snapshotValue(value: Value | null | undefined): DisplayValue {
@@ -142,7 +313,35 @@ export function buildBoard(
 	config: BoardConfigV1,
 	nativeGroups: NativeGroupSnapshot[] = snapshot.nativeGroups,
 	nativeOrder: string[] = snapshot.nativeOrder,
+	isSeparated?: (child: CardSnapshot, parent: CardSnapshot) => boolean,
 ): BoardModel {
+	// Clone display relations so rebuilding another mode never mutates the query snapshot.
+	const cards = new Map<string, CardSnapshot>();
+	const text = config.filters.text.trim().toLowerCase();
+	for (const path of snapshot.sourcePaths) {
+		const source = snapshot.cards.get(path);
+		if (!source) continue;
+		if (
+			text &&
+			![source.issueKey, source.summary, ...source.properties.map(({ value }) => displayText(value))]
+				.join('\n')
+				.toLowerCase()
+				.includes(text)
+		)
+			continue;
+		const card = { ...source, displayedChildren: [] as string[] };
+		delete card.parentRef;
+		delete card.parentWarning;
+		delete card.displayedParentPath;
+		cards.set(path, card);
+	}
+	const parents = resolveParents(cards);
+	if (config.subtaskMode !== 'flat') {
+		for (const [childPath, parentPath] of parents) {
+			const child = cards.get(childPath)!;
+			if (!isSeparated?.(child, cards.get(parentPath)!)) child.displayedParentPath = parentPath;
+		}
+	}
 	const definitions = config.columnsByProperty[snapshot.property] ?? [];
 	const columns: RenderedColumn[] = definitions.map((definition, order) => ({
 		...definition,
@@ -180,8 +379,9 @@ export function buildBoard(
 		}
 	}
 	const seen = new Set<string>();
+	const ownColumns = new Map<string, RenderedColumn>();
 	for (const path of [...nativeOrder, ...snapshot.sourcePaths]) {
-		const card = snapshot.cards.get(path);
+		const card = cards.get(path);
 		if (!card || seen.has(path)) continue;
 		seen.add(path);
 		let value = card.actualGroupValue;
@@ -199,8 +399,81 @@ export function buildBoard(
 				: value.kind === 'scalar'
 					? (byValue.get(scalarId(value.value)) ?? columns[columns.length - 2])
 					: columns[columns.length - 2];
-		column.cardIds.push(path);
-		column.totalCount++;
+		ownColumns.set(path, column);
+		if (card.displayedParentPath) cards.get(card.displayedParentPath)!.displayedChildren.push(path);
+		else column.cardIds.push(path);
 	}
-	return { ...snapshot, columns };
+	// Accumulate subtree sizes from leaves without recursion or repeated ancestor walks.
+	const sizes = new Map([...cards.keys()].map((path) => [path, 1]));
+	const remaining = new Map([...cards].map(([path, card]) => [path, card.displayedChildren.length]));
+	const leaves = [...cards.keys()].filter((path) => remaining.get(path) === 0);
+	for (let index = 0; index < leaves.length; index++) {
+		const path = leaves[index];
+		const parent = cards.get(path)!.displayedParentPath;
+		if (!parent) continue;
+		sizes.set(parent, sizes.get(parent)! + sizes.get(path)!);
+		remaining.set(parent, remaining.get(parent)! - 1);
+		if (remaining.get(parent) === 0) leaves.push(parent);
+	}
+	for (const [path, card] of cards) {
+		if (card.displayedParentPath) continue;
+		const column = ownColumns.get(path)!;
+		column.totalCount += sizes.get(path)!;
+		column.nestedCount += sizes.get(path)! - 1;
+	}
+	const scopedIssues = new Map<string, string[]>();
+	for (const [identity, paths] of snapshot.scopedIssues) {
+		const visible = paths.filter((path) => cards.has(path));
+		if (visible.length) scopedIssues.set(identity, visible);
+	}
+	return { ...snapshot, cards, sourcePaths: new Set(cards.keys()), scopedIssues, columns };
+}
+
+/** Resolve post-filter scoped parents and break every cyclic edge in linear time. */
+function resolveParents(cards: Map<string, CardSnapshot>): Map<string, string> {
+	const scoped = new Map<string, string[]>();
+	for (const [path, card] of cards) {
+		if (!card.issueRef) continue;
+		const identity = JSON.stringify([card.issueRef.connectionId, card.issueKey]);
+		const paths = scoped.get(identity) ?? [];
+		paths.push(path);
+		scoped.set(identity, paths);
+	}
+	const parents = new Map<string, string>();
+	for (const [path, card] of cards) {
+		if (!card.parentKey) continue;
+		if (!card.issueRef) {
+			card.parentWarning = 'unresolved-parent';
+			continue;
+		}
+		const candidates = scoped.get(JSON.stringify([card.issueRef.connectionId, card.parentKey])) ?? [];
+		if (candidates.length !== 1) card.parentWarning = candidates.length ? 'ambiguous-parent' : 'missing-parent';
+		else if (candidates[0] === path) card.parentWarning = 'self-parent';
+		else {
+			parents.set(path, candidates[0]);
+			card.parentRef = cards.get(candidates[0])!.issueRef!;
+		}
+	}
+	const visited = new Set<string>();
+	for (const start of cards.keys()) {
+		if (visited.has(start)) continue;
+		const chain: string[] = [];
+		const positions = new Map<string, number>();
+		let path: string | undefined = start;
+		while (path !== undefined && !visited.has(path) && !positions.has(path)) {
+			positions.set(path, chain.length);
+			chain.push(path);
+			path = parents.get(path);
+		}
+		if (path !== undefined && positions.has(path)) {
+			for (let index = positions.get(path)!; index < chain.length; index++) {
+				const member = chain[index];
+				parents.delete(member);
+				delete cards.get(member)!.parentRef;
+				cards.get(member)!.parentWarning = 'cyclic-parent';
+			}
+		}
+		for (const member of chain) visited.add(member);
+	}
+	return parents;
 }

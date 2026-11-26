@@ -1,6 +1,106 @@
-# Research: Jira Kanban Board
+# Research: Configurable Kanban and Settings UX
 
-Date: 2026-11-10. Local code and the [spike findings](../../docs/research/kanban-spike-results.md) establish repository/observed host behavior. Public sources establish API contracts. Recommendations below are design decisions, not tested implementation claims.
+Revised 2026-11-12. The decisions in the current section supersede conflicting creation-form, fixed-card, always-visible-unlisted and native-order assumptions in the historical record below. Existing security/recovery constraints remain binding. Research used read-only local code/SDK inspection; no application, network, build or runtime acceptance was executed during this planning pass.
+
+## Current evidence and decisions
+
+### R1 — Native entry and view settings
+
+**Evidence**: Installed `node_modules/obsidian/package.json` reports SDK 1.12.3. `BasesViewConfig` exposes `get`, `set`, `getOrder`, `getSort`, `getDisplayName`; `set` returns void. `BasesViewRegistration.options(config)` supports simple controls, not custom actions, colors or reorderable structures. Some option types require 1.10.2. `src/kanban/registerKanbanView.ts` already registers the view eagerly; the public SDK provides neither a stable originating `.base` path nor grouping accessors. Existing `src/kanban/boardConfig.ts` uses guarded undeclared grouping methods.
+
+**Decision**: Keep native view selection, host sources/formulas/sorting and a narrow capability-checked grouping adapter. Remove the create-board command/wizard registration. Use a plugin-owned compact header menu to open persistent board settings, and a dedicated plugin section for defaults. Do not invent a public native menu-action hook. Prototype grouping, reset persistence and header/menu behavior in the isolated supported host before new product UI.
+
+**Rationale**: Native entry already exists; structured settings cannot be expressed safely as one text field or nonexistent SDK controls.
+
+**Alternatives considered**: Separate ItemView loses native-source compatibility; extending old Kanban would bind the product to its format/DOM; native options alone lack structured configuration. Copying private host interfaces throughout the feature would expand compatibility risk.
+
+### R2 — Configuration, origin identity and migration
+
+**Evidence**: `src/interfaces/kanban.ts`/`src/kanban/boardConfig.ts` persist V1 as one JSON string at `jiraKanban`. Current view rendering can auto-save inferred columns and clear `groupOrder` before schema validation. `src/kanban/kanbanRuntime.ts` scans `.base` documents for an exact unique saved origin and waits up to five seconds for debounced persistence. Pending/outdated stores have independent strict V1 readers. `src/main.ts` already serializes functional settings updates.
+
+**Decision**: Introduce BoardConfigV2 and separate presentation-only KanbanDefaultsV1. Use sparse overrides with an explicit inherited/reset state, and atomic layout-array replacement. Operational choices remain per-view and explicit. Add a view ID on explicit save, but reject duplicate/copy ambiguity and still verify unique persisted origin/current membership; global resolution is never origin proof. Adapt V1 in memory, freeze its effective presentation as overrides, back up raw V1 before explicit replacement and keep old recovery readers. Never mutate configuration from ordinary render or overwrite unknown schemas.
+
+**Rationale**: Old boards must retain behavior; global display edits must not change authorization, and copied IDs cannot prove provenance.
+
+**Alternatives considered**: Effective-config equality for origin lookup breaks inheritance; eagerly writing V2 changes user files while merely viewing; extending strict pending records with a new view ID would require an unnecessary journal migration.
+
+**Post-analysis refinement (A1)**: V2 Jira membership requires an explicit confirmed file/key/connection tuple. Keys/links and a sole account are suggestions, not authority; ordinary notes with matching keys never trigger Jira calls. Verified V1 origins alone retain legacy inference. Explicit V2 migration previews/materializes confirmed unique current-query bindings, without granting fallback to later V2 notes or changing captured recovery identity.
+
+### R3 — Card layout and grouping model
+
+**Evidence**: `cardRenderer.ts` fixes key/summary/status in its current layout; native `getValue('formula.…')` evaluates per-card properties, while `getEvaluatedFormula` targets the active Base context. Query entries are replaced on updates. `ColumnDefinition.value`, `moveService.ts` and `movePermissions.ts` currently assume scalar destinations. `boardModel.ts` currently nests before assigning fallback columns.
+
+**Decision**: Use ordered standard text/link/tag/integration blocks with a property/formula title and filename fallback. Layout owns display independently of operation roles. Native property order seeds absent layouts or an explicit import-selection action; no two-way layout mirroring. Build a type-sensitive multi-value-to-column index, partition hidden-unlisted cards before nesting, and resolve aggregated Jira targets through a pure connection/issue-type-aware routing resolver over fresh transition offers. Same-column membership is always a no-op.
+
+**Rationale**: This supports real workflows without arbitrary executable card templates, duplicate cards or implicit status changes.
+
+**Alternatives considered**: Raw HTML/JS templates impose programming/security burden; native groupOrder can hide query input and cannot synthesize empty columns; a scalar-only target model cannot implement the approved aggregation semantics.
+
+### R4 — Local stages and synchronization ownership
+
+**Evidence**: `src/file_operations/kanbanMove.ts` requires Jira context and cannot safely write ordinary cards. `src/tools/mapObsidianJiraFields.ts` assigns `issue.fields[property]` even without an explicit mapping, so checking mapping keys alone does not guarantee local-stage independence. Public `processFrontMatter` permits fresh in-callback checks.
+
+**Decision**: Add a separate local service/writer with exact file/ctime/property/source guards and no Jira dependencies. Before enabling a local stage, explicitly reserve its normalized property in a durable plugin-level registry, making it local-only across this plugin's synchronized notes; show the scope to the user. Regular sync skips reserved stage properties, including direct-field fallback, reports explicit mapping conflicts, and preserves all other behavior. Existing explicit/default mappings and captured pending-repair targets conflict with new reservations. Registry release is explicit, never triggered by view closure.
+
+**Rationale**: Independent local stages cannot be guaranteed by frontend checks while the ordinary writer can overwrite them later. A property-level exclusion avoids guessing closed-view arbitrary-filter membership during every sync.
+
+**Alternatives considered**: A naming prefix alone can still collide with Jira fields; absence from custom mappings misses default/fallback writes; reusing the Jira writer requires credentials and would produce incorrect pending semantics. Automatic reservation removal on close/restart risks later data loss.
+
+**Post-analysis refinements (U1/U2/I1)**: Only genuinely absent legacy registry state means empty. A present invalid/unsupported/unreadable registry is retained opaquely and blocks plugin-owned note-writing paths/new Jira moves until ownership is readable; failed saves retain last durable valid permissions. Local writes with uncertain persistence/readback use a non-durable `local-unconfirmed` result, exact-file reread and repeat-property guard, never replay/rollback/Jira pending. Early ownership tests exercise the coordinator/service contract; actual Apply-button races are required only after the integrated mapping UI is wired, then run again in final acceptance.
+
+### R5 — Timekeep adapter
+
+**Evidence**: Neighboring `../timekeep/manifest.json` is 1.16.0, with only bundled source. Its instance exposes parsing/duration/running helpers and `stopFileTimekeeps`, but no file-targeted start method. Running state is recursive through leaf entries; timestamps serialize as nullable strings and runtime IDs are not stable. File-wide stop affects all trackers. The old `../obsidian-kanban-timekeep` uses DOM injection and read/modify writes with incorrect nested-state and cleanup assumptions; it is not a supported API.
+
+**Decision**: Implement an optional Jira-plugin-owned, version-gated adapter for tested Timekeep 1.16.0. Discover the enabled plugin through one isolated capability adapter; no neighboring edits. Read/write the existing fenced JSON format with `vault.process`, validate inside the transaction, preserve surrounding Markdown/unknown fields and serialize per note. Start/stop the explicitly selected tracker; require selection for multiple trackers and offer explicit initialization for no tracker. Recursive stopping and duration calculation match native semantics. Use one owned clock/subscription scheduler, not an interval per card. Never use file-wide stop as a selected-tracker operation.
+
+**Rationale**: A narrow format adapter supplies the missing start action without pretending an undocumented broad API exists.
+
+**Alternatives considered**: DOM automation depends on a real Markdown section context and may create backup files on failed saves. Copying old Kanban injection cannot support Bases. Blind first-block parsing or treating malformed JSON as empty can destroy records.
+
+**Required feasibility gate**: Native Timekeep keeps a rendered React store; external modification synchronization is not established by source inspection. Verify board start → native tracker → native stop/edit → both board views, with a native tracker already open, plus restart. If stale-store overwrite occurs, keep write actions disabled and return to the maintainer for an approved integration alternative; do not claim the optional adapter complete or silently patch the neighboring plugin.
+
+### R6 — Sample state and mapping editor
+
+**Evidence**: FetchIssueComponent has raw JSON only and no request-generation guard. FieldMappings saves on hide/render in some paths and has no sample. TestFieldMappings supports independent unsaved expressions/removal/reset but passes null API context and catches errors as null. `fetchIssue(plugin, key, context?)` already supports captured context. Existing mapping signatures are `fromJira(issue, api_version, data_source)` and `toJira(value, api_version)`.
+
+**Decision**: A settings-session sample controller owns connection identity/config revision, request generation, key, fetched time and empty/loading/ready/stale/error states. Pass captured context into the existing read API, discard late responses and never persist raw samples. Keep mapping drafts/tests independently in memory; replace hide/render autosave for edited mappings with explicit Apply/Discard. Supply explicit temporary value/data_source inputs and the sample's API context. Preserve saved mapping strings and the production sync execution path; remove the old test section only after integrated parity passes.
+
+**Rationale**: A sample from another account or stale response must not silently drive suggestions/results or destroy unsaved edits.
+
+**Alternatives considered**: Raw getters with callbacks cannot establish freshness/connection identity; reusing current settings persistence during preview violates the no-implicit-save contract.
+
+### R7 — Preview execution security
+
+**Evidence**: `src/tools/convertFunctionString.ts` uses a substring blacklist, an unsandboxed iframe and main-realm `new Function`; errors are swallowed as null. It is not a security sandbox. Merely moving this code to a Worker does not remove Worker networking capabilities.
+
+**Decision**: Treat preview evaluation as an isolated data-only operation, not a call to the production evaluator. The selected design is a sandboxed opaque-origin iframe (`allow-scripts`, no same-origin privileges) with a restrictive CSP, hosting a dedicated terminable Worker for each evaluation. Deny network/connect, external script imports, frames/forms/navigation/popups, host bridge and Node/Electron access; send cloned JSON inputs and approved pure mapping helpers only. The outer host enforces a 500 ms evaluation timeout, bounds results/messages and validates source/session/request IDs. Do not send functions, credentials, live plugin/app references or parent callbacks. Static completions never execute expressions; preview begins only on explicit user action. Keep errors tagged rather than null.
+
+**Rationale**: Full existing mapping-expression authoring can remain supported without evaluating arbitrary code in the settings renderer, and infinite loops must not freeze that renderer.
+
+**Alternatives considered**: Blacklists, cloning inputs and a bare Worker are insufficient isolation. A constrained AST language would change existing expression semantics. Automatically executing every keystroke increases risk and workload without solving isolation.
+
+**Required feasibility/security gate**: Prove opaque-frame/Worker creation, CSP inheritance/enforcement, helper parity and termination in supported desktop/mobile host WebViews. Attempt global/prototype/constructor escapes, fetch/XHR/WebSocket/importScripts/dynamic import, host/parent access and infinite loops; assert zero outbound requests or note/Jira writes. DOM-dependent helpers must be ported as pure transforms or treated as explicitly unsupported until parity is proven, never delegated as arbitrary host calls. If this design cannot meet isolation/compatibility, stop this workstream for a maintainer decision rather than falling back to main-realm execution. The full integrated-preview requirement remains a release gate; editing/saving existing mappings is not disabled by an unavailable preview.
+
+### R8 — Bounded viewers and editor dependencies
+
+**Evidence**: Raw output currently uses whole-object stringify/Highlight.js; history eagerly renders every group and can truncate its in-memory projection via maxItemsToShow. History processing can lose full file-path identity by reducing files to basenames. Installed CodeMirror state/view/language/JavaScript/autocomplete exist; search and JSON-language packages are absent. `esbuild.config.mjs` externalizes host CM core/autocomplete/search; installed versions are not host-version proof.
+
+**Decision**: Use a lazy accessible JSON tree with iterative full-data key/value search, ancestor expansion, match navigation and full-source copy; no new JSON editor dependency. Bound height by available settings pane space using an owned resize observer. History uses a separate lazy period projection retaining full file paths, explicit existing limits and access to older selected records; display search never changes worklog-send selection. Mapping authoring uses CM6 JavaScript plus a sample-path completion source, valid bracket notation and lazy bounded branch enumeration. Declare autocomplete directly when imported; do not bundle duplicate state/view cores. Capability-check required host exports and test exact supported runtimes.
+
+**Rationale**: Users need inspection, not a second code editor for raw JSON. Lazy nodes avoid giant DOMs while every data item remains reachable.
+
+**Alternatives considered**: CSS max-height alone lacks search/folding; eager trees or full search traversal on every keystroke can stall; basename identity conflates notes; adding search/JSON packages is unnecessary for the selected viewer.
+
+### R9 — Reuse and validation boundaries
+
+**Decision**: Preserve controlled mutations, scoped identities/locks, durable pre-dispatch journal, GET-only recovery, outdated diagnostics and accepted closed-source restrictions. Expand actual-host tests rather than replace existing fault suites. Validate 429 notes/20 statuses, five expanded/two collapsed columns, inheritance, migration, ordinary/local moves, aggregated targets, mapping safety and Timekeep. Prototype approval precedes product UI implementation; real workflow approval precedes deployment.
+
+**Evidence/limits**: `tests/e2e/run-isolated.sh` already builds in a disposable copy; `run-board.sh` checks override collisions, owns process groups and creates a separate vault/profile/display. Historical successful desktop, Android and Jira tests are recorded in `docs/research/kanban-us3-followup.txt`, `kanban-compatibility-1.10.3.txt`, `kanban-android-smoke-20261111.txt`, `kanban-live-jira-20261111.txt`, `kanban-live-customfields-20261111.txt` and `kanban-native-controls-20261111.txt`. They supersede earlier blocker-status claims below for the old implementation, not the new UX. Exact 1.10.1/iOS, revised host behavior and all new performance/security/interoperability targets remain unverified gates.
+
+## Historical record — 2026-11-10/11
+
+Retained to preserve accepted recovery/transport rationale and earlier findings. Any earlier statement about new creation commands, fixed visible issue fields, mandatory visible Unlisted, 300-card-only acceptance, missing stable connection IDs or unfinished historical fixes is superseded by R1–R9 and the later reports above. This section is not an implementation task list for the revised feature.
 
 ## Evidence baseline
 
@@ -68,7 +168,7 @@ Merge configured columns with groupedData and check data.data for uncovered path
 
 Column visibility means collapsed visible header/count with expand control, never a hidden workflow group. Build nesting after filtering. Self/cyclic/ambiguous relations stay top-level with parent warnings. Nested children count once and show their own value/status badge even in a different parent column.
 
-During gestures retain newest pending snapshot, cancel/revalidate affected sources, and reject stale async results by session/view generation. Plugin-scoped per-issue locks survive view recreation. Rename updates file references/bindings; delete prevents local writes. Do not poll the whole vault or attach duplicate vault listeners for native query updates.
+During gestures retain newest pending snapshot, cancel/revalidate affected sources, and reject stale drag results by session/view generation. Modal and in-flight service intents retain a per-source revision so another issue's query update does not cancel an independent move. A failed query invalidates captured source authorization. Plugin-scoped per-issue locks survive view recreation. Rename updates file references/bindings; delete prevents local writes. Do not poll the whole vault or attach duplicate vault listeners for native query updates.
 
 **Rationale**: Typings explicitly promise new query data on vault/config changes. Seven-card spike performance says nothing about SC-006. Benchmark 300 cards with long/nested fields.
 
@@ -76,7 +176,9 @@ During gestures retain newest pending snapshot, cancel/revalidate affected sourc
 
 ## 6. Minimum version and mobile
 
-**Decision**: Keep 1.10.1. Guard exported BasesView constructor and registerBasesView method before evaluating/loading any subclass. Register after layout readiness; false means unavailable/disabled. Hide/disable creation entry points and show localized enable-Bases/upgrade explanation in existing settings. Recheck on plugin reload; explain that enabling Bases may require reloading Jira Issue Manager. Do not use private internalPlugins or undocumented enable events. Dispose views/drag and prevent writes when host support disappears.
+**Decision**: Keep 1.10.1. Guard exported BasesView constructor and registerBasesView method before evaluating/loading any subclass. Register the factory synchronously during plugin onload, before workspace restoration; false means unavailable/disabled. Defer pending recovery lifecycle until layout readiness. Hide/disable creation entry points and show localized enable-Bases/upgrade explanation in existing settings. Recheck on plugin reload; explain that enabling Bases may require reloading Jira Issue Manager. Do not use private internalPlugins or undocumented enable events. Dispose views/drag and prevent writes when host support disappears.
+
+**Restart evidence (2026-11-11)**: Delaying factory registration until layout readiness leaves a saved active Base at `Unknown view type: jira-kanban`; registering later does not recreate its controller. The isolated physical-restart regression reproduces this before any harness reload/reopen (`/tmp/obsidian-board-e2e.FpD81G`) and passes with eager capability-checked registration (`/tmp/obsidian-board-e2e.JUmWJn`, 5/5). Harness reloads independently wait for a new document identity so an old document cannot satisfy readiness.
 
 **Rationale**: Required API annotations start at 1.10.0. The [desktop 1.10.0 changelog](https://obsidian.md/changelog/2025-10-01-desktop-v1.10.0/) introduces Bases API; the [mobile 1.10.1 changelog](https://obsidian.md/changelog/2025-10-21-mobile-v1.10.1/) incorporates desktop functionality. This supports compatibility intent, not proof of execution on old/mobile apps. Historical early-access labels do not create a Catalyst dependency.
 
@@ -119,11 +221,11 @@ Cross-cutting: missing/disabled Bases, en/ru UI, payload/path tampering, out-of-
 
 1. If the note says To Do, Jira already says In Progress and Done is rejected, retaining the note cannot itself establish agreement. SC-005 explicitly permits this pre-existing staleness: preserve rejection bytes and retain a separate durable outdated-status warning until verified regular sync, successful move or pending reconciliation repairs status and durably removes the diagnostic, or disappearance of the issue/note is confirmed. Compare scoped current Jira status against the captured local mapped status; do not enroll the warning in pending recovery.
 2. If Jira commits Done but the response is lost, an offline client cannot determine whether the request took effect. Replaying the non-idempotent action can apply it twice.
-3. If Jira confirms Done but the file becomes read-only/deleted, a reverse transition may not exist and would be a second remote mutation that can itself fail. SC-005 explicitly requires a writable note: retain pending and its actionable reason until the first reachable, writable, identity-safe refresh restores agreement in one pass.
+3. If Jira confirms Done but the file becomes read-only/deleted, a reverse transition may not exist and would be a second remote mutation that can itself fail. SC-005 explicitly requires a writable note: retain pending and its actionable reason until the first eligible refresh with reachable Jira, a writable identity-safe note, validated current source membership and successful persistence restores agreement in one pass.
 
 **Recovery contract**: Save a minimal versioned journal in plugin data.json before dispatch (connection ID, expected connection identity, operation ID, exact path/key/file creation stamp, originating Base/view, affected local/Jira field, status property and reason/timestamp). It is shared across views and survives restart; no credential copy, target mutation payload or retained BasesEntry. Persistence failure blocks dispatch. Incomplete entries after a crash are conservatively pending. The issue is locked against repeat moves until reconciled.
 
-On explicit Refresh or the plugin-owned 60-second scheduled pass, read current status and the affected field through the captured configured connection, validate the exact note/key/provenance/mapping, patch only those mapped properties and persist removal of the journal entry. For status moves this is one status property; for non-status moves also reconcile status so the same consistency rule holds. Failures retain the marker with an actionable reason, including connection removal, deleted/reused paths and mapping changes. Rename follows owned vault events. A missing note is never recreated or replaced by a same-key file. Reopen shows pending state immediately; a scheduled GET may later resolve it, but never replays a move. Persisted journal cleanup failure keeps a conservative marker. Successful reachable/writable refresh clears it in one pass.
+On explicit Refresh or the plugin-owned 60-second scheduled pass, read current status and the affected field through the captured configured connection, validate the exact note/key/provenance/mapping, patch only those mapped properties and persist removal of the journal entry. For status moves this is one status property; for non-status moves also reconcile status so the same consistency rule holds. Failures retain the marker with an actionable reason, including connection removal, deleted/reused paths and mapping changes. Rename follows owned vault events. A missing note is never recreated or replaced by a same-key file. Reopen shows pending state immediately; a scheduled GET may later resolve it, but never replays a move. Persisted journal cleanup failure keeps a conservative marker. The first eligible refresh with reachable Jira, a writable identity-safe note, validated current source membership and successful persistence clears it in one pass, subject to the accepted T071 closed-view limit below.
 
 **Alternatives considered**: Keeping the former absolute failure-agreement rule would imply distributed atomicity. Silent retry and reverse transitions can cause unintended mutations. Volatile view-only markers lose uncertainty on restart. A `.base`-only journal splits an issue's state across views and disappears if that view is closed; plugin settings provide shared durable state without placing credentials in the board.
 
@@ -136,3 +238,36 @@ On explicit Refresh or the plugin-owned 60-second scheduled pass, read current s
 ## Verification limits
 
 No source/dependency/settings/constitution/version/changelog changes in this phase. No runtime, real Jira, physical mobile, 300-card benchmark, Vitest or e2e execution here. Prior spike results and public API annotations have the limits above; planned validation is in [quickstart.md](quickstart.md).
+
+## Accepted closed-view recovery limit (T071)
+
+**Owner decision (2026-11-11)**: Accept limited background recovery for a closed originating Bases view. The plugin can validate source membership for `file.ext == "md"`, `file.inFolder(...)` and `and`/`or` combinations, provided neither the Base nor its view has a source `limit`. Under these conditions an eligible explicit or scheduled refresh performs the existing scoped GET-only reconciliation and guarded exact-note write.
+
+For unsupported native source filters/formulas or any source `limit`, retain the durable pending marker and actionable reason through refresh/restart until the originating view is reopened. Its current Bases query must validate source membership before a refresh becomes eligible. A previously saved membership snapshot alone is not permanent write authorization; do not expand the source, select replacement notes or replay the move. All connection/file/key/mapping/persistence guards remain required.
+
+**Rationale**: The public Bases API does not expose a general evaluator for closed-view source filters/formulas or query limits. Treating captured membership as permanently valid would permit writes after a note left the source. Retaining pending preserves uncertainty safely while the current query is unavailable. This narrows the closed-view recovery promise and the SC-005 first-eligible-refresh preconditions; it does not alter C-001 rejection, GET-only recovery or no-replay behavior.
+
+**Required acceptance**: In the isolated app, close/restart a supported folder/extension source and verify scheduled recovery with zero issue mutations. Separately close/restart a view with unsupported native source filters/formulas or a source `limit`; verify pending/reason and note bytes are retained, then reopen that originating view and verify recovery only after its current query validates membership. A note excluded by that query must remain guarded. T071 stays unchecked until actual runtime evidence passes.
+
+## Implementation validation blockers (2026-11-11)
+
+The initial resumed implementation checkpoint used the actual Obsidian desktop app in disposable Xvfb/CDP vaults and the loopback fake Jira. These findings prevented accepting T049/T050/T071; unit tests with mocked `requestUrl` do not establish the host transport contract. The host mutation replay is addressed by the subsequent accepted Node transport below; the other story blockers remain open.
+
+- **Mutation replay below the plugin boundary**: The `committed-then-drop` fixture produced one renderer IPC `request-url` POST but two identical server-ledger POSTs. The first transition committed; the second returned HTTP 400 because the action was no longer offered. The service classified that response as a definite rejection and removed the dispatch journal. Local inspection of the host implementation showed one IPC send and one `electron.net.request`; replay occurs below that boundary. Evidence: `/tmp/obsidian-board-e2e.MZMXI9/e2e-report.json`. Reproduce with `bash tests/e2e/run-isolated.sh us3-pending`. Preserve the strict fault and ledger assertions. A transport whose mutation retries can be controlled requires separate design work before US3 acceptance.
+- **Rejected header workaround**: A throwaway-copy experiment added `Connection: close` to every scoped request. It passed the initial lost-response cases in isolation, but priming the shared pool with an ordinary keep-alive GET immediately before the mutation restored the duplicate POST. Evidence: `/tmp/obsidian-board-e2e.uHJRxK/e2e-report.json`. No header workaround was applied to production; it cannot establish the no-replay contract with shared sockets. Mobile transport remains unverified.
+- **Closed-source verification races its own host write**: In the supported folder/extension source, scheduled recovery read canonical Jira state and persisted `Done`. Four source checks returned the exact file with scoped count one; the check after `processFrontMatter` returned no source while the host metadata-cache key was temporarily absent. The durable marker remained with `source-membership-changed`. Evidence: `/tmp/obsidian-board-e2e.zj3KBv/e2e-report.json`. Reproduce with the mandatory `bash tests/e2e/run-isolated.sh us3-source`. The accepted source limitation does not excuse this failure for supported sources. Keep T071 unchecked; the remaining unsupported-filter/limit/excluded-note cases are not yet validated because execution stops at this first failure.
+- **Story dependencies**: The US3 acceptance suites retain required nested-card and toolbar-filter assertions, supplied by US4 and US5. Their current absence must remain visible in full acceptance; do not delete or weaken those assertions to mark US3 complete.
+
+Gesture validation also exposed layout changes during preflight and Sortable's fallback next-click latch. The implementation now preserves the busy handle's layout, uses column outlines, and drains the fallback latch on the suppressed source. The test helper waits for scroll delivery and checks the physical click target. These fixes require regression checks in the real host; they do not resolve the transport or closed-source blockers above.
+
+## Accepted Node mutation transport spike (2026-11-11)
+
+**Owner decision**: Investigate option 2 in an independent subagent spike, implement it on success, and return to the alternatives on failure. Desktop-only Kanban mutation capability is sufficient for the first implementation. Mobile retains viewing, GET-only refresh and existing synchronization commands; no new browser fallback is added.
+
+**Result**: PASS for direct desktop HTTP/HTTPS connections. The independent copy was `/tmp/jira-node-transport-spike.nu3w_b71`; the complete spike report is retained in `docs/research/kanban-node-transport-spike.txt`. In one real Obsidian app the original host path reproduced two POSTs after warm keepalive/socket loss; the Node adapter emitted one. The final spike gate passed 20/20, including pending, GET-only recovery, PUT, Basic/v2, session 401 authentication/retry and actual Electron-Node TLS certificate rejection/trusted fixture success. Evidence: `/tmp/obsidian-board-e2e.znZsAW/e2e-report.json`. Local HTTP/HTTPS spike tests passed 13/13. These are scoped proofs, not guarantees about arbitrary intermediary proxies or Jira-side effects.
+
+**Implementation**: `src/api/nodeMutationRequest.ts` performs only POST/PUT through lazy Node HTTP/HTTPS with `agent: false`, explicit certificate verification, no redirects/retry, an absolute 15-second deadline, a 64-KiB response bound, cancellation and complete-response validation. `src/api/nodeMutationTransport.ts` guards platform/capability and owns cancellation. Its lifecycle is initialized in `main.ts` before any move or authentication await, so plugin unload aborts active requests and blocks a delayed first mutation. `base.ts` selects it only for scoped mutations. Reads, scoped session login and unscoped callers retain the existing host API. No mutation falls back to that API after a Node failure. Only an explicit non-application session 401 can authorize one authentication-and-retry cycle.
+
+**Production regression**: `bash tests/e2e/run-isolated.sh us3-transport` passed 19/19 against the ported production code, including exact server-ledger payload/count, durable pending and disabled repeats, explicit/scheduled GET-only recovery, Basic/v2 and a real expired-cookie 401/login/retry. Normal move confirmation and paint took 1748 ms under the 300-ms/request profile. Evidence: `/tmp/obsidian-board-e2e.XhJc5g/e2e-report.json`. The mandatory named suite is included in the default runner and uses distinct fixture keys. Its keepalive traffic and Node requests are real; observation wrappers do not fabricate responses. Historical original-host replay evidence is retained rather than requiring a future Obsidian version to keep that bug. Raw adapter tests separately use real localhost HTTP/HTTPS; API/service tests use an explicit mocked transport boundary and are not claimed as host-network proof.
+
+**Limits**: The first implementation uses direct connections and Node trust configuration. It does not inherit Electron/system proxy/PAC/CONNECT or establish parity with custom certificate stores; a local probe confirmed ambient `HTTP_PROXY` was not used. It does not disable TLS checks or add an insecure option. Physical mobile and minimum-host execution remain unverified; mobile blocking and preserved viewing/refresh are guarded in code and tested at the API/service/UI boundary. The accepted source limitation and remaining metadata-cache/concurrent-move/nesting blockers still prevent claiming complete US3 acceptance. T049/T050/T071 remain unchecked.

@@ -26,16 +26,42 @@ export async function run(h, { manifest }) {
 	};
 	const currentBase = 'US1 UI board.base';
 	await h.waitFor(`app.plugins.plugins['jira-sync']?.kanbanAvailability?.available === true`, 30000);
-	await h.evaluate(`app.commands.executeCommandById('jira-sync:create-kanban-board')`);
-	await fill('.jira-kanban-create [name="base-name"]', 'US1 UI board');
-	await fill('.jira-kanban-create [name="source-folder"]', dataset.folder);
-	await h.click('.jira-kanban-create [data-action="use-tags"]');
-	await fill('.jira-kanban-create [name="initial-columns"]', 'To Do\nIn Progress\nReview\nDone\ndone\nnull');
-	await h.click('.jira-kanban-create [data-action="create"]');
+	// Retained V1 rendering/source compatibility, not the retired creation wizard.
+	// Current native-entry/product acceptance lives in v2-us1.mjs.
+	const options = JSON.parse(parse(await h.readVault(dataset.base)).views[0].jiraKanban);
+	options.fields.labels = 'note.tags';
+	options.subtaskMode = 'nested';
+	options.connectionBindings = [];
+	options.columnsByProperty['note.status'] = ['To Do', 'In Progress', 'Review', 'Done', 'done', 'null'].map(
+		(value, index) => ({ id: `column-${index}`, value, label: value, collapsed: false, wipLimit: null }),
+	);
+	const legacyFixture = {
+		filters: { and: [`file.inFolder(${JSON.stringify(dataset.folder)})`, 'file.ext == "md"'] },
+		views: [
+			{
+				type: 'jira-kanban',
+				name: 'US1 UI board',
+				groupBy: { property: 'note.status', direction: 'ASC' },
+				order: [
+					'note.key',
+					'note.summary',
+					'note.status',
+					'note.issuetype',
+					'note.priority',
+					'note.assignee',
+					'note.tags',
+				],
+				jiraKanban: JSON.stringify(options),
+			},
+		],
+	};
+	await h.evaluate(
+		`(async () => { await app.vault.create(${JSON.stringify(currentBase)}, ${JSON.stringify(stringify(legacyFixture))}); await app.workspace.openLinkText(${JSON.stringify(currentBase)}, '', false); return null; })()`,
+	);
 	await h.waitFor(`document.querySelector(${JSON.stringify(board)})`, 30000);
-	// Creation includes all source notes; native filters are exercised separately below.
+	// The saved legacy source includes every fixture note; native filters are exercised below.
 	await conserved(dataset.paths);
-	h.check('board created through UI in under two minutes', Date.now() - started < 120000);
+	h.check('saved V1 board opens in under two minutes without the retired wizard', Date.now() - started < 120000);
 	h.check(
 		'empty workflow and both fallback columns are visible',
 		await h.evaluate(
@@ -69,7 +95,7 @@ export async function run(h, { manifest }) {
 			`document.querySelector(${JSON.stringify(`${board} [data-label="Review"] .jira-kanban-count`)})?.textContent === '0'`,
 		),
 	);
-	h.check('creation made no Jira requests', (await h.ledger()).length === initialLedger.length);
+	h.check('opening the saved legacy board made no Jira requests', (await h.ledger()).length === initialLedger.length);
 	const loadViewConfig = async () => parse(await h.readVault(currentBase)).views[0];
 	const poll = async (predicate) => {
 		const deadline = Date.now() + 10000;
@@ -210,7 +236,7 @@ export async function run(h, { manifest }) {
 		`(async () => { await (app.vault.modify(app.vault.getFileByPath(${JSON.stringify(nativeBase)}), ${JSON.stringify(stringify(invalid))})); return null; })()`,
 	);
 	await h.waitFor(
-		`document.querySelector(${JSON.stringify(`${board} .jira-kanban-warning`)})?.textContent.includes('configuration')`,
+		`document.querySelector(${JSON.stringify(`${board} .jira-kanban-v2 .jira-kanban-warning`)})?.textContent.includes('configuration')`,
 	);
 	await conserved(included);
 	h.check('invalid configuration warns without dropping cards', true);

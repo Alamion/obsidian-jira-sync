@@ -50,6 +50,7 @@ export class KanbanColumnsModal extends Modal {
 		const label = document.createElement('label');
 		label.textContent = text;
 		const input = document.createElement('input');
+		input.type = 'text';
 		input.name = name;
 		input.value = value;
 		label.append(input);

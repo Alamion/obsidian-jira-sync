@@ -10,6 +10,8 @@ import { moveReason } from '../../../src/kanban/moveMessages';
 import { moveHarness, request } from './moveFixtures';
 import { fetchAndOpenIssue } from '../../../src/commands/getIssue';
 import { captureKanbanNote } from '../../../src/file_operations/kanbanMove';
+import { canRequestScopedMutation } from '../../../src/api/nodeMutationTransport';
+import type { KanbanViewSource } from '../../../src/kanban/kanbanRuntime';
 
 vi.mock('obsidian', async (original) => ({ ...(await original<typeof import('obsidian')>()), requestUrl: vi.fn() }));
 vi.mock('../../../src/modals', () => ({ IssueSearchModal: class {} }));
@@ -59,6 +61,74 @@ async function setup() {
 	return { h, runtime, source, base, document, controller, root, view, entry };
 }
 describe('shared board move UI and origin guards', () => {
+	it('invalidates captured membership when a newer query cannot be read', async () => {
+		const x = await setup();
+		const provider = (x.view as unknown as { sourceView: KanbanViewSource }).sourceView;
+		const version = provider.source(x.source.ref)!.dataGeneration;
+		const results = new BasesQueryResult([x.entry()]);
+		Object.defineProperty(results, 'groupedData', {
+			get: () => {
+				throw new Error('unreadable query');
+			},
+		});
+		x.controller.replaceResults(results);
+		expect(provider.source(x.source.ref)).toBeNull();
+		expect(
+			await x.runtime.run(provider, x.source.ref, (service) =>
+				service.move({ ...request(x.source.ref), dataGeneration: version }),
+			),
+		).toMatchObject({ kind: 'blocked', reason: 'not-a-board-member' });
+		expect(x.h.ledger).toEqual([]);
+		x.controller.replaceResults(new BasesQueryResult([x.entry()]));
+		expect(provider.source(x.source.ref)!.dataGeneration).not.toBe(version);
+	});
+	it('retains an issue intent across unrelated query changes and invalidates its own changes or removal', async () => {
+		const x = await setup();
+		const other = x.h.add('BOARD-2', 'a', 'issues/two.md');
+		const entry = (value: string) =>
+			new BasesEntry(other.file, {
+				key: new StringValue('BOARD-2'),
+				status: new StringValue(value),
+			});
+		const provider = (x.view as unknown as { sourceView: KanbanViewSource }).sourceView;
+		x.controller.replaceResults(new BasesQueryResult([x.entry(), entry('To Do')]));
+		const version = provider.source(x.source.ref)!.dataGeneration;
+		x.controller.replaceResults(new BasesQueryResult([x.entry(), entry('Done')]));
+		expect(provider.source(x.source.ref)!.dataGeneration).toBe(version);
+		const result = await x.runtime.run(provider, x.source.ref, (service) =>
+			service.move({ ...request(x.source.ref), dataGeneration: version }),
+		);
+		expect(result?.kind).toBe('success');
+		expect(x.h.ledger.filter((call) => call.method.toUpperCase() !== 'GET')).toHaveLength(1);
+		x.controller.replaceResults(
+			new BasesQueryResult([
+				new BasesEntry(x.source.file, {
+					key: new StringValue('BOARD-1'),
+					status: new StringValue('Done'),
+				}),
+				entry('Done'),
+			]),
+		);
+		expect(provider.source(x.source.ref)!.dataGeneration).not.toBe(version);
+		const changed = provider.source(x.source.ref)!.dataGeneration;
+		x.controller.replaceResults(new BasesQueryResult([entry('Done')]));
+		expect(provider.source(x.source.ref)).toBeNull();
+		x.controller.replaceResults(new BasesQueryResult([x.entry(), entry('Done')]));
+		expect(provider.source(x.source.ref)!.dataGeneration).not.toBe(changed);
+	});
+	it('keeps cards visible but disables mutation controls when the device has no supported transport', async () => {
+		vi.mocked(canRequestScopedMutation).mockReturnValue(false);
+		try {
+			const x = await setup();
+			expect(x.root.querySelector('.jira-kanban-card')).not.toBeNull();
+			expect(x.root.querySelector('.jira-kanban-drag-handle')).toBeNull();
+			expect(x.root.querySelector<HTMLButtonElement>('[data-action="move-to"]')?.disabled).toBe(true);
+			expect(x.root.querySelector('.jira-kanban-readonly')?.textContent?.trim()).toBeTruthy();
+			expect(x.h.ledger).toEqual([]);
+		} finally {
+			vi.mocked(canRequestScopedMutation).mockReturnValue(true);
+		}
+	});
 	it('resolves a pinned exact view, moves through production service and recovers after view closure without replay', async () => {
 		const x = await setup();
 		const provider = {
@@ -106,6 +176,8 @@ describe('shared board move UI and origin guards', () => {
 		const reopenedRoot = document.createElement('div');
 		const Reopened = createJiraKanbanViewClass(BasesView, () => 'https://jira.invalid/context', x.runtime);
 		const reopened = new Reopened(x.controller, reopenedRoot);
+		expect(reopenedRoot.querySelector('.jira-kanban-issue-notice')?.textContent).toContain('BOARD-1');
+		expect(reopenedRoot.querySelector('[data-action="refresh-pending"]')).not.toBeNull();
 		reopened.load();
 		reopened.onDataUpdated();
 		await vi.advanceTimersByTimeAsync(20);

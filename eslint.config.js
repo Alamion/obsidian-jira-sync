@@ -6,7 +6,16 @@ import tsPlugin from '@typescript-eslint/eslint-plugin';
 
 export default defineConfig([
 	{
-		ignores: ['main.js', 'node_modules/**', 'src/**/*.js', 'tests/**'],
+		ignores: [
+			'main.js',
+			'node_modules/**',
+			'dist/**',
+			'build/**',
+			'coverage/**',
+			'tmp/**',
+			'src/**/*.js',
+			'tests/**',
+		],
 	},
 	{
 		files: ['**/*.ts'],

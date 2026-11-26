@@ -1,10 +1,19 @@
 import { parse } from 'yaml';
 import type { TFile } from 'obsidian';
 import type JiraPlugin from '../main';
-import type { BoardConfigV1, IssueRef, RequestContext, Scalar } from '../interfaces/kanban';
+import type {
+	BoardConfigV1,
+	BoardConfigV2,
+	IssueRef,
+	RequestContext,
+	Scalar,
+	PendingKanbanSyncV1,
+} from '../interfaces/kanban';
 import { isRecord } from '../kanban/movePermissions';
 import { captureRequestContext, resolveContextConnection, resolveKanbanConnection } from '../tools/kanbanConnection';
 import { kanbanMappings, kanbanMappingSignature } from '../tools/mapObsidianJiraFields';
+import { getPropertyOwnership } from '../kanban/moves/propertyOwnership';
+import { resolveJiraMembershipV2 } from '../kanban/config/jiraMembership';
 
 export interface KanbanSource {
 	file: TFile;
@@ -14,14 +23,22 @@ export interface KanbanSource {
 	originBasePath: string;
 	originViewName: string;
 	scopedIssueCount: number;
+	boardConfigV2?: BoardConfigV2;
+	recoveryOperationId?: string;
 }
 export interface KanbanOrigin {
 	originBasePath: string;
 	originViewName: string;
+	recoveryOperationId?: string;
 }
 export interface KanbanEnvironment {
-	/** Return current source membership/config; retain origin validation when a view closes. */
-	resolveSource(ref: IssueRef, origin?: KanbanOrigin): KanbanSource | null;
+	withRecovery?<T>(entry: PendingKanbanSyncV1, task: () => Promise<T>): Promise<T>;
+	/** Current source/config; fresh persisted or atomic frontmatter applies only to this exact target. */
+	resolveSource(
+		ref: IssueRef,
+		origin?: KanbanOrigin,
+		currentFrontmatter?: Readonly<Record<string, unknown>>,
+	): KanbanSource | null;
 }
 export interface KanbanNoteCapture extends KanbanOrigin {
 	file: TFile;
@@ -57,16 +74,24 @@ export function canonicalStatus(value: unknown): { id: string; name: string } | 
 }
 
 /** Read persisted bytes, because metadata can lag a successful host write. */
-export async function readKanbanFrontmatter(plugin: JiraPlugin, file: TFile): Promise<Record<string, unknown>> {
+export async function readKanbanFrontmatter(
+	plugin: JiraPlugin,
+	file: TFile,
+	allowAbsent = false,
+): Promise<Record<string, unknown>> {
 	const text = await plugin.app.vault.read(file);
 	const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
-	if (!match) throw new Error('frontmatter-unavailable');
+	if (!match) {
+		if (allowAbsent && !/^\uFEFF?---(?:\r?\n|$)/.test(text)) return {};
+		throw new Error('frontmatter-unavailable');
+	}
 	let parsed: unknown;
 	try {
 		parsed = parse(match[1]);
 	} catch {
 		throw new Error('frontmatter-unavailable');
 	}
+	if (allowAbsent && parsed === null) return {};
 	if (!isRecord(parsed)) throw new Error('frontmatter-unavailable');
 	return parsed;
 }
@@ -78,12 +103,14 @@ export function validateKanbanIdentity(
 	frontmatter: Record<string, unknown>,
 ): KanbanSource {
 	const { file, context } = capture;
+	getPropertyOwnership(plugin).assertJiraWrite([capture.localProperty, capture.statusProperty]);
 	if (plugin.app.vault.getFileByPath(file.path) !== file || file.stat.ctime !== capture.fileCtime)
 		throw new Error('note-missing-or-reused');
 	resolveContextConnection(plugin.settings.connections, context);
 	const source = environment.resolveSource(
 		{ connectionId: context.connectionId, issueKey: capture.issueKey, filePath: file.path },
 		capture,
+		frontmatter,
 	);
 	if (
 		!source ||
@@ -93,6 +120,21 @@ export function validateKanbanIdentity(
 		source.originViewName !== capture.originViewName
 	)
 		throw new Error('source-membership-changed');
+	if (source.boardConfigV2 && source.recoveryOperationId !== capture.recoveryOperationId)
+		throw new Error('source-membership-changed');
+	if (source.boardConfigV2 && !source.recoveryOperationId) {
+		const membership = resolveJiraMembershipV2(
+			source.boardConfigV2,
+			{ path: file.path, fileCtime: file.stat.ctime, issueKey: String(frontmatter[capture.keyProperty] ?? '') },
+			plugin.settings.connections.map((connection) => connection.connectionId),
+		);
+		if (
+			source.boardConfigV2.mode !== 'jira' ||
+			membership.kind !== 'resolved' ||
+			membership.binding.connectionId !== context.connectionId
+		)
+			throw new Error('note-connection-changed');
+	}
 	if (
 		noteProperty(source.config.fields.key) !== capture.keyProperty ||
 		noteProperty(source.config.fields.status) !== capture.statusProperty ||
@@ -134,9 +176,22 @@ export async function captureKanbanNote(
 	property: string,
 	origin?: KanbanOrigin,
 ): Promise<KanbanNoteCapture> {
-	const source = environment.resolveSource(ref, origin);
-	if (!source || source.file.path !== ref.filePath) throw new Error('not-a-board-member');
+	getPropertyOwnership(plugin).state();
+	const file = plugin.app.vault.getFileByPath(ref.filePath);
+	if (!file) throw new Error('not-a-board-member');
+	const fileCtime = file.stat.ctime;
 	const context = captureRequestContext(plugin.settings.connections, ref.connectionId);
+	// Roles can require fresh file evidence; executable mappings and credentials are pinned before any await.
+	const initialMappings = kanbanMappingSignature(plugin, Object.keys(kanbanMappings(plugin)), context.apiVersion);
+	const frontmatter = await readKanbanFrontmatter(plugin, file);
+	if (plugin.app.vault.getFileByPath(ref.filePath) !== file || file.stat.ctime !== fileCtime)
+		throw new Error('note-missing-or-reused');
+	resolveContextConnection(plugin.settings.connections, context);
+	if (kanbanMappingSignature(plugin, Object.keys(kanbanMappings(plugin)), context.apiVersion) !== initialMappings)
+		throw new Error('mapping-changed');
+	// A successful host write may invalidate metadata before initial capture as well as verification.
+	const source = environment.resolveSource(ref, origin, frontmatter);
+	if (!source || source.file !== file) throw new Error('not-a-board-member');
 	const localProperty = noteProperty(property),
 		statusProperty = noteProperty(source.config.fields.status),
 		keyProperty = noteProperty(source.config.fields.key);
@@ -145,16 +200,17 @@ export async function captureKanbanNote(
 	if ((localProperty === statusProperty) !== ((mapping.jiraFieldName ?? localProperty) === 'status'))
 		throw new Error('field-read-only');
 	const capture: KanbanNoteCapture = {
-		file: source.file,
+		file,
 		context,
 		issueKey: ref.issueKey,
-		fileCtime: source.file.stat.ctime,
+		fileCtime,
 		keyProperty,
 		localProperty,
 		statusProperty,
 		jiraField: mapping.jiraFieldName ?? localProperty,
 		originBasePath: source.originBasePath,
 		originViewName: source.originViewName,
+		...(source.recoveryOperationId ? { recoveryOperationId: source.recoveryOperationId } : {}),
 		mappingSignature: kanbanMappingSignature(
 			plugin,
 			[localProperty, statusProperty],
@@ -163,7 +219,6 @@ export async function captureKanbanNote(
 		),
 		statusMappingSignature: kanbanMappingSignature(plugin, [statusProperty], context.apiVersion, keyProperty),
 	};
-	const frontmatter = await readKanbanFrontmatter(plugin, source.file);
 	validateKanbanIdentity(plugin, environment, capture, frontmatter);
 	if (!(localProperty in frontmatter)) {
 		const content = await plugin.app.vault.read(source.file);
@@ -183,6 +238,7 @@ export async function writeKanbanProperties(
 	environment: KanbanEnvironment,
 	capture: KanbanNoteCapture,
 	values: Record<string, Scalar | null>,
+	expected?: Readonly<Record<string, unknown>>,
 ): Promise<void> {
 	const entries = Object.entries(values);
 	if (
@@ -199,15 +255,19 @@ export async function writeKanbanProperties(
 		)
 	)
 		throw new Error('invalid-write-properties');
-	validateKanbanIdentity(plugin, environment, capture, await readKanbanFrontmatter(plugin, capture.file));
-	await plugin.app.fileManager.processFrontMatter(capture.file, (frontmatter) => {
-		validateKanbanIdentity(plugin, environment, capture, frontmatter);
-		for (const [property, value] of entries) {
-			if (value === null) delete frontmatter[property];
-			else frontmatter[property] = value;
-		}
+	await getPropertyOwnership(plugin).withProperties([capture.localProperty, capture.statusProperty], async () => {
+		validateKanbanIdentity(plugin, environment, capture, await readKanbanFrontmatter(plugin, capture.file));
+		await plugin.app.fileManager.processFrontMatter(capture.file, (frontmatter) => {
+			validateKanbanIdentity(plugin, environment, capture, frontmatter);
+			if (expected && Object.entries(expected).some(([property, value]) => frontmatter[property] !== value))
+				throw new Error('local-status-changed');
+			for (const [property, value] of entries) {
+				if (value === null) delete frontmatter[property];
+				else frontmatter[property] = value;
+			}
+		});
+		await verifyKanbanProperties(plugin, environment, capture, values);
 	});
-	await verifyKanbanProperties(plugin, environment, capture, values);
 }
 
 export async function verifyKanbanProperties(

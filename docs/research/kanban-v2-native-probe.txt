@@ -1,0 +1,34 @@
+Kanban V2 native host feasibility — 2026-11-12
+
+Actual isolated Obsidian 1.10.3 / Electron 37.9.0 / Chromium 138.
+Command (all variables explicit to avoid concurrent runner collisions):
+OBSIDIAN_BIN=/home/JRCD/apps/obsidian/test-runtimes/1.10.3/runtime/obsidian OBSIDIAN_EXPECTED_VERSION=1.10.3 CDP_PORT=9237 JIRA_PORT=19107 E2E_DISPLAY=117 bash tests/e2e/run-design-probes.sh --suite native
+
+10/10 assertions passed, exit 0.
+Report: /tmp/obsidian-board-e2e.uxbCcw/e2e-report.json
+Limits: /tmp/obsidian-board-e2e.uxbCcw/native-probe-limits.json
+
+Verified without product source changes:
+1. Existing native Bases table selector selects registered Jira Kanban without
+   executing the dedicated creation command.
+2. Native Sort/grouping controls change the property observed by the current
+   guarded adapter. This is not a newly public SDK grouping API.
+3. getValue('formula.caption') evaluates separately for different note entries.
+4. config.set is immediately observable in memory, and becomes persisted by
+   the host. The test waits for actual file contents, not Boolean(Promise).
+5. config.set(key, null) durably removes/resets the experimental option.
+6. The actual existing runtime refuses to identify a unique origin after an
+   identical saved base is copied. No move is dispatched to test this.
+7. A future schema payload remains unchanged across render and actual page reload.
+8. A compact experimental button/popover fits the actual Bases header DOM slot
+   and invokes a settings action. It is removed after the probe.
+
+Limits:
+- The header check is a throwaway DOM slot/interaction experiment, NOT an Obsidian
+  Menu API integration or final product settings implementation. Native header
+  ownership/structure remains capability-checked; no private API guarantee is made.
+- V2 parsing, ownership, migration and binding policy are not implemented by this
+  probe. Existing V1 runtime safety is evidence only for its current behavior.
+- Minimum 1.10.1, iOS and physical Android are not proved by this desktop run.
+- No Timekeep native-store writes or mapping Worker/sandbox execution was tested.
+- No note field write, Jira mutation, working-vault deployment or source UI change.

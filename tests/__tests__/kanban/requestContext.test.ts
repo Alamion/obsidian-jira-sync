@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { Notice, requestUrl } from 'obsidian';
 import type JiraPlugin from '../../../src/main';
 import { DEFAULT_SETTINGS } from '../../../src/settings/default';
-import { baseRequest } from '../../../src/api/base';
+import { baseRequest, postScopedIssueCreation } from '../../../src/api/base';
 import { authenticate, getAuthHeaders, scopedAuthMessageKey } from '../../../src/api/auth';
 import {
 	fetchIssueFields,
@@ -16,6 +16,7 @@ import {
 } from '../../../src/api/issues';
 import { fetchScopedSelf } from '../../../src/api/self';
 import { captureRequestContext } from '../../../src/tools/kanbanConnection';
+import { createMetadataClient } from '../../../src/kanban/creation/createMetadata';
 import { useTranslations } from '../../../src/localization/translator';
 import type { ScopedAuthError } from '../../../src/interfaces/kanban';
 
@@ -39,7 +40,7 @@ function harness() {
 	}));
 	const getCurrentConnection = vi.fn(() => settings.connections[settings.currentConnectionIndex]);
 	const saveSettings = vi.fn(async () => {});
-	const plugin = { settings, getCurrentConnection, saveSettings } as unknown as JiraPlugin;
+	const plugin = { settings, getCurrentConnection, saveSettings, register: vi.fn() } as unknown as JiraPlugin;
 	return { plugin, settings, getCurrentConnection, saveSettings };
 }
 const response = (status = 200, json: unknown = {}) => ({ status, json, text: 'unsafe response secret-token-a' });
@@ -60,6 +61,79 @@ afterEach(() => {
 });
 
 describe('captured request context and API contract', () => {
+	it('reuses creation metadata across dialog clients but forces fresh submission metadata', async () => {
+		const { plugin, settings } = harness();
+		const captured = () => captureRequestContext(settings.connections, 'a');
+		http.mockResolvedValue(
+			response(200, {
+				values: [{ fieldId: 'summary', name: 'Summary', required: true, schema: { type: 'string' } }],
+				isLast: true,
+			}) as Awaited<ReturnType<typeof requestUrl>>,
+		);
+		const first = await createMetadataClient(plugin, captured()).fields('100', '200');
+		expect(await createMetadataClient(plugin, captured()).fields('100', '200')).toEqual(first);
+		expect(http).toHaveBeenCalledTimes(1);
+		await createMetadataClient(plugin, captured(), true).fields('100', '200');
+		expect(http).toHaveBeenCalledTimes(2);
+	});
+	it('discovers Cloud initiality from the project/type workflow initial transition, not status order', async () => {
+		const { plugin, settings, getCurrentConnection } = harness();
+		settings.connections[0].apiVersion = '3';
+		const captured = captureRequestContext(settings.connections, 'a');
+		http.mockResolvedValueOnce(
+			response(200, {
+				values: [
+					{
+						projectIds: ['100'],
+						workflowScheme: {
+							defaultWorkflow: 'Other',
+							issueTypeMappings: { '200': 'Task flow' },
+						},
+					},
+				],
+			}) as Awaited<ReturnType<typeof requestUrl>>,
+		);
+		http.mockResolvedValueOnce(
+			response(200, {
+				values: [
+					{
+						id: { name: 'Task flow' },
+						transitions: [
+							{ type: 'directed', from: ['3'], to: '9' },
+							{ type: 'initial', from: [], to: '3' },
+						],
+					},
+				],
+				total: 1,
+				isLast: true,
+			}) as Awaited<ReturnType<typeof requestUrl>>,
+		);
+		expect(await createMetadataClient(plugin, captured).initialStatus('100', '200')).toBe('3');
+		expect(http.mock.calls[1][0].url).toContain('workflowName=Task+flow');
+		expect(getCurrentConnection).not.toHaveBeenCalled();
+	});
+	it('treats unavailable workflow metadata as unknown without guessing or making a mutation', async () => {
+		const { plugin, settings } = harness();
+		settings.connections[0].apiVersion = '3';
+		const captured = captureRequestContext(settings.connections, 'a');
+		http.mockRejectedValueOnce(new Error('forbidden'));
+		expect(await createMetadataClient(plugin, captured).initialStatus('100', '200')).toBeUndefined();
+		expect(http.mock.calls.every(([request]) => request.method.toUpperCase() === 'GET')).toBe(true);
+	});
+	it('retains the create response key only for the narrow one-POST creation endpoint', async () => {
+		const { plugin, settings, getCurrentConnection } = harness();
+		const captured = captureRequestContext(settings.connections, 'a');
+		http.mockResolvedValue(response(201, { key: 'CREATE-1' }) as Awaited<ReturnType<typeof requestUrl>>);
+		expect(await postScopedIssueCreation(plugin, { fields: { summary: 'Create' } }, captured)).toEqual({
+			key: 'CREATE-1',
+		});
+		expect(http).toHaveBeenCalledOnce();
+		expect(http.mock.calls[0][0].url).toBe('https://jira.invalid/a/rest/api/2/issue');
+		expect(
+			await baseRequest(plugin, 'post', '/issue/BOARD-1/transitions', '{}', undefined, 0, captured),
+		).toBeNull();
+		expect(getCurrentConnection).not.toHaveBeenCalled();
+	});
 	it('isolates same-key concurrent requests when global selection changes mid-flight', async () => {
 		const { plugin, settings, getCurrentConnection } = harness();
 		const a = captureRequestContext(settings.connections, 'a');

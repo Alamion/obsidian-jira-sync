@@ -15,7 +15,7 @@ export const FIXTURE_CONNECTIONS = ['a', 'b'].map((id) => ({
 	password: `fake-password-${id}`,
 	sessionCookie: `fake-session-${id}`,
 	user: {
-		accountId: `account-${id}`,
+		...(id === 'a' ? { accountId: `account-${id}` } : {}),
 		name: `fixture-${id}`,
 		key: `user-${id}`,
 		displayName: `Fixture ${id.toUpperCase()}`,
@@ -126,7 +126,7 @@ function assignableUsers(connection) {
 	const users = [
 		connection.user,
 		{
-			accountId: `${connection.user.accountId}-other`,
+			...(connection.user.accountId ? { accountId: `${connection.user.accountId}-other` } : {}),
 			name: `${connection.username}-other`,
 			key: `${connection.user.key}-other`,
 			displayName: 'Other fixture user',
@@ -151,7 +151,15 @@ function reply(response, status, body) {
 }
 
 /** Start an isolated in-memory Jira; controls never enter the request ledger. */
-export async function startFakeJira({ host = '127.0.0.1', port = 0, latencyMs = 0, issues = {}, ledgerPath } = {}) {
+export async function startFakeJira({
+	host = '127.0.0.1',
+	port = 0,
+	latencyMs = 0,
+	issues = {},
+	ledgerPath,
+	workflowProfile = 'legacy',
+} = {}) {
+	if (!['legacy', 'v2'].includes(workflowProfile)) throw new Error('Unknown workflow profile');
 	if (host !== '127.0.0.1') throw new Error('Fake Jira must bind 127.0.0.1 only');
 	if (!Number.isInteger(Number(port)) || Number(port) < 0 || Number(port) > 65535) throw new Error('Invalid port');
 	if (!Number.isFinite(latencyMs) || latencyMs < 0) throw new Error('Invalid latency');
@@ -171,10 +179,12 @@ export async function startFakeJira({ host = '127.0.0.1', port = 0, latencyMs = 
 		for (const connection of connections) connection.issues.set('BOARD-1', defaultIssue('BOARD-1'));
 	}
 	const ledger = [];
+	let acceptanceLedger = false;
 	let ledgerWrite = Promise.resolve();
 	let ledgerError;
-	function record(method, path, issueKey = null, fields = []) {
-		ledger.push({ method, path, issueKey, fields });
+	function record(method, path, issueKey = null, fields = [], evidence = {}) {
+		const entry = { method, path, issueKey, fields, ...(acceptanceLedger ? evidence : {}) };
+		ledger.push(entry);
 		if (ledgerPath) {
 			const snapshot = JSON.stringify(ledger, null, 2);
 			ledgerWrite = ledgerWrite
@@ -186,6 +196,7 @@ export async function startFakeJira({ host = '127.0.0.1', port = 0, latencyMs = 
 					ledgerError = error;
 				});
 		}
+		return entry;
 	}
 	function scoped(contextPath, connectionId) {
 		const connection = connections.find(
@@ -215,6 +226,7 @@ export async function startFakeJira({ host = '127.0.0.1', port = 0, latencyMs = 
 			if (method === 'POST' && url.pathname === '/__control') {
 				const control = await readJson(request);
 				if (control.action === 'fault') injectFault(control);
+				else if (control.action === 'acceptance-ledger') acceptanceLedger = control.value === true;
 				else if (control.action === 'offline')
 					scoped(control.contextPath, control.connectionId).offline = Boolean(control.value);
 				else if (control.action === 'patch-issue') {
@@ -223,13 +235,18 @@ export async function startFakeJira({ host = '127.0.0.1', port = 0, latencyMs = 
 					if (!issue || !control.fields || typeof control.fields !== 'object')
 						return reply(response, 400, { error: 'Unknown fixture issue' });
 					Object.assign(issue.fields, structuredClone(control.fields));
+				} else if (control.action === 'patch-workflow') {
+					const issue = scoped(control.contextPath, control.connectionId).issues.get(control.issueKey);
+					if (!issue || !Array.isArray(control.transitions))
+						return reply(response, 400, { error: 'Invalid workflow' });
+					issue.transitions = structuredClone(control.transitions);
 				} else return reply(response, 400, { error: 'Unknown control' });
 				return reply(response, 200, { ok: true });
 			}
 			return reply(response, 404, { error: 'Unknown control endpoint' });
 		}
 		const match =
-			/^(\/jira-[ab])\/rest\/(?:api\/([23])\/(myself|user\/assignable\/search|issue\/([A-Z][A-Z0-9_]*-\d+)(?:\/(transitions|editmeta))?)|auth\/1\/(session))$/.exec(
+			/^(\/jira-[ab])\/rest\/(?:api\/([23])\/(myself|workflowscheme\/project|workflow\/search|user\/(?:assignable\/search|search)|project(?:\/search|\/\d+\/statuses)?|issue\/createmeta\/\d+\/issuetypes(?:\/\d+)?|issue|issue\/([A-Z][A-Z0-9_]*-\d+)(?:\/(transitions|editmeta))?)|auth\/1\/(session))$/.exec(
 				url.pathname,
 			);
 		if (!match) {
@@ -261,7 +278,38 @@ export async function startFakeJira({ host = '127.0.0.1', port = 0, latencyMs = 
 				changedFields.map((field) => (/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(field) ? field : '<invalid-field>')),
 			),
 		];
-		record(method, url.pathname, issueKey ?? null, fields);
+		// Opt-in acceptance evidence contains only known fixture identities/values, never arbitrary bodies or headers.
+		let payload = null;
+		if (method === 'POST' && subresource === 'transitions') {
+			if (
+				Object.keys(body).join() === 'transition' &&
+				Object.keys(body.transition ?? {}).join() === 'id' &&
+				['to-1', 'to-2', 'to-3', 'to-4', 'done-one', 'done-two'].includes(body.transition.id)
+			)
+				payload = { transition: { id: body.transition.id } };
+		} else if (method === 'PUT' && Object.keys(body).join() === 'fields' && fields.length === 1) {
+			const field = fields[0],
+				value = body.fields[field];
+			if (
+				['priority', 'assignee'].includes(field) &&
+				(value === null ||
+					(Object.keys(value ?? {}).join() === 'id' && ['1', '2', '3'].includes(value.id)) ||
+					(Object.keys(value ?? {}).join() === 'accountId' &&
+						['account-a', 'account-a-other'].includes(value.accountId)) ||
+					(Object.keys(value ?? {}).join() === 'name' && value.name === 'fixture-b'))
+			)
+				payload = { fields: { [field]: value } };
+		}
+		record(method, url.pathname, issueKey ?? null, fields, {
+			connectionId: connection.connectionId,
+			startedAt: Date.now(),
+			requestedFields: (url.searchParams.get('fields') ?? '')
+				.split(',')
+				.filter((field) =>
+					['status', 'summary', 'priority', 'assignee', 'key', 'customfield_10001'].includes(field),
+				),
+			...((method === 'POST' || method === 'PUT') && !session ? { payload: payload ?? '<redacted>' } : {}),
+		});
 		if (latencyMs) await new Promise((resolveDelay) => setTimeout(resolveDelay, latencyMs));
 		if (connection.offline) {
 			request.socket.destroy();
@@ -279,23 +327,132 @@ export async function startFakeJira({ host = '127.0.0.1', port = 0, latencyMs = 
 		if (session && method === 'GET') return reply(response, 200, connection.user);
 		if (!version) return reply(response, 405, { errorMessages: ['Unsupported method'] });
 		if (resource === 'myself' && method === 'GET') return reply(response, 200, connection.user);
-		if (resource === 'user/assignable/search' && method === 'GET') {
+		if (['user/assignable/search', 'user/search'].includes(resource) && method === 'GET') {
 			const query = (url.searchParams.get('query') ?? url.searchParams.get('username') ?? '').toLowerCase();
 			const users = assignableUsers(connection);
 			return reply(
 				response,
 				200,
 				users.filter((user) =>
-					[user.name, user.displayName, user.accountId].some((value) => value.toLowerCase().includes(query)),
+					[user.name, user.displayName, user.accountId].some(
+						(value) => typeof value === 'string' && value.toLowerCase().includes(query),
+					),
 				),
 			);
+		}
+		if (method === 'GET' && resource === 'workflowscheme/project') {
+			return reply(response, version === '3' ? 200 : 404, {
+				values: [
+					{
+						projectIds: ['100'],
+						workflowScheme: {
+							defaultWorkflow: 'Other workflow',
+							issueTypeMappings: { 200: 'Creation workflow' },
+						},
+					},
+				],
+			});
+		}
+		if (method === 'GET' && resource === 'workflow/search') {
+			return reply(response, version === '3' ? 200 : 404, {
+				startAt: 0,
+				total: 1,
+				isLast: true,
+				values: [
+					{
+						id: { name: 'Creation workflow' },
+						transitions: [
+							{ type: 'directed', from: ['1'], to: '2' },
+							{ type: 'initial', from: [], to: '1' },
+						],
+					},
+				],
+			});
+		}
+		if (method === 'GET' && ['project', 'project/search'].includes(resource)) {
+			const values = [{ id: '100', name: 'Creation fixture', key: 'CREATE' }];
+			return reply(
+				response,
+				200,
+				resource === 'project' ? values : { startAt: 0, total: 1, values, isLast: true },
+			);
+		}
+		if (method === 'GET' && resource === 'project/100/statuses')
+			return reply(response, 200, [{ id: '200', name: 'Task', statuses }]);
+		if (method === 'GET' && resource === 'issue/createmeta/100/issuetypes')
+			return reply(response, 200, {
+				startAt: 0,
+				total: 1,
+				issueTypes: [{ id: '200', name: 'Task', subtask: false }],
+			});
+		if (method === 'GET' && resource === 'issue/createmeta/100/issuetypes/200') {
+			const all = [
+				{ fieldId: 'summary', name: 'Summary', required: true, schema: { type: 'string' } },
+				...(version === '2'
+					? [{ fieldId: 'reporter', name: 'Reporter', required: true, schema: { type: 'user' } }]
+					: []),
+				{ fieldId: 'description', name: 'Description', required: false, schema: { type: 'string' } },
+				{ fieldId: 'customfield_1', name: 'Smoke number', required: false, schema: { type: 'number' } },
+				{
+					fieldId: 'priority',
+					name: 'Priority',
+					required: false,
+					schema: { type: 'priority' },
+					allowedValues: [
+						{ id: '3', name: 'Medium' },
+						{ id: '1', name: 'Highest' },
+					],
+				},
+			];
+			const startAt = Number(url.searchParams.get('startAt') ?? 0),
+				values = all.slice(startAt, startAt + 2);
+			return reply(response, 200, { startAt, total: all.length, values });
+		}
+		if (resource === 'issue' && method === 'POST') {
+			if (
+				!body.fields?.summary ||
+				body.fields.project?.id !== '100' ||
+				body.fields.issuetype?.id !== '200' ||
+				body.fields.status !== undefined ||
+				body.fields.reporter !== undefined
+			)
+				return reply(response, 400, { errorMessages: ['Invalid fixture create fields'] });
+			const key = `CREATE-${connection.issues.size + 1}`;
+			const fault = take(connection, undefined, ['committed-then-drop', 'uncommitted-drop', 'reject-write']);
+			if (fault === 'reject-write') return reply(response, 400, { errorMessages: ['Fixture rejected create'] });
+			if (fault !== 'uncommitted-drop')
+				connection.issues.set(key, {
+					key,
+					fields: {
+						...structuredClone(body.fields),
+						reporter: structuredClone(connection.user),
+						project: { id: '100' },
+						issuetype: { id: '200', name: 'Task' },
+						status: statuses[0],
+					},
+				});
+			if (fault === 'committed-then-drop' || fault === 'uncommitted-drop') {
+				request.socket.destroy();
+				return;
+			}
+			return reply(response, 201, { key, id: String(connection.issues.size) });
 		}
 		const issue = connection.issues.get(issueKey);
 		if (!issue) return reply(response, 404, { errorMessages: ['Fixture issue missing'] });
 		const offers =
 			issue.transitions ??
-			statuses
+			(workflowProfile === 'v2'
+				? statuses.map((status, index) => ({
+						...status,
+						id: `${connection.contextPath.slice(-1)}-${['new', 'doing', 'review', 'done'][index]}`,
+					}))
+				: statuses
+			)
 				.filter((status) => status.id !== issue.fields.status?.id)
+				.filter(
+					(status) =>
+						workflowProfile !== 'v2' || issue.fields.issuetype?.name !== 'Bug' || status.name !== 'Review',
+				)
 				.map((to) => ({
 					id: `to-${to.id}`,
 					name: `Move to ${to.name}`,
@@ -339,16 +496,24 @@ export async function startFakeJira({ host = '127.0.0.1', port = 0, latencyMs = 
 			const transition = offers.find((offer) => offer.id === body.transition?.id);
 			if (
 				!transition ||
-				Object.keys(body).join() !== 'transition' ||
+				Object.keys(body).some((key) => !['transition', 'fields'].includes(key)) ||
 				Object.keys(body.transition).join() !== 'id'
 			)
 				return reply(response, 400, { errorMessages: ['Transition-only payload required'] });
 			const required = Object.entries(transition.fields ?? {}).filter(([, metadata]) => metadata.required);
-			if (required.length)
+			const missing = required.filter(
+				([field]) =>
+					body.fields?.[field] === undefined || body.fields[field] === null || body.fields[field] === '',
+			);
+			if (missing.length)
 				return reply(response, 400, {
-					errors: Object.fromEntries(required.map(([field]) => [field, 'Required input'])),
+					errors: Object.fromEntries(missing.map(([field]) => [field, 'Required input'])),
 				});
-			patch = { status: structuredClone(transition.to) };
+			if (
+				Object.keys(body.fields ?? {}).some((field) => !transition.fields?.[field]?.operations?.includes('set'))
+			)
+				return reply(response, 400, { errorMessages: ['Field not on transition screen'] });
+			patch = { ...structuredClone(body.fields ?? {}), status: structuredClone(transition.to) };
 		} else {
 			const keys = Object.keys(body.fields ?? {});
 			const metadata = issue.editFields ?? editFields(connection);

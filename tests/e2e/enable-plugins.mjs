@@ -14,13 +14,17 @@ const PORT = process.env.CDP_PORT || '9223';
 
 async function main() {
 	let client = await connect(PORT);
-	await client.waitFor('app && app.appId && app.plugins && app.plugins.isEnabled', 60000);
+	await client.waitFor(
+		'app && app.appId && app.workspace?.layoutReady && app.plugins && app.plugins.isEnabled',
+		60000,
+	);
 
 	const appId = await client.evaluate('app.appId');
 	const enabled = await client.evaluate('app.plugins.isEnabled()');
-	const pluginLoaded = await client.evaluate(`Boolean(app.plugins.plugins['jira-sync'])`);
-
-	if (enabled && pluginLoaded) {
+	if (enabled) {
+		// A trusted vault may still be loading its plugins. Reloading here both
+		// distorts startup timings and interrupts the very lifecycle being tested.
+		await client.waitFor(`Boolean(app.plugins.plugins['jira-sync'])`, 30000);
 		console.log(`plugins already enabled (appId=${appId})`);
 		client.close();
 		return;

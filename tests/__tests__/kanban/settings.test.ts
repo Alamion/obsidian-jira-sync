@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, type JiraSettingsInterface } from '../../../src/setti
 import { ConnectionSettingsComponent } from '../../../src/settings/components/ConnectionSettingsComponent';
 import { checkMigrateSettings, createConnectionId, isSupportedKanbanStore } from '../../../src/tools/migrateSettings';
 import type { OutdatedStatusDiagnosticV1, PendingKanbanSyncV1 } from '../../../src/interfaces/kanban';
+import { readLocalStageRegistry } from '../../../src/kanban/config/settingsState';
 
 vi.mock('../../../src/settings/JiraSettingTab', () => ({ JiraSettingTab: class {} }));
 vi.mock('../../../src/commands', () => ({}));
@@ -122,6 +123,30 @@ afterEach(() => {
 });
 
 describe('additive Kanban settings normalization', () => {
+	it('adds only genuinely absent V2 defaults/ownership/backups and preserves opaque data through unrelated saves', async () => {
+		const data = legacySettings();
+		for (const key of ['kanbanDefaults', 'localStageProperties', 'kanbanViewBackups']) delete data[key];
+		const normalized = checkMigrateSettings(data).result;
+		expect(normalized.kanbanDefaults).toEqual({ schemaVersion: 1, presentation: {} });
+		expect(normalized.localStageProperties).toEqual({ schemaVersion: 1, properties: {} });
+		expect(normalized.kanbanViewBackups).toEqual({ schemaVersion: 1, entries: [] });
+		const opaque = { schemaVersion: 99, properties: { secretShape: [1, 2] }, extension: 'preserve' };
+		const x = harness({
+			...normalized,
+			kanbanDefaults: null,
+			localStageProperties: opaque,
+			kanbanViewBackups: { future: true },
+		});
+		await x.plugin.loadSettings();
+		await x.plugin.saveSettings(() => ({ sessionCookieName: 'CUSTOM' }));
+		expect(x.disk()).toMatchObject({
+			kanbanDefaults: null,
+			localStageProperties: opaque,
+			kanbanViewBackups: { future: true },
+			sessionCookieName: 'CUSTOM',
+		});
+		expect(readLocalStageRegistry(x.disk().localStageProperties, true).kind).toBe('unavailable');
+	});
 	it('adds unique IDs and independent empty stores without changing selection, secrets, cache or unrelated fields', () => {
 		const input = legacySettings();
 		const before = JSON.parse(JSON.stringify(input));

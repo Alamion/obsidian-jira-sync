@@ -1,0 +1,87 @@
+Android production-plugin smoke — 2026-11-11
+
+Device: CPH2653, Android16, ObsidianMobile1.15.0, WebViewChrome156.0.8078.47. USBdebugging authorized by owner. Test vault: /sdcard/Documents/Jira-Kanban-Smoke-20261111, explicitly opened by owner. No personal vault was read or automated.
+
+Installed bundle SHA256:978b0443b60a09010144b15ace81ba07d3421663721f3c7429107f11a4123a8a, plugin1.7.5. Matches the tested desktop artifact and fixture manifest. Generator copies only main.js, manifest.json and styles.css and creates new empty-credential fake connections; no source data.json or synthetic pending entries.
+
+Executed command:
+node tests/e2e/cdp-device-smoke.mjs --port 42927 --vault-name Jira-Kanban-Smoke-20261111 --manifest /tmp/jira-kanban-device-vault-20261111/device-smoke-manifest.json --report /tmp/jira-android-smoke-20261111/report.json --shot /tmp/jira-android-smoke-20261111/screen.png
+Exit0;19/19 automated checks on the actual Android WebView.
+Report: /tmp/jira-android-smoke-20261111/report.json
+Screenshot: /tmp/jira-android-smoke-20261111/screen.png
+The forwarding port is session-specific; reselect the actual Obsidian PID/socket after reconnecting.
+
+Verified: exact test vault/manifest/bundle, five conserved cards in Flat, typed empty status, scoped nesting with childDone under parentToDo, visible orphan reason, disabled mobile mutation controls/localized reason/nohandles, internal/external link destinations, DOM activation opens the exact child file, page reload restores the board without reopening, no captured startup errors, notes byte-identical, all .base configuration values identical, empty pending/outdated stores, no Jira requests visible in the CDP Network capture window.
+
+The first check exposed host serialization, not a product-data change: Mobile rewrites JSON-subset .base fixtures to YAML. Before/after parsed documents were strictly deep-equal, including filters, native group/order/sort and the entire jiraKanban string. Assertions now require exact note bytes and exact parsed board values instead of requiring the host to preserve JSON whitespace/formatting. The full rerun passed. No production source was changed for mobile.
+
+Manual owner evidence on2026-11-11: the owner confirmed all three requested physical checks passed: horizontal/vertical finger scrolling without accidental note activation, nested child tap plus external-browser link handoff, and closing/reopening Obsidian with board restoration. These are user-reported physical observations, separate from the19 automated checks. The raw automated report deliberately retains humanTouchVerified:false because that runner does not synthesize or certify human touches. Android close/reopen was reported by the owner, not measured as a process-kill/PID assertion.
+
+Scope limits: DOM activation is not a physical touch test. Page.reload is not an Android process restart. Network capture sees WebView requests and does not independently observe the native HTTP bridge. No actual Jira endpoint or mutation was invoked. Desktop-only mutation scope remains as accepted.
+
+Files: tests/e2e/cdp-device-smoke.mjs; tests/e2e/cdp-client.mjs exact targetUrl support; tests/e2e/prepare-device-vault.mjs; docs/testing/device-and-live-jira.md. Old-host installation and271desktop GUI checks are recorded in docs/research/kanban-compatibility-1.10.3.txt. Exact1.10.1 remains unverified.
+
+Git status --short (no commits):
+ M specs/001-kanban-board/contracts/moves.md
+ M specs/001-kanban-board/data-model.md
+ M specs/001-kanban-board/plan.md
+ M specs/001-kanban-board/quickstart.md
+ M specs/001-kanban-board/research.md
+ M specs/001-kanban-board/spec.md
+ M specs/001-kanban-board/tasks.md
+ M src/api/base.ts
+ M src/file_operations/kanbanMove.ts
+ M src/interfaces/kanban.ts
+ M src/kanban/JiraKanbanView.ts
+ M src/kanban/boardDrag.ts
+ M src/kanban/boardModel.ts
+ M src/kanban/cardRenderer.ts
+ M src/kanban/kanbanRuntime.ts
+ M src/kanban/moveMessages.ts
+ M src/kanban/moveService.ts
+ M src/kanban/registerKanbanView.ts
+ M src/localization/source/en/kanban.yaml
+ M src/localization/source/ru/kanban.yaml
+ M src/main.ts
+ M styles.css
+ M tests/__tests__/kanban/boardDrag.test.ts
+ M tests/__tests__/kanban/cardInteractions.test.ts
+ M tests/__tests__/kanban/cardRenderer.test.ts
+ M tests/__tests__/kanban/fakeJira.test.ts
+ M tests/__tests__/kanban/kanbanMove.test.ts
+ M tests/__tests__/kanban/moveService.test.ts
+ M tests/__tests__/kanban/moveUi.test.ts
+ M tests/__tests__/kanban/pendingSync.test.ts
+ M tests/__tests__/kanban/view.test.ts
+ M tests/__tests__/setup.ts
+ M tests/e2e/board/helpers.mjs
+ M tests/e2e/cdp-board.mjs
+ M tests/e2e/cdp-client.mjs
+ M tests/e2e/fake-jira.mjs
+ M tests/e2e/fixtures/board/generate.mjs
+ M tests/e2e/run-board.sh
+ M tests/e2e/run-isolated.sh
+?? docs/research/kanban-android-smoke-20261111.txt
+?? docs/research/kanban-compatibility-1.10.3.txt
+?? docs/research/kanban-node-transport-spike.txt
+?? docs/research/kanban-us3-followup.txt
+?? docs/testing/
+?? specs/003-scheduled-jql-refresh/
+?? src/api/nodeMutationRequest.ts
+?? src/api/nodeMutationTransport.ts
+?? src/spike/
+?? tests/__tests__/kanban/closedSource.test.ts
+?? tests/__tests__/kanban/nodeMutationBundle.test.ts
+?? tests/__tests__/kanban/nodeMutationRequest.test.ts
+?? tests/__tests__/kanban/nodeMutationTransport.test.ts
+?? tests/__tests__/kanban/runtimeOrigin.test.ts
+?? tests/__tests__/kanban/subtasks.test.ts
+?? tests/e2e/board/us3-common.mjs
+?? tests/e2e/board/us3-pending.mjs
+?? tests/e2e/board/us3-restart.mjs
+?? tests/e2e/board/us3-source.mjs
+?? tests/e2e/board/us3-transport.mjs
+?? tests/e2e/board/us3.mjs
+?? tests/e2e/cdp-device-smoke.mjs
+?? tests/e2e/prepare-device-vault.mjs
+?? tests/fixtures/

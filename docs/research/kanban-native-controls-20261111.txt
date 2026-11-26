@@ -1,0 +1,66 @@
+Kanban form native controls / Minimal theme fix, 2026-11-11
+
+Fixed the creation form shown in the owner's screenshot: raw input elements had
+no explicit type=text attribute, so native Obsidian text-input CSS did not match.
+The bespoke stacked form also enlarged controls rather than following Settings UI.
+
+Changes:
+- src/modals/kanbanBoard.ts: native Modal title and Setting.addText/addTextArea/
+  addDropdown/addButton; native CTA; explicit accessible names. Preserve every
+  form field name, data-action, validation, source filter and creation behavior.
+- src/modals/kanbanColumns.ts: explicit text type for the same native CSS contract.
+- styles.css: remove create-form generic control/label sizing; only scoped layout
+  rules remain, including a stacked narrow layout. No custom control colors.
+- tests/e2e/board/us1.mjs: compare actual rendered create controls against native
+  DOM/CSS reference controls in the same Modal outside plugin-specific selectors,
+  in both dark/light themes; assert all 11 text fields use the proper type,
+  Setting control container and accessible name; save screenshots. This is actual
+  host CSS evidence, not a mocked Obsidian API test.
+
+Executed on actual isolated Obsidian 1.10.3 with copied Minimal 8.1.5 theme files
+from r-vision. Colors, borders, radii and heights match native controls in both
+themes. Screenshots visually inspected:
+/tmp/obsidian-board-e2e.3l51N7/create-dark.png
+/tmp/obsidian-board-e2e.3l51N7/create-light.png
+
+Checks after final implementation/test edits:
+RUN_INTEGRATION_TESTS=false yarn test
+exit 0, 334/334 tests in 27 files. The isolated TLS test warning is expected.
+
+OBSIDIAN_BIN=/tmp/obsidian-minimal-test.sh OBSIDIAN_EXPECTED_VERSION=1.10.3 CDP_PORT=9238 JIRA_PORT=19108 E2E_DISPLAY=118 bash tests/e2e/run-isolated.sh --suite us1,us2,us3
+exit 0, 76/76 actual GUI assertions, including dark/light styles, creation, tag
+alias, column editor, persistence/restart, physical gestures and scoped moves.
+Report: /tmp/obsidian-board-e2e.3l51N7/e2e-report.json
+The wrapper stages only the owner's selected theme CSS/manifest/appearance into
+the disposable fixture vault before launching the extracted test runtime.
+
+yarn prettier --check src/modals/kanbanBoard.ts src/modals/kanbanColumns.ts styles.css tests/e2e/board/us1.mjs
+yarn eslint src/modals/kanbanBoard.ts src/modals/kanbanColumns.ts
+yarn tsc --noEmit -p .
+node --check tests/e2e/board/us1.mjs
+git diff --check
+All exit 0. Earlier new GUI-check attempts failed because global Electron require
+cannot resolve the plugin-scoped obsidian SDK and because normal controls were
+compared during focus/theme transitions. The reference uses the native CSS
+contract and waits for actual transitions in an isolated app; assertions were
+retained. The final full GUI run passed.
+
+Installed the exact tested main.js/manifest.json/styles.css into:
+/home/JRCD/apps/obsidian/r-vision/.obsidian/plugins/jira-sync
+main.js SHA-256:
+041f8dd6cac36a391f90c58e097166a694be7eca10b7f59c16fa9d4a119d5270
+Version remains 1.7.5. All working data.json, connections and enabled/core-plugin
+configuration hashes are preserved. Backup of the previous complete plugin:
+/home/JRCD/apps/obsidian/plugin-backups/r-vision/jira-sync-20261111T193620Z
+Directory mode 0700; backed-up data.json mode 0600.
+
+python3 /tmp/install-rvision-native-controls.py
+exit 0; protected backup, atomic artifact replacement, preserved settings verified.
+python3 /tmp/install-rvision-native-controls.py --verify
+exit 0; installed artifacts match the tested source and settings remain unchanged.
+
+The live r-vision app has no available Obsidian CDP target; runtime reload there
+is unverified. Owner should close the old modal, disable/enable Jira Issue Manager
+and reopen the creation command. Narrow layout is supplied but physical mobile
+acceptance was not repeated for this desktop form change. No Git commits/push,
+version bumps, changelog edits or runtime debug exports were made.

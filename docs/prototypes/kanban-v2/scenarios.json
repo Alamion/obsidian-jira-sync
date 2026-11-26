@@ -1,0 +1,127 @@
+{
+	"title": "Командная работа",
+	"columns": [
+		{ "id": "inbox", "label": "Входящие", "values": ["Open", "Backlog"], "color": "#8b95a5", "collapsed": false },
+		{ "id": "ready", "label": "К работе", "values": ["Selected"], "color": "#8fa9f3", "collapsed": false },
+		{
+			"id": "doing",
+			"label": "В работе",
+			"values": ["In Progress", "Investigating"],
+			"color": "#c0a0f6",
+			"collapsed": false
+		},
+		{ "id": "review", "label": "На проверке", "values": ["Review", "QA"], "color": "#e1bb70", "collapsed": false },
+		{ "id": "done", "label": "Готово", "values": ["Done", "Resolved"], "color": "#7abca0", "collapsed": false },
+		{ "id": "later", "label": "Отложено", "values": ["Deferred"], "color": "#9b95aa", "collapsed": true },
+		{ "id": "archive", "label": "Архив", "values": ["Archived"], "color": "#8b95a5", "collapsed": true }
+	],
+	"cards": [
+		{
+			"id": "n1",
+			"title": "Упростить первый запуск доски",
+			"column": "inbox",
+			"key": "DEMO-21",
+			"kind": "jira",
+			"status": "Open",
+			"tags": ["ux", "onboarding"],
+			"person": "Анна",
+			"priority": "Высокий",
+			"description": "Настройка через меню вида, без отдельного мастера."
+		},
+		{
+			"id": "n2",
+			"title": "Идеи для следующей встречи",
+			"column": "inbox",
+			"kind": "note",
+			"tags": ["заметки"],
+			"person": "Я",
+			"description": "Обычная заметка без Jira. Этап хранится отдельно."
+		},
+		{
+			"id": "n3",
+			"title": "Согласовать доступы к API",
+			"column": "ready",
+			"key": "DEMO-24",
+			"kind": "jira",
+			"status": "Selected",
+			"tags": ["integration"],
+			"person": "Михаил",
+			"priority": "Средний"
+		},
+		{
+			"id": "n4",
+			"title": "Сохранить независимые локальные этапы",
+			"column": "doing",
+			"key": "DEMO-31",
+			"kind": "jira",
+			"status": "In Progress",
+			"tags": ["sync", "safety"],
+			"person": "Анна",
+			"timer": true,
+			"description": "Обновление из Jira не должно менять мой порядок работы."
+		},
+		{
+			"id": "n5",
+			"title": "Подготовить заметки к демо",
+			"column": "doing",
+			"kind": "note",
+			"tags": ["demo"],
+			"person": "Я",
+			"timer": true
+		},
+		{
+			"id": "n6",
+			"title": "Проверить сценарии восстановления",
+			"column": "review",
+			"key": "DEMO-33",
+			"kind": "jira",
+			"status": "QA",
+			"tags": ["tests"],
+			"person": "Михаил",
+			"priority": "Высокий"
+		},
+		{
+			"id": "n7",
+			"title": "Добавить ссылки на документацию",
+			"column": "done",
+			"key": "DEMO-18",
+			"kind": "jira",
+			"status": "Done",
+			"tags": ["docs"],
+			"person": "Анна"
+		},
+		{
+			"id": "n8",
+			"title": "Пересмотреть правила архивации",
+			"column": "later",
+			"kind": "note",
+			"tags": ["позже"],
+			"person": "Я"
+		},
+		{ "id": "n9", "title": "Старый план запуска", "column": "archive", "kind": "note", "tags": [], "person": "Я" },
+		{
+			"id": "n10",
+			"title": "Статус другого отдела",
+			"column": "unlisted",
+			"key": "DEMO-42",
+			"kind": "jira",
+			"status": "Waiting for vendor",
+			"tags": ["external"],
+			"person": "Анна"
+		},
+		{
+			"id": "n11",
+			"title": "Ссылка на DEMO-21 — это ещё не привязка",
+			"column": "inbox",
+			"key": "DEMO-21",
+			"kind": "note",
+			"tags": ["binding"],
+			"person": "Я"
+		}
+	],
+	"errors": {
+		"ownership": "Реестр локальных свойств недоступен. Просмотр работает; записи и новые перемещения заблокированы. Исходные данные сохранены.",
+		"local": "Локальная запись могла сохраниться, но не подтверждена. Повторное перемещение этой заметки заблокировано до чтения. Откат и повтор записи не выполняются.",
+		"pending": "Результат Jira неизвестен. Изменение не повторяется. Обновление прочитает текущий статус; заметка будет исправлена только после проверок."
+	}
+}

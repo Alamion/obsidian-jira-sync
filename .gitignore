@@ -7,6 +7,11 @@
 
 # npm
 node_modules
+dist/
+build/
+coverage/
+*.log
+.env*
 
 # Don't include the compiled main.js file in the repo.
 # They should be uploaded to GitHub releases instead.
@@ -31,9 +36,6 @@ tmp/
 
 # localization compiled
 src/localization/compiled
-
-# test configuration with credentials
-tests/test-config.local.json
 
 # test configuration with credentials
 tests/test-config.local.json

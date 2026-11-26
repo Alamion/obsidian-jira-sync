@@ -1,10 +1,15 @@
-import { Component, ListValue, NullValue, StringValue } from 'obsidian';
+import { Component, ListValue, NullValue, StringValue, setIcon } from 'obsidian';
 import type { App, Value } from 'obsidian';
-import type { CardSnapshot, DisplayValue } from '../interfaces/kanban';
+import type { CardLayoutV2, CardSnapshot, DisplayValue } from '../interfaces/kanban';
 import { isSuppressedDragClick } from './boardDrag';
 import { moveReason } from './moveMessages';
-import { displayText, groupLabel } from './boardModel';
+import type { LocalMoveState } from './moves/localMoveService';
+import { localMoveWarning } from './localMoveFeedback';
+import { displayText, groupLabel, snapshotValue } from './boardModel';
+import { projectCardLayout } from './cardLayout';
 import { useTranslations } from '../localization/translator';
+import { cardDiagnostics } from './boardDiagnostics';
+import { diagnosticMessage } from './diagnosticMessages';
 
 const t = useTranslations('kanban').t;
 const controls = 'a,button,input,select,textarea,[role="button"],[contenteditable="true"]';
@@ -17,6 +22,10 @@ export interface CardRenderContext {
 	moveTo?: (path: string) => void;
 	refreshPending?: () => void;
 	canMove?: boolean;
+	noteFirst?: boolean;
+	layout?: CardLayoutV2;
+	openNoteMenu?: (path: string, ctime: number, trigger: HTMLElement) => void;
+	inspectDiagnostics?: (path: string, ctime: number) => void;
 }
 
 export function safeWebUrl(raw: string): string | null {
@@ -124,36 +133,69 @@ function renderValue(el: HTMLElement, value: Value, context: CardRenderContext):
 	}
 }
 
+function renderPrimitive(el: HTMLElement, value: DisplayValue, context: CardRenderContext): void {
+	if (Array.isArray(value)) {
+		const list = document.createElement('ul');
+		for (const item of value) {
+			if (!hasDisplay(item)) continue;
+			const leaf = document.createElement('li');
+			renderPrimitive(leaf, item, context);
+			list.append(leaf);
+		}
+		el.append(list);
+	} else if (typeof value === 'string') renderValue(el, new StringValue(value), context);
+	else el.textContent = displayText(value);
+}
+
 /** A file-keyed Component; event closures refer only to its current primitive snapshot. */
 export class KanbanCard extends Component {
+	private localStateOwner: Component | null = null;
 	readonly el = document.createElement('article');
+	readonly childrenEl = document.createElement('div');
+	private readonly relationsEl = document.createElement('div');
+	private moveButton: HTMLButtonElement | null = null;
+	private dragHandle: HTMLElement | null = null;
+	private noteFirst = false;
 	private card: CardSnapshot;
 	private content: Component | null = null;
 	private moveState: Component | null = null;
-	constructor(card: CardSnapshot, openNote: (path: string) => void, context?: CardRenderContext) {
+	private inspectDiagnostics: CardRenderContext['inspectDiagnostics'];
+	private diagnosticHost: HTMLElement | null = null;
+	constructor(
+		card: CardSnapshot,
+		private readonly openNote: (path: string) => void,
+		context?: CardRenderContext,
+	) {
 		super();
 		this.card = card;
 		this.el.className = 'jira-kanban-card';
+		this.childrenEl.className = 'jira-kanban-children';
+		this.relationsEl.className = 'jira-kanban-relations';
 		this.el.tabIndex = 0;
 		this.registerDomEvent(this.el, 'click', (event) => {
+			if (!this.ownsEvent(event)) return;
 			event.stopPropagation();
 			if (isSuppressedDragClick(this.el)) {
 				event.preventDefault();
 				return;
 			}
 			if ((event.target as Element).closest(controls + ',.jira-kanban-drag-handle')) return;
+			if (this.noteFirst) return;
 			openNote(this.card.filePath);
 		});
 		this.registerDomEvent(this.el, 'keydown', (event) => {
+			if (!this.ownsEvent(event)) return;
 			event.stopPropagation();
-			if (event.target === this.el && (event.key === 'Enter' || event.key === ' ')) {
+			if (!this.noteFirst && event.target === this.el && (event.key === 'Enter' || event.key === ' ')) {
 				event.preventDefault();
 				openNote(this.card.filePath);
 			}
 		});
 		for (const type of ['pointerdown', 'mousedown', 'touchstart', 'dragstart'] as const) {
 			this.registerDomEvent(this.el, type, (event) => {
+				if (!this.ownsEvent(event)) return;
 				const target = event.target as Element;
+				if (this.noteFirst && type !== 'dragstart' && !target.closest(controls)) return;
 				if (type !== 'dragstart' && target.closest('.jira-kanban-drag-handle')) return;
 				event.stopPropagation();
 				if (type === 'dragstart' && (event.target as Element).closest(controls)) event.preventDefault();
@@ -162,25 +204,122 @@ export class KanbanCard extends Component {
 		this.register(() => this.el.remove());
 		this.update(card, context);
 	}
+	private ownsEvent(event: Event): boolean {
+		return event.target instanceof Element && event.target.closest('.jira-kanban-card') === this.el;
+	}
+
+	/** Apply the pure model's relations after current-generation Values have been rendered. */
+	setRelations(card: CardSnapshot): void {
+		this.relationsEl.replaceChildren();
+		this.childrenEl.hidden = card.displayedChildren.length === 0;
+		if (card.displayedParentPath) {
+			const status = document.createElement('span');
+			status.className = 'jira-kanban-status';
+			status.textContent = t('child-status', { value: displayText(card.status) || t('no-value') });
+			this.relationsEl.append(status);
+		}
+		if (card.parentKey) {
+			const parent = document.createElement('div');
+			parent.className = 'jira-kanban-parent';
+			parent.textContent = t('parent-indicator', { key: card.parentKey });
+			if (card.parentWarning) {
+				parent.dataset.reason = card.parentWarning;
+				parent.textContent += ' · ' + t(`parent-warnings.${card.parentWarning}`);
+			}
+			this.relationsEl.append(parent);
+		}
+	}
 
 	setMoveState(card: CardSnapshot, refresh?: () => void, busy = false): void {
 		this.card = card;
 		this.renderMoveState(card, refresh);
-		const move = this.el.querySelector<HTMLButtonElement>('[data-action="move-to"]');
+		const move = this.moveButton;
 		if (move) {
 			move.disabled = !!card.pending || !!card.readOnlyReason || busy;
 			move.setAttribute('aria-disabled', String(move.disabled));
 		}
-		const handle = this.el.querySelector<HTMLElement>('.jira-kanban-drag-handle');
+		const handle = this.dragHandle;
 		if (handle) {
-			handle.hidden = !!card.pending || !!card.readOnlyReason || busy;
-			handle.tabIndex = handle.hidden ? -1 : 0;
+			handle.hidden = !!card.pending || !!card.readOnlyReason;
+			handle.tabIndex = handle.hidden || busy ? -1 : 0;
+			handle.setAttribute('aria-disabled', String(handle.hidden || busy));
 		}
+	}
+	setLocalDrag(enabled: boolean): void {
+		if (!this.noteFirst) return;
+		this.el.dataset.canDrag = String(enabled);
+	}
+	setLocalMoveState(states: readonly LocalMoveState[], refresh: () => void): void {
+		if (this.localStateOwner) this.removeChild(this.localStateOwner);
+		this.localStateOwner = null;
+		this.el.classList.toggle(
+			'is-local-unconfirmed',
+			states.some((state) => state.kind === 'local-unconfirmed'),
+		);
+		if (!states.length) return;
+		const owner = this.addChild(new Component());
+		this.localStateOwner = owner;
+		const uncertain = states.filter((state) => state.kind === 'local-unconfirmed');
+		if (uncertain.length) {
+			const region = localMoveWarning(this.el, owner, {
+				metadata: [...new Set(uncertain.map((state) => state.property))].join(' · '),
+				detail: t('v2.local-moves.uncertain-help'),
+				action: 'refresh-local-move',
+				refresh,
+			});
+			region.dataset.localMoveState = 'unconfirmed';
+			region.setAttribute('role', 'status');
+			this.el.insertBefore(region, this.childrenEl);
+			return;
+		}
+		const region = document.createElement('div');
+		region.className = 'jira-kanban-move-state';
+		region.dataset.localMoveState = states.some((state) => state.kind === 'local-unconfirmed')
+			? 'unconfirmed'
+			: 'writing';
+		region.setAttribute('role', 'status');
+		for (const state of states) {
+			const badge = document.createElement('strong');
+			badge.className = 'jira-kanban-pending-badge';
+			badge.textContent = t(`v2.local-moves.${state.kind === 'writing' ? 'writing' : 'unconfirmed'}`, {
+				property: state.property,
+			});
+			region.append(badge);
+		}
+		this.el.insertBefore(region, this.childrenEl);
+		owner.register(() => region.remove());
 	}
 	private renderMoveState(card: CardSnapshot, refresh?: () => void): void {
 		if (this.moveState) this.removeChild(this.moveState);
 		this.moveState = null;
 		this.el.classList.toggle('is-pending', !!card.pending);
+		if (this.inspectDiagnostics) {
+			const causes = cardDiagnostics(card);
+			if (!causes.length) return;
+			const owner = this.addChild(new Component());
+			this.moveState = owner;
+			const button = document.createElement('button');
+			button.className = 'clickable-icon jira-kanban-card-diagnostics';
+			button.dataset.action = 'card-diagnostics';
+			button.dataset.diagnosticKinds = causes.map((cause) => cause.kind).join(' ');
+			const description = causes.map(diagnosticMessage).join('\n');
+			button.setAttribute('aria-label', t('v2.diagnostics.card', { count: causes.length }) + ': ' + description);
+			button.title = description;
+			setIcon(button, card.pending ? 'clock-alert' : 'triangle-alert');
+			const count = document.createElement('span');
+			count.textContent = String(causes.length);
+			button.append(count);
+			owner.registerDomEvent(button, 'click', (event) => {
+				event.stopPropagation();
+				this.inspectDiagnostics?.(this.card.filePath, this.card.fileCtime);
+			});
+			(this.diagnosticHost ?? this.el).insertBefore(
+				button,
+				this.diagnosticHost?.querySelector('[data-action="note-menu"]') ?? null,
+			);
+			owner.register(() => button.remove());
+			return;
+		}
 		if (!card.pending && !card.outdatedStatus) return;
 		const owner = this.addChild(new Component());
 		this.moveState = owner;
@@ -219,12 +358,155 @@ export class KanbanCard extends Component {
 	/** Consume fresh Values before a Bases result generation can be replaced. */
 	update(card: CardSnapshot, context?: CardRenderContext): void {
 		this.card = card;
+		this.noteFirst = !!context?.noteFirst;
+		delete this.el.dataset.canDrag;
+		this.inspectDiagnostics = context?.inspectDiagnostics;
+		this.diagnosticHost = null;
 		if (this.content) this.removeChild(this.content);
 		const owner = this.addChild(new Component());
 		this.content = owner;
 		this.el.dataset.path = card.filePath;
 		this.el.dataset.key = card.issueKey;
-		this.el.replaceChildren();
+		this.el.replaceChildren(this.childrenEl);
+		this.moveButton = null;
+		this.dragHandle = null;
+		if (context?.noteFirst) {
+			const values = new Map(card.properties.map((item) => [item.property as string, item.value]));
+			for (const [property, value] of context.values) values.set(property, snapshotValue(value));
+			const projection = context.layout ? projectCardLayout(context.layout, values, card.file.basename) : null;
+			const title = document.createElement('a');
+			title.className = 'jira-kanban-summary internal-link';
+			title.href = card.filePath;
+			title.dataset.href = card.filePath;
+			title.draggable = false;
+			title.textContent = projection?.title ?? card.summary;
+			title.title = title.textContent;
+			const openTitle = (event: Event): void => {
+				event.preventDefault();
+				event.stopPropagation();
+				if (!isSuppressedDragClick(this.el)) this.openNote(this.card.filePath);
+			};
+			owner.registerDomEvent(title, 'keydown', (event) => {
+				if (event.key === 'Enter' || event.key === ' ') openTitle(event);
+			});
+			const fields = document.createElement('dl');
+			fields.className = 'jira-kanban-fields';
+			fields.setAttribute('aria-label', t('card-fields'));
+			if (projection) {
+				fields.classList.add('jira-kanban-layout');
+				for (const projectedRow of projection.rows) {
+					const row = document.createElement('div');
+					row.className = 'jira-kanban-layout-row';
+					row.dataset.layoutRow = projectedRow.id;
+					for (const cell of projectedRow.cells) {
+						const { block } = cell;
+						const field = document.createElement('div');
+						field.className = `jira-kanban-layout-cell is-${block.kind}`;
+						field.dataset.blockId = block.id;
+						field.classList.toggle('is-horizontal', block.horizontal === true);
+						if (block.property) field.dataset.property = block.property;
+						if (block.showLabel) {
+							const label = document.createElement('dt');
+							label.textContent =
+								(block.label?.trim() || undefined) ??
+								block.property?.replace(/^(note|file|formula)\./, '') ??
+								block.provider ??
+								'';
+							field.append(label);
+						}
+						const value = document.createElement('dd');
+						if (block.kind === 'integration') {
+							value.textContent = t('v2.layout.integration-unavailable');
+							value.className = 'jira-kanban-layout-unavailable';
+						} else if (cell.empty) {
+							value.textContent = '—';
+							value.className = 'jira-kanban-layout-empty';
+						} else if (block.kind === 'tags') {
+							for (const item of Array.isArray(cell.value) ? cell.value : [cell.value]) {
+								if (!hasDisplay(item)) continue;
+								const chip = document.createElement('span');
+								chip.className = 'jira-kanban-layout-tag';
+								chip.textContent = displayText(item);
+								value.append(chip);
+							}
+						} else if (typeof cell.value === 'boolean') {
+							value.textContent = String(cell.value);
+						} else {
+							const native = block.property ? context.values.get(block.property) : null;
+							if (native) renderValue(value, native, context);
+							else renderPrimitive(value, cell.value, context);
+						}
+						field.append(value);
+						row.append(field);
+					}
+					fields.append(row);
+				}
+			} else
+				for (const property of card.properties) {
+					if (!hasDisplay(property.value)) continue;
+					const row = document.createElement('div');
+					row.className = 'jira-kanban-field';
+					row.dataset.property = property.property;
+					const label = document.createElement('dt');
+					label.textContent = property.property.replace(/^(note|file|formula)\./, '');
+					const value = document.createElement('dd'),
+						native = context.values.get(property.property);
+					if (native) renderValue(value, native, context);
+					else value.textContent = displayText(property.value);
+					row.append(label, value);
+					fields.append(row);
+				}
+			const titleSlot = document.createElement('div');
+			titleSlot.className = 'jira-kanban-card-title-slot';
+			titleSlot.append(title);
+			this.el.append(titleSlot, fields, this.relationsEl);
+			if (context.openNoteMenu || context.inspectDiagnostics) {
+				const header = document.createElement('div');
+				header.className = 'jira-kanban-card-heading';
+				this.diagnosticHost = header;
+				titleSlot.replaceWith(header);
+				header.append(titleSlot);
+				const openNoteMenu = context.openNoteMenu;
+				if (openNoteMenu) {
+					const button = document.createElement('button');
+					button.className = 'clickable-icon jira-kanban-card-menu';
+					button.dataset.action = 'note-menu';
+					button.setAttribute('aria-label', t('v2.note-actions.menu'));
+					button.setAttribute('aria-haspopup', 'menu');
+					setIcon(button, 'more-horizontal');
+					const open = (event: Event): void => {
+						event.preventDefault();
+						event.stopPropagation();
+						openNoteMenu(this.card.filePath, this.card.fileCtime, button);
+					};
+					owner.registerDomEvent(button, 'click', open);
+					owner.registerDomEvent(this.el, 'contextmenu', (event) => {
+						if (this.ownsEvent(event) && !(event.target as Element).closest('a,input,textarea'))
+							open(event);
+					});
+					owner.registerDomEvent(this.el, 'keydown', (event) => {
+						if (
+							this.ownsEvent(event) &&
+							event.target === this.el &&
+							(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
+						)
+							open(event);
+					});
+					header.append(button);
+				}
+			}
+			this.setRelations(card);
+			if (card.readOnlyReason && !context.inspectDiagnostics) {
+				const warning = document.createElement('div');
+				warning.className = 'jira-kanban-readonly';
+				warning.textContent = moveReason(card.readOnlyReason);
+				this.el.append(warning);
+			}
+			this.renderMoveState(card, context.refreshPending);
+			this.el.append(this.childrenEl);
+			this.bindLinks(owner, card, context);
+			return;
+		}
 		const base = context?.jiraBaseUrl ? safeWebUrl(context.jiraBaseUrl) : null;
 		const key =
 			card.issueKey && base
@@ -252,6 +534,8 @@ export class KanbanCard extends Component {
 					? ''
 					: t('read-only');
 		this.el.append(key, summary, badge);
+		this.setRelations(card);
+		this.el.append(this.relationsEl);
 		const properties = document.createElement('dl');
 		properties.className = 'jira-kanban-fields';
 		properties.setAttribute('aria-label', t('card-fields'));
@@ -271,6 +555,7 @@ export class KanbanCard extends Component {
 			properties.append(row);
 		}
 		const move = document.createElement('button');
+		this.moveButton = move;
 		move.type = 'button';
 		move.dataset.action = 'move-to';
 		move.textContent = t('move-to');
@@ -285,6 +570,7 @@ export class KanbanCard extends Component {
 		this.el.append(properties, reason, move);
 		if (context?.canMove && !card.pending) {
 			const handle = document.createElement('span');
+			this.dragHandle = handle;
 			handle.className = 'jira-kanban-drag-handle';
 			handle.tabIndex = 0;
 			handle.setAttribute('role', 'img');
@@ -293,6 +579,10 @@ export class KanbanCard extends Component {
 			this.el.prepend(handle);
 		}
 		this.renderMoveState(card, context?.refreshPending);
+		this.el.append(this.childrenEl);
+		this.bindLinks(owner, card, context);
+	}
+	private bindLinks(owner: Component, card: CardSnapshot, context?: CardRenderContext): void {
 		// Handle inner links before the card's body listener.
 		const workspace = context?.app.workspace;
 		const sourcePath = card.filePath;
@@ -300,6 +590,7 @@ export class KanbanCard extends Component {
 			this.el,
 			'click',
 			(event) => {
+				if (!this.ownsEvent(event)) return;
 				if (isSuppressedDragClick(this.el)) {
 					event.preventDefault();
 					event.stopImmediatePropagation();
@@ -309,6 +600,10 @@ export class KanbanCard extends Component {
 				if (!anchor || !this.el.contains(anchor)) return;
 				event.preventDefault();
 				event.stopPropagation();
+				if (this.noteFirst && anchor.classList.contains('jira-kanban-summary')) {
+					this.openNote(this.card.filePath);
+					return;
+				}
 				if (anchor.classList.contains('internal-link')) {
 					const target = anchor.getAttribute('data-href') ?? anchor.getAttribute('href');
 					if (target && workspace)

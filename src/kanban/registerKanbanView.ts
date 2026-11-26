@@ -14,7 +14,6 @@ export interface KanbanAvailability {
 interface RegistrationHost {
 	kanbanRuntime?: KanbanRuntime;
 	settings?: { connections: Pick<ConnectionSettingsInterface, 'connectionId' | 'jiraUrl'>[] };
-	app: { workspace: { onLayoutReady(callback: () => void): void } };
 	registerBasesView?: (type: string, registration: BasesViewRegistration) => boolean;
 	register(callback: () => void): void;
 }
@@ -28,40 +27,35 @@ export function registerKanbanView(
 	} = { BasesView: obsidian.BasesView },
 ): KanbanAvailability {
 	const state: KanbanAvailability = { available: false, reason: 'waiting' };
-	let disposed = false;
 	plugin.register(() => {
-		disposed = true;
 		state.available = false;
 	});
-	plugin.app.workspace.onLayoutReady(() => {
-		if (disposed) return;
-		if (typeof dependencies.BasesView !== 'function' || typeof plugin.registerBasesView !== 'function') {
-			state.reason = 'unsupported';
-			return;
-		}
-		try {
-			const View = (dependencies.defineView ?? createJiraKanbanViewClass)(
-				dependencies.BasesView,
-				(card) => {
-					if (!card.issueRef) return undefined;
-					const matches =
-						plugin.settings?.connections.filter(
-							(connection) => connection.connectionId === card.issueRef?.connectionId,
-						) ?? [];
-					return matches.length === 1 ? matches[0].jiraUrl : undefined;
-				},
-				plugin.kanbanRuntime,
-			);
-			state.available = plugin.registerBasesView(KANBAN_VIEW_TYPE, {
-				name: t('view-name'),
-				icon: 'columns-3',
-				factory: (controller, containerEl) => new View(controller, containerEl),
-			});
-			state.reason = state.available ? null : 'disabled';
-		} catch {
-			state.reason = 'failed';
-		}
-	});
+	if (typeof dependencies.BasesView !== 'function' || typeof plugin.registerBasesView !== 'function') {
+		state.reason = 'unsupported';
+		return state;
+	}
+	try {
+		const View = (dependencies.defineView ?? createJiraKanbanViewClass)(
+			dependencies.BasesView,
+			(card) => {
+				if (!card.issueRef) return undefined;
+				const matches =
+					plugin.settings?.connections.filter(
+						(connection) => connection.connectionId === card.issueRef?.connectionId,
+					) ?? [];
+				return matches.length === 1 ? matches[0].jiraUrl : undefined;
+			},
+			plugin.kanbanRuntime,
+		);
+		state.available = plugin.registerBasesView(KANBAN_VIEW_TYPE, {
+			name: t('view-name'),
+			icon: 'columns-3',
+			factory: (controller, containerEl) => new View(controller, containerEl),
+		});
+		state.reason = state.available ? null : 'disabled';
+	} catch {
+		state.reason = 'failed';
+	}
 	return state;
 }
 

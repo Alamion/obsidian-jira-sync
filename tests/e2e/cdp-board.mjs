@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, access, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
@@ -7,7 +7,7 @@ import { connect } from './cdp-client.mjs';
 import { createBoardHelpers } from './board/helpers.mjs';
 import { assertLoopbackUrl } from './fake-jira.mjs';
 
-const stories = ['us1', 'us2', 'us3', 'us4', 'us5', 'us6'];
+const stories = ['us1', 'us2', 'us3', 'us3-pending', 'us3-source', 'us3-transport', 'us3-restart', 'us4', 'us5', 'us6'];
 const suiteDirectory = join(dirname(fileURLToPath(import.meta.url)), 'board');
 const exists = async (path) => {
 	try {
@@ -63,6 +63,18 @@ async function setup(helpers, { vaultPath, jiraOrigin }) {
 
 /** Default to setup until stories land; afterwards a default full run requires every story. */
 export async function runBoard(args = process.argv.slice(2)) {
+	const dynamic = (await readdir(suiteDirectory))
+		.filter((name) => /^v2-[a-z0-9-]+\.mjs$/.test(name))
+		.map((name) => name.slice(0, -4));
+	const probes = {
+		prototype: '../prototype/kanban-v2.mjs',
+		native: '../experiments/native-view.mjs',
+		timekeep: '../experiments/timekeep.mjs',
+		preview: '../experiments/mapping-preview.mjs',
+	};
+	const probe = process.env.E2E_DESIGN_PROBE;
+	if (probe && !Object.hasOwn(probes, probe)) throw new Error('Unknown design probe');
+	const required = probe ? [probe] : [...stories, ...dynamic];
 	const vaultPath = resolve(process.env.E2E_VAULT ?? '/tmp/missing-board-vault');
 	const reportPath = process.env.REPORT_PATH ?? '/tmp/obsidian-board-e2e-report.json';
 	const shotPath = process.env.SHOT_PATH ?? '/tmp/obsidian-board-e2e-final.png';
@@ -78,6 +90,7 @@ export async function runBoard(args = process.argv.slice(2)) {
 		setupOnly: false,
 		artifacts: { screenshot: shotPath, ledger: 'request-ledger.json' },
 		environment: {
+			expectedObsidianVersion: process.env.OBSIDIAN_EXPECTED_VERSION ?? null,
 			node: process.version,
 			os: `${os.type()} ${os.release()} ${os.arch()}`,
 			cpu: os.cpus()[0]?.model,
@@ -103,12 +116,13 @@ export async function runBoard(args = process.argv.slice(2)) {
 			else if (stories.includes(args[index])) selection = [args[index]];
 			else throw new Error(`Unknown runner argument: ${args[index]}`);
 		}
-		for (const story of stories)
-			if (await exists(join(suiteDirectory, `${story}.mjs`))) report.available.push(story);
-		selection ??= report.available.length ? stories : ['setup'];
-		if (selection.includes('all')) selection = stories;
-		if (!selection.length || selection.some((name) => !['setup', ...stories].includes(name)))
-			throw new Error('Select setup, us1-us6, or all');
+		for (const story of required)
+			if (await exists(join(suiteDirectory, probe ? probes[story] : `${story}.mjs`)))
+				report.available.push(story);
+		selection ??= required;
+		if (selection.includes('all')) selection = required;
+		if (!selection.length || selection.some((name) => !['setup', ...required].includes(name)))
+			throw new Error('Unknown or empty suite selection');
 		selection = [...new Set(selection)];
 		report.selected = selection;
 		report.setupOnly = selection.every((name) => name === 'setup');
@@ -121,15 +135,25 @@ export async function runBoard(args = process.argv.slice(2)) {
 		if (!health.ok) throw new Error('Fake Jira health check failed');
 		report.environment.latencyMs = (await health.json()).latencyMs;
 		client = await connect(port, { timeoutMs: 30000 });
+		await client.send('Emulation.setDeviceMetricsOverride', {
+			width: Number(process.env.E2E_VIEWPORT_WIDTH ?? 1920),
+			height: Number(process.env.E2E_VIEWPORT_HEIGHT ?? 1080),
+			deviceScaleFactor: 1,
+			mobile: false,
+		});
+		report.environment.viewport = await client.evaluate(
+			'({ width: innerWidth, height: innerHeight, deviceScaleFactor: devicePixelRatio })',
+		);
 		helpers = await createBoardHelpers(client, {
 			jiraUrl: jiraOrigin,
 			vaultPath,
 			restartDirectory: process.env.E2E_RESTART_DIR,
 			port,
 			check,
+			expectedHostVersion: process.env.OBSIDIAN_EXPECTED_VERSION,
 		});
 		report.environment.app = await helpers.evaluate(
-			`({ obsidian: /obsidian\\/([\\d.]+)/i.exec(navigator.userAgent)?.[1] ?? null, electron: /electron\\/([\\d.]+)/i.exec(navigator.userAgent)?.[1] ?? null, chrome: /chrome\\/([\\d.]+)/i.exec(navigator.userAgent)?.[1] ?? null, plugin: app.plugins.plugins['jira-sync']?.manifest.version ?? null })`,
+			`({ obsidian: require('electron').ipcRenderer.sendSync('version'), installer: /obsidian\\/([\\d.]+)/i.exec(navigator.userAgent)?.[1] ?? null, electron: /electron\\/([\\d.]+)/i.exec(navigator.userAgent)?.[1] ?? null, chrome: /chrome\\/([\\d.]+)/i.exec(navigator.userAgent)?.[1] ?? null, plugin: app.plugins.plugins['jira-sync']?.manifest.version ?? null })`,
 		);
 		for (const name of selection) {
 			activeSuite = name;
@@ -138,8 +162,14 @@ export async function runBoard(args = process.argv.slice(2)) {
 			try {
 				if (name === 'setup') await setup(helpers, { vaultPath, jiraOrigin });
 				else {
-					const suite = await import(pathToFileURL(join(suiteDirectory, `${name}.mjs`)).href);
+					const suite = await import(
+						pathToFileURL(join(suiteDirectory, probe ? probes[name] : `${name}.mjs`)).href
+					);
 					if (typeof suite.run !== 'function') throw new Error(`${name} must export run(helpers, context)`);
+					for (const fixture of suite.fixtures ?? []) {
+						if (!Object.hasOwn(manifest.datasets, fixture))
+							throw new Error(`Missing declared fixture: ${fixture}`);
+					}
 					await suite.run(helpers, { vaultPath, jiraOrigin, manifest });
 				}
 				if (checks.length === before) check('suite recorded assertions', false);

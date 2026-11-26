@@ -3,11 +3,52 @@ import { requestUrl } from 'obsidian';
 import { captureKanbanNote, writeKanbanProperties } from '../../../src/file_operations/kanbanMove';
 import { mapSingleLocalToJira, mapSingleJiraToLocal } from '../../../src/tools/mapObsidianJiraFields';
 import type { JiraIssue } from '../../../src/interfaces';
-import { moveHarness } from './moveFixtures';
+import { moveHarness, request } from './moveFixtures';
+import { MoveService } from '../../../src/kanban/moveService';
+import { PendingSyncStore } from '../../../src/kanban/pendingSyncStore';
 vi.mock('obsidian', async (original) => ({ ...(await original<typeof import('obsidian')>()), requestUrl: vi.fn() }));
 beforeEach(() => vi.clearAllMocks());
 
 describe('strict move conversion and exact note writer', () => {
+	it.each(['account', 'url', 'mapping'] as const)(
+		'blocks %s reconfiguration during the first persisted capture read before sending requests',
+		async (change) => {
+			const h = moveHarness(),
+				{ ref } = h.add();
+			const service = new MoveService(h.plugin, h.environment, new PendingSyncStore(h.plugin, h.environment));
+			let release!: () => void;
+			const barrier = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			let started!: () => void;
+			const firstRead = new Promise<void>((resolve) => {
+				started = resolve;
+			});
+			const read = h.app.vault.read.bind(h.app.vault);
+			vi.spyOn(h.app.vault, 'read').mockImplementationOnce(async (file) => {
+				started();
+				await barrier;
+				return read(file);
+			});
+			const move = service.move(request(ref));
+			await firstRead;
+			if (change === 'account') h.settings.connections[0].apiToken = 'replacement-account-token';
+			if (change === 'url') h.settings.connections[0].jiraUrl = 'https://replacement.invalid/context';
+			if (change === 'mapping')
+				h.settings.fieldMapping.fieldMappings.status = {
+					toJira: () => null,
+					fromJira: () => 'Different status',
+				};
+			release();
+			expect(await move).toMatchObject({
+				kind: 'blocked',
+				reason: change === 'mapping' ? 'mapping-changed' : 'connection-changed',
+			});
+			expect(h.ledger).toEqual([]);
+			expect(h.app.fileManager.writes).toHaveLength(0);
+			h.dispose();
+		},
+	);
 	it('keeps body-only mappings read-only and rechecks identity inside the host write callback', async () => {
 		const h = moveHarness(),
 			{ ref, file } = h.add();
@@ -81,6 +122,24 @@ describe('strict move conversion and exact note writer', () => {
 		expect(h.app.fileManager.writes.every((w) => w.file === file)).toBe(true);
 		await expect(writeKanbanProperties(h.plugin, h.environment, capture, { parent: 'OTHER-1' })).rejects.toThrow();
 		expect(requestUrl).not.toHaveBeenCalled();
+	});
+	it('passes fresh persisted and atomic frontmatter through the source-verification boundary', async () => {
+		const h = moveHarness(),
+			{ ref } = h.add();
+		const resolve = vi.spyOn(h.environment, 'resolveSource');
+		const capture = await captureKanbanNote(h.plugin, h.environment, ref, 'note.status');
+		resolve.mockClear();
+		await writeKanbanProperties(h.plugin, h.environment, capture, { status: 'Done' });
+		expect(resolve.mock.calls).toHaveLength(3);
+		for (const [currentRef, origin, frontmatter] of resolve.mock.calls) {
+			expect(currentRef).toEqual(ref);
+			expect(origin).toBe(capture);
+			expect(frontmatter).toMatchObject({ key: ref.issueKey, keep: 'intact' });
+		}
+		// The atomic callback receives a mutable object, while the final read is persisted evidence.
+		expect(resolve.mock.calls[0][2]?.status).toBe('To Do');
+		expect(resolve.mock.calls[1][2]?.status).toBe('Done');
+		expect(resolve.mock.calls[2][2]?.status).toBe('Done');
 	});
 	it.each(['delete', 'replace', 'key', 'rebind', 'membership', 'mapping', 'provenance'] as const)(
 		'guards %s before writing without choosing a replacement',

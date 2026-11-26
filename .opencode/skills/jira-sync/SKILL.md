@@ -16,6 +16,21 @@ metadata:
 
 # Jira Sync — Project-specific knowledge
 
+## When to Use
+
+Load for plugin implementation, bug fixes and repository navigation. For Kanban/Bases work,
+read [the current implementation map](references/kanban.md) before searching or editing.
+
+## Steps
+
+1. Read the applicable `AGENTS.md` and the relevant reference only; inspect its pointed-to code.
+2. Search existing owners and callers before adding a component, style or service. Extend the
+   shared owner instead of copying it; record any genuine gap before implementation.
+3. Keep verification isolated from the loaded plugin and working vault. UI acceptance requires
+   personally inspected screenshots of the actual host after the last UI edit.
+4. Before reporting a feature complete, update this skill's relevant reference with shipped
+   behavior, reuse decisions, verification and remaining limitations.
+
 ## Architecture
 
 - **Plugin ID**: `jira-sync`, display name: "Jira Issue Manager"
@@ -115,4 +130,5 @@ Currently runs `node check-version.js` — validates version consistency across 
 
 - `yarn run test` — Vitest, config at `tests/vitest.config.ts`
 - `yarn run test:int` — API integration tests at `tests/__tests__/api/`
-- Manual: copy `main.js`, `manifest.json`, `styles.css` to `<vault>/.obsidian/plugins/jira-sync/`
+- Kanban preview: `bash tests/e2e/open-v2-preview.sh`; always creates a fresh offline vault/profile.
+- Deploying `main.js`, `manifest.json`, `styles.css` to a working vault requires explicit permission.

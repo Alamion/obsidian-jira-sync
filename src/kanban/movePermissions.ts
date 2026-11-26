@@ -1,4 +1,5 @@
 import type { TargetPermission } from '../interfaces/kanban';
+import { transitionFields } from './transitionFields';
 
 export interface FieldEditMetadata {
 	name?: string;
@@ -66,6 +67,7 @@ export function evaluateStatusTarget(
 	target: { columnId: string; statusId?: string; statusName: string },
 	scope: TransitionScope,
 	chosenActionId?: string,
+	allowInput = false,
 ): TargetPermission {
 	const blocked = (reason: string): TargetPermission => ({
 		columnId: target.columnId,
@@ -87,6 +89,15 @@ export function evaluateStatusTarget(
 		return blocked('ambiguous-status');
 	const reasons: string[] = [];
 	const usable = matches.filter((offer) => {
+		if (allowInput) {
+			try {
+				transitionFields(offer);
+				return nonempty(offer.actionId);
+			} catch (error) {
+				reasons.push(error instanceof Error ? error.message : 'unknown-transition-input');
+				return false;
+			}
+		}
 		if (!offer.fields && offer.hasScreen !== false) {
 			reasons.push('unknown-transition-input');
 			return false;

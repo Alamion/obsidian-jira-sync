@@ -339,6 +339,43 @@ describe('durable pending and independent outdated status', () => {
 });
 
 describe('real normal sync fetch → normal writer → observer evidence', () => {
+	it.each(['canonical', 'wrong-persisted-value', 'membership-lost'] as const)(
+		'uses persisted exact-file source evidence after normal writer metadata invalidation: %s',
+		async (outcome) => {
+			const h = setup(),
+				{ ref, file } = h.add();
+			h.store.registerLifecycle();
+			await stale(h, ref);
+			let invalidated = false;
+			const originalResolve = h.environment.resolveSource;
+			const resolve = vi.spyOn(h.environment, 'resolveSource').mockImplementation((identity, origin, current) => {
+				if (invalidated && (!current || outcome === 'membership-lost')) return null;
+				return originalResolve(identity, origin, current);
+			});
+			const writer = h.app.fileManager.processFrontMatter;
+			vi.spyOn(h.app.fileManager, 'processFrontMatter').mockImplementationOnce(async (target, fn) => {
+				await writer(target, fn);
+				invalidated = true;
+				// Changing the selected account must not replace fetch-captured proof.
+				h.settings.currentConnectionIndex = 1;
+				if (outcome === 'wrong-persisted-value')
+					await h.app.vault.process(target, (content) =>
+						content.replace('status: In Progress', 'status: To Do'),
+					);
+			});
+			await fetchAndOpenIssue(h.plugin, file, ref.issueKey);
+			if (outcome === 'canonical') {
+				expect(h.store.outdated()).toHaveLength(0);
+				expect(resolve).toHaveBeenCalledWith(
+					ref,
+					undefined,
+					expect.objectContaining({ key: ref.issueKey, status: 'In Progress' }),
+				);
+				expect(await h.app.vault.read(file)).toContain('status: In Progress');
+			} else expect(h.store.outdated()).toHaveLength(1);
+			h.dispose();
+		},
+	);
 	it('retains warning if credentials are replaced after fetch but before writer completion', async () => {
 		const h = setup(),
 			{ ref, file } = h.add();

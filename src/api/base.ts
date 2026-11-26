@@ -4,6 +4,11 @@ import { authenticate, getAuthHeaders, ScopedAuthenticationError } from './auth'
 import { debugLog } from '../tools/debugLogging';
 import type { RequestContext } from '../interfaces/kanban';
 import { resolveContextConnection } from '../tools/kanbanConnection';
+import {
+	canRequestScopedMutation,
+	MutationTransportUnavailableError,
+	requestScopedMutation,
+} from './nodeMutationTransport';
 
 export class ScopedRequestError extends Error {
 	readonly kind = 'scoped-request-error';
@@ -76,8 +81,12 @@ async function scopedBaseRequest(
 	params: Record<string, unknown> | undefined,
 	retries: number,
 	context: RequestContext,
+	readCreationResponse = false,
 ): Promise<unknown> {
 	resolveContextConnection(plugin.settings.connections, context);
+	const mutation = ['post', 'put'].includes(method.toLowerCase());
+	if (mutation && !canRequestScopedMutation())
+		throw new ScopedRequestError('blocked', 'mutation-transport-unavailable');
 	const url = scopedRequestUrl(context.expectedBaseUrl, `/rest/api/${context.apiVersion}${path}`);
 	// Validate the relative resource separately so it cannot escape the API prefix.
 	scopedRequestUrl(`${context.expectedBaseUrl}/rest/api/${context.apiVersion}`, path);
@@ -87,22 +96,25 @@ async function scopedBaseRequest(
 	resolveContextConnection(plugin.settings.connections, context);
 	let response;
 	try {
-		response = await requestUrl({
+		const request = {
 			url: url + (query.size ? '?' + query.toString() : ''),
 			method,
 			headers,
 			contentType: 'application/json',
 			throw: false,
 			body,
-		});
-	} catch {
+		};
+		response = mutation ? await requestScopedMutation(plugin, request) : await requestUrl(request);
+	} catch (error) {
+		if (error instanceof MutationTransportUnavailableError)
+			throw new ScopedRequestError('blocked', 'mutation-transport-unavailable');
 		throw new ScopedRequestError('outcome-unknown', 'transport-uncertain');
 	}
 	if (response.status === 401) {
 		const connection = resolveContextConnection(plugin.settings.connections, context);
 		if (connection.authMethod === 'session' && retries > 0) {
 			await authenticate(plugin, context);
-			return scopedBaseRequest(plugin, method, path, body, params, 0, context);
+			return scopedBaseRequest(plugin, method, path, body, params, 0, context, readCreationResponse);
 		}
 		throw new ScopedAuthenticationError(
 			connection.authMethod === 'session' ? 'session-expired' : 'authentication-failed',
@@ -128,13 +140,22 @@ async function scopedBaseRequest(
 	}
 	if (response.status === 204) return null;
 	// A successful mutation needs canonical GET readback, not a possibly absent response body.
-	if (method.toLowerCase() === 'post' || method.toLowerCase() === 'put') return null;
+	if (!readCreationResponse && (method.toLowerCase() === 'post' || method.toLowerCase() === 'put')) return null;
 	resolveContextConnection(plugin.settings.connections, context);
 	try {
 		return response.json as unknown;
 	} catch {
 		throw new ScopedRequestError('outcome-unknown', 'invalid-jira-response');
 	}
+}
+
+/** Creation alone needs its returned key; this response is not canonical issue/status confirmation. */
+export async function postScopedIssueCreation(
+	plugin: JiraPlugin,
+	payload: { fields: Record<string, unknown> },
+	context: RequestContext,
+): Promise<unknown> {
+	return scopedBaseRequest(plugin, 'post', '/issue', JSON.stringify(payload), undefined, 0, context, true);
 }
 
 export async function baseRequest(

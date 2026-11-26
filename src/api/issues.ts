@@ -13,6 +13,7 @@ import {
 import { Notice } from 'obsidian';
 import { chunkArray, createLimiter } from '../tools/asyncLimiter';
 import { markdownToAdf } from '../tools/markdownToAdf';
+import { metadataCache, metadataTtl, invalidateMetadata } from '../kanban/metadataCache';
 
 function scopedIssuePath(issueKey: string): string {
 	if (!/^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(issueKey)) throw new ScopedRequestError('blocked', 'invalid-issue-key');
@@ -73,13 +74,14 @@ export async function fetchDetailedTransitions(
 	issueKey: string,
 	context: RequestContext,
 	generation: number,
+	expandFields = true,
 ): Promise<TransitionOffer[]> {
 	const result: unknown = await baseRequest(
 		plugin,
 		'get',
 		`${scopedIssuePath(issueKey)}/transitions`,
 		undefined,
-		{ expand: 'transitions.fields' },
+		expandFields ? { expand: 'transitions.fields' } : undefined,
 		1,
 		context,
 	);
@@ -123,6 +125,103 @@ export async function fetchDetailedTransitions(
 				: undefined,
 		};
 	});
+}
+
+/** Short-lived UI hints only; dispatch always uses fetchDetailedTransitions directly. */
+export async function fetchTransitionHints(
+	plugin: JiraPlugin,
+	issueKey: string,
+	context: RequestContext,
+	generation: number,
+	fresh = false,
+): Promise<TransitionOffer[]> {
+	const offers = await metadataCache(plugin).read(
+		context,
+		`transition-hints:${issueKey}`,
+		() => fetchDetailedTransitions(plugin, issueKey, context, 0),
+		metadataTtl,
+		fresh,
+	);
+	return offers.map((offer) => ({ ...offer, generation }));
+}
+
+/** Cache the complete read-only eligibility hint, not just half of its network reads. */
+export async function fetchStatusHints(
+	plugin: JiraPlugin,
+	issueKey: string,
+	context: RequestContext,
+	generation: number,
+	fresh = false,
+): Promise<{ issue: { key: string; fields: Record<string, unknown> }; offers: TransitionOffer[] }> {
+	const cache = metadataCache(plugin);
+	type Definition = Omit<TransitionOffer, 'connectionId' | 'issueKey' | 'generation'>;
+	const result = await cache.read(
+		context,
+		`status-hints:${issueKey}`,
+		async () => {
+			const issue = await fetchIssueFields(plugin, issueKey, ['status', 'issuetype', 'project'], context);
+			const { project, issuetype, status } = issue.fields;
+			if (!isRecord(status) || typeof status.id !== 'string' || typeof status.name !== 'string')
+				return invalidMetadata();
+			const schemaKey =
+				isRecord(project) &&
+				typeof project.id === 'string' &&
+				isRecord(issuetype) &&
+				typeof issuetype.id === 'string'
+					? `transition-schema:${JSON.stringify([project.id, issuetype.id, status.id])}`
+					: undefined;
+			let ownOffers: TransitionOffer[] | undefined;
+			const loadDefinitions = async (): Promise<Definition[]> => {
+				ownOffers = await fetchDetailedTransitions(plugin, issueKey, context, 0);
+				return ownOffers.map(({ actionId, actionName, destination, hasScreen, fields }) => ({
+					actionId,
+					actionName,
+					destination,
+					hasScreen,
+					fields,
+				}));
+			};
+			const shared = schemaKey
+				? await cache.read(context, schemaKey, loadDefinitions, metadataTtl, fresh)
+				: await loadDefinitions();
+			let offers: TransitionOffer[] | undefined = ownOffers;
+			if (!offers) {
+				const available = await fetchDetailedTransitions(plugin, issueKey, context, 0, false);
+				const matches = available.map((offer) =>
+					shared.find(
+						(known) =>
+							known.actionId === offer.actionId &&
+							known.actionName === offer.actionName &&
+							known.destination.id === offer.destination.id &&
+							known.destination.name === offer.destination.name &&
+							known.hasScreen === offer.hasScreen,
+					),
+				);
+				if (matches.every(Boolean))
+					offers = available.map((offer, index) => ({ ...offer, fields: matches[index]!.fields }));
+			}
+			if (!offers) {
+				if (schemaKey) await cache.read(context, schemaKey, loadDefinitions, metadataTtl, true);
+				else await loadDefinitions();
+				offers = ownOffers!;
+			}
+			if (fresh) {
+				const ids = [
+					...new Set(
+						offers
+							.flatMap((offer) => Object.keys(offer.fields ?? {}))
+							.filter((id) => /^customfield_\d+$/.test(id) || ['resolution', 'priority'].includes(id)),
+					),
+				];
+				if (ids.length)
+					Object.assign(issue.fields, (await fetchIssueFields(plugin, issueKey, ids, context)).fields);
+			}
+			return { issue, offers };
+		},
+		metadataTtl,
+		fresh,
+	);
+	return { issue: result.issue, offers: result.offers.map((offer) => ({ ...offer, generation })) };
 }
 
 export async function fetchIssueEditMetadata(
@@ -175,14 +274,16 @@ export async function postIssueTransition(
 	issueKey: string,
 	actionId: string,
 	context: RequestContext,
+	fields?: Record<string, unknown>,
 ): Promise<null> {
 	if (!actionId.trim() || actionId.length > 128 || Array.from(actionId).some((char) => char.charCodeAt(0) < 32))
 		throw new ScopedRequestError('blocked', 'invalid-transition-id');
+	invalidateMetadata(plugin, context, issueKey);
 	await baseRequest(
 		plugin,
 		'post',
 		`${scopedIssuePath(issueKey)}/transitions`,
-		JSON.stringify({ transition: { id: actionId } }),
+		JSON.stringify({ transition: { id: actionId }, ...(fields && Object.keys(fields).length ? { fields } : {}) }),
 		undefined,
 		1,
 		context,
@@ -213,6 +314,7 @@ export async function putIssueField(
 			(typeof value === 'number' && Number.isFinite(value)));
 	if (!isSupportedMoveField(field) || !(value === null || objectTarget || scalarTarget))
 		throw new ScopedRequestError('blocked', 'invalid-field-target');
+	invalidateMetadata(plugin, context, issueKey);
 	await baseRequest(
 		plugin,
 		'put',

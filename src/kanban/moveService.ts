@@ -8,6 +8,8 @@ import type {
 	PendingKanbanSyncV1,
 	Scalar,
 	TargetPermission,
+	ColumnDefinitionV2,
+	BoardConfigV2,
 } from '../interfaces/kanban';
 import type { PendingSyncStore } from './pendingSyncStore';
 import {
@@ -23,16 +25,23 @@ import {
 import {
 	fetchAssignableUsers,
 	fetchDetailedTransitions,
+	fetchTransitionHints,
+	fetchStatusHints,
 	fetchIssueEditMetadata,
 	fetchIssueFields,
 	postIssueTransition,
 	putIssueField,
 } from '../api/issues';
 import { ScopedRequestError } from '../api/base';
+import { canRequestScopedMutation } from '../api/nodeMutationTransport';
 import { ScopedAuthenticationError } from '../api/auth';
 import { ConnectionContextError } from '../tools/kanbanConnection';
 import { createLimiter } from '../tools/asyncLimiter';
 import { NO_VALUE_ID, UNLISTED_ID } from './boardConfig';
+import { getPropertyOwnership } from './moves/propertyOwnership';
+import { resolveStatusCandidates, statusRoutingPermission } from './moves/statusRouting';
+import { boardRevisionsV2 } from './config/operationConfig';
+import { transitionPayload, transitionInitialValues, type TransitionInput } from './transitionFields';
 import {
 	canonicalUser,
 	evaluateFieldTarget,
@@ -49,6 +58,17 @@ import {
 } from '../tools/mapObsidianJiraFields';
 
 const problemCodes = new Set([
+	'transition-input-changed',
+	'creation-required-field',
+	'creation-invalid-field',
+	'v2-moves-not-ready',
+	'local-stage-registry-unavailable',
+	'property-reserved-local',
+	'property-mapping-conflict',
+	'property-pending-conflict',
+	'local-property-not-owned',
+	'ownership-disposed',
+	'mutation-transport-unavailable',
 	'field-read-only',
 	'field-not-clearable',
 	'invalid-local-value',
@@ -80,6 +100,8 @@ const problemCodes = new Set([
 	'invalid-field-target',
 	'ambiguous-field-target',
 	'outdated-status-persistence-failed',
+	'local-status-changed',
+	'status-repair-unconfirmed',
 ]);
 export function kanbanProblem(error: unknown): string {
 	if (error instanceof ScopedRequestError) return error.detail ? `${error.reason}: ${error.detail}` : error.reason;
@@ -132,11 +154,18 @@ interface Target {
 	statusName?: string;
 	bound?: boolean;
 	jiraValue?: unknown;
+	operationalRevision?: string;
+	route?: {
+		column: ColumnDefinitionV2;
+		bindings: BoardConfigV2['jira']['statusBindings'];
+		rules: BoardConfigV2['jira']['routing'];
+	};
 }
 interface Validation {
 	issue: JiraIssue;
 	permission: TargetPermission;
 	value?: unknown;
+	transitionFields?: Record<string, unknown>;
 	alreadyCurrent: boolean;
 }
 
@@ -159,10 +188,31 @@ export class MoveService {
 		readonly store: PendingSyncStore,
 	) {}
 	private target(source: KanbanSource, id: string, capture: KanbanNoteCapture): Target {
+		const config = source.boardConfigV2;
+		if (config && capture.jiraField === 'status') {
+			const columns = config.columnsByProperty[source.groupingProperty] ?? [],
+				matches = columns.filter((column) => column.id === id);
+			if ([UNLISTED_ID, NO_VALUE_ID].includes(id) || matches.length !== 1)
+				throw new Error('invalid-target-column');
+			return {
+				columnId: id,
+				value: null,
+				operationalRevision: boardRevisionsV2(config).operational,
+				route: structuredClone({
+					column: { id, representedValues: matches[0].representedValues, label: '', collapsed: false },
+					bindings: config.jira.statusBindings,
+					rules: config.jira.routing,
+				}),
+			};
+		}
 		if (id === UNLISTED_ID) throw new Error('invalid-target-column');
 		if (id === NO_VALUE_ID) {
 			if (capture.jiraField === 'status') throw new Error('invalid-target-column');
-			return { columnId: id, value: null };
+			return {
+				columnId: id,
+				value: null,
+				...(config ? { operationalRevision: boardRevisionsV2(config).operational } : {}),
+			};
 		}
 		const columns = source.config.columnsByProperty[source.groupingProperty] ?? [];
 		const matches = columns.filter((column) => column.id === id);
@@ -195,6 +245,7 @@ export class MoveService {
 			statusName: typeof value === 'string' ? value : undefined,
 			bound: !!binding,
 			jiraValue: binding ? structuredClone(binding.jiraValue) : undefined,
+			...(config ? { operationalRevision: boardRevisionsV2(config).operational } : {}),
 		};
 	}
 	private async observeStatus(
@@ -247,13 +298,85 @@ export class MoveService {
 		target: Target,
 		generation: number,
 		chosen?: string,
+		chosenDestination?: string,
+		localValue?: Scalar | null,
+		input?: TransitionInput,
 	): Promise<Validation> {
-		const issue = await this.readCurrent(capture);
+		const issue = await this.readCurrent(capture, !!target.route);
 		await this.observeStatus(capture, issue);
 		if (!canonicalStatus(issue.fields.status)) throw new Error('canonical-status-unavailable');
 		if (capture.jiraField === 'status') {
 			const status = canonicalStatus(issue.fields.status);
 			if (!status) throw new Error('canonical-status-unavailable');
+			if (target.route) {
+				if (!!chosen !== !!chosenDestination) throw new Error('invalid-move-request');
+				const issueType: unknown = issue.fields.issuetype;
+				const context = {
+					connectionId: capture.context.connectionId,
+					issueKey: capture.issueKey,
+					generation,
+					issueTypeId: isRecord(issueType) && typeof issueType.id === 'string' ? issueType.id : undefined,
+					localValue: isLocalScalar(localValue)
+						? { kind: 'scalar' as const, value: localValue }
+						: { kind: 'no-value' as const },
+					statusBindings: target.route.bindings,
+					currentStatusId: status.id,
+				};
+				const choice =
+					chosen && chosenDestination
+						? { ...context, transitionId: chosen, statusId: chosenDestination }
+						: undefined;
+				const current = resolveStatusCandidates(target.route.column, context, [], target.route.rules, choice);
+				if (current.state === 'already-current')
+					return {
+						issue,
+						permission: statusRoutingPermission(target.columnId, current),
+						alreadyCurrent: true,
+					};
+				const offers = await fetchDetailedTransitions(
+					this.plugin,
+					capture.issueKey,
+					capture.context,
+					generation,
+				);
+				const resolution = resolveStatusCandidates(
+					target.route.column,
+					context,
+					offers,
+					target.route.rules,
+					choice,
+				);
+				const selected =
+					resolution.candidates.find((c) => c.transitionId === chosen) ??
+					(resolution.candidates.length === 1 ? resolution.candidates[0] : undefined);
+				const fields = selected?.inputFields ?? [];
+				const currentFields =
+					fields.length && resolution.state === 'allowed'
+						? (
+								await fetchIssueFields(
+									this.plugin,
+									capture.issueKey,
+									fields.map((field) => field.id),
+									capture.context,
+								)
+							).fields
+						: {};
+				const transitionValues =
+					resolution.state === 'allowed' && selected
+						? transitionPayload(
+								fields,
+								input,
+								capture.context.apiVersion,
+								transitionInitialValues(fields, currentFields, capture.context.apiVersion),
+							)
+						: undefined;
+				return {
+					issue,
+					permission: statusRoutingPermission(target.columnId, resolution),
+					alreadyCurrent: false,
+					transitionFields: transitionValues,
+				};
+			}
 			const already = target.statusId ? status.id === target.statusId : status.name === target.statusName;
 			if (already)
 				return {
@@ -301,6 +424,7 @@ export class MoveService {
 		ref: IssueRef,
 		targetColumnIds: readonly string[],
 		publish?: (permissions: TargetPermission[]) => void,
+		fresh = false,
 	): Promise<TargetPermission[]> {
 		const checking = targetColumnIds.map((columnId) => ({ columnId, state: 'checking' as const, actionIds: [] }));
 		publish?.(checking);
@@ -309,11 +433,13 @@ export class MoveService {
 		let permissions: TargetPermission[];
 		try {
 			this.store.assertWritable();
+			if (!canRequestScopedMutation()) throw new Error('mutation-transport-unavailable');
 			if (this.store.isPending(ref)) throw new Error('issue-already-pending');
 			permissions =
 				(await getKanbanCoordinator(this.plugin).run(ref, async () => {
 					const source = this.environment.resolveSource(ref);
 					if (!source) throw new Error('not-a-board-member');
+					if (source.boardConfigV2) return this.preflightV2(source, ref, targetColumnIds, fresh);
 					const capture = await captureKanbanNote(
 						this.plugin,
 						this.environment,
@@ -332,7 +458,7 @@ export class MoveService {
 					await this.observeStatus(capture, current as JiraIssue);
 					if (!canonicalStatus(current.fields.status)) throw new Error('canonical-status-unavailable');
 					if (capture.jiraField === 'status') {
-						const offers: TransitionOffer[] = await fetchDetailedTransitions(
+						const offers: TransitionOffer[] = await fetchTransitionHints(
 							this.plugin,
 							capture.issueKey,
 							capture.context,
@@ -383,12 +509,107 @@ export class MoveService {
 		publish?.(permissions);
 		return permissions;
 	}
-	private async readCurrent(capture: KanbanNoteCapture): Promise<JiraIssue> {
+	/** Read-only V2 routing. Dispatch always reacquires identity and fresh offers independently. */
+	private async preflightV2(
+		source: KanbanSource,
+		ref: IssueRef,
+		ids: readonly string[],
+		fresh = false,
+	): Promise<TargetPermission[]> {
+		const config = structuredClone(source.boardConfigV2!);
+		if (config.mode !== 'jira') throw new Error('v2-moves-not-ready');
+		const generation = source.dataGeneration,
+			revision = boardRevisionsV2(config).operational,
+			property = source.groupingProperty;
+		const capture = await captureKanbanNote(this.plugin, this.environment, ref, property);
+		const fm = await readKanbanFrontmatter(this.plugin, capture.file),
+			local = fm[capture.localProperty];
+		const assertCurrent = async (): Promise<void> => {
+			const currentFm = await readKanbanFrontmatter(this.plugin, capture.file);
+			const current = validateKanbanIdentity(this.plugin, this.environment, capture, currentFm);
+			if (
+				!current.boardConfigV2 ||
+				current.dataGeneration !== generation ||
+				current.groupingProperty !== property ||
+				boardRevisionsV2(current.boardConfigV2).operational !== revision ||
+				currentFm[capture.localProperty] !== local ||
+				this.store.isPending(ref)
+			)
+				throw new Error('stale-source');
+		};
+		await assertCurrent();
+		if (capture.jiraField !== 'status') {
+			const permissions = await Promise.all(
+				ids.map(async (columnId) => {
+					try {
+						const target = this.target(source, columnId, capture);
+						const actual =
+							local === undefined || local === null || (typeof local === 'string' && !local.trim())
+								? null
+								: local;
+						if (target.value === actual) return { columnId, state: 'allowed' as const, actionIds: [] };
+						return (await this.validate(capture, target, generation)).permission;
+					} catch (error) {
+						return { columnId, state: 'blocked' as const, actionIds: [], reason: kanbanProblem(error) };
+					}
+				}),
+			);
+			await assertCurrent();
+			return permissions;
+		}
+		const columns = config.columnsByProperty[property] ?? [];
+		const targets = ids.map((columnId): ColumnDefinitionV2 | TargetPermission => {
+			const matches = columns.filter((column) => column.id === columnId);
+			if ([NO_VALUE_ID, UNLISTED_ID].includes(columnId) || matches.length !== 1)
+				return { columnId, state: 'blocked', actionIds: [], reason: 'invalid-target-column' };
+			return matches[0];
+		});
+		const isCurrent = (column: ColumnDefinitionV2): boolean =>
+			isLocalScalar(local) && column.representedValues.some((value) => value === local);
+		const needsOffers = targets.some((target) => !('state' in target) && !isCurrent(target));
+		let offers: TransitionOffer[] = [],
+			issueTypeId: string | undefined,
+			currentStatusId: string | undefined,
+			currentFields: Record<string, unknown> | undefined;
+		if (needsOffers) {
+			const hints = await fetchStatusHints(this.plugin, capture.issueKey, capture.context, generation, fresh);
+			const issue = hints.issue;
+			if (fresh) currentFields = issue.fields;
+			if (!canonicalStatus(issue.fields.status)) throw new Error('canonical-status-unavailable');
+			currentStatusId = canonicalStatus(issue.fields.status)!.id;
+			if (isRecord(issue.fields.issuetype) && typeof issue.fields.issuetype.id === 'string')
+				issueTypeId = issue.fields.issuetype.id;
+			await assertCurrent();
+			offers = hints.offers;
+		}
+		await assertCurrent();
+		return targets.map((target) => {
+			if ('state' in target) return target;
+			const resolution = resolveStatusCandidates(
+				target,
+				{
+					connectionId: ref.connectionId,
+					issueKey: ref.issueKey,
+					generation,
+					issueTypeId,
+					currentStatusId,
+					currentFields,
+					apiVersion: capture.context.apiVersion,
+					localValue: isLocalScalar(local) ? { kind: 'scalar', value: local } : { kind: 'no-value' },
+					statusBindings: config.jira.statusBindings,
+				},
+				offers,
+				config.jira.routing,
+			);
+			return statusRoutingPermission(target.id, resolution);
+		});
+	}
+	private async readCurrent(capture: KanbanNoteCapture, issueType = false): Promise<JiraIssue> {
 		try {
 			return (await fetchIssueFields(
 				this.plugin,
 				capture.issueKey,
-				[...new Set(['status', capture.jiraField])],
+				[...new Set(['status', capture.jiraField, ...(issueType ? ['issuetype'] : [])])],
 				capture.context,
 			)) as JiraIssue;
 		} catch (error) {
@@ -457,7 +678,10 @@ export class MoveService {
 			typeof request.groupingProperty !== 'string' ||
 			typeof request.targetColumnId !== 'string' ||
 			!Number.isInteger(request.dataGeneration) ||
-			!(request.sourceValue === null || isLocalScalar(request.sourceValue))
+			!(request.sourceValue === null || isLocalScalar(request.sourceValue)) ||
+			[request.chosenTransitionId, request.chosenDestinationStatusId].some(
+				(value) => value !== undefined && (typeof value !== 'string' || !value || value.length > 2048),
+			)
 		)
 			throw new Error('invalid-move-request');
 	}
@@ -491,9 +715,11 @@ export class MoveService {
 		let attempted = false;
 		try {
 			this.store.assertWritable();
+			if (!canRequestScopedMutation()) throw new Error('mutation-transport-unavailable');
 			if (this.store.isPending(request.source)) throw new Error('issue-already-pending');
 			const source = this.environment.resolveSource(request.source);
 			if (!source) throw new Error('not-a-board-member');
+			if (source.boardConfigV2 && source.boardConfigV2.mode !== 'jira') throw new Error('v2-moves-not-ready');
 			if (
 				source.groupingProperty !== request.groupingProperty ||
 				source.dataGeneration !== request.dataGeneration ||
@@ -503,10 +729,23 @@ export class MoveService {
 			capture = await captureKanbanNote(this.plugin, this.environment, request.source, request.groupingProperty);
 			const target = this.target(source, request.targetColumnId, capture);
 			await this.latest(capture, request, target);
-			if (request.sourceValue === target.value) return { kind: 'no-op', operationId: request.operationId };
+			if (
+				target.route
+					? target.route.column.representedValues.some((value) => value === request.sourceValue)
+					: request.sourceValue === target.value
+			)
+				return { kind: 'no-op', operationId: request.operationId };
 			if (!getKanbanCoordinator(this.plugin).claimOperation(request.operationId))
 				throw new Error('invalid-move-request');
-			const validation = await this.validate(capture, target, request.dataGeneration, request.chosenTransitionId);
+			const validation = await this.validate(
+				capture,
+				target,
+				request.dataGeneration,
+				request.chosenTransitionId,
+				request.chosenDestinationStatusId,
+				request.sourceValue,
+				request.transitionInput,
+			);
 			if (validation.permission.state !== 'allowed')
 				return {
 					kind: 'blocked',
@@ -517,14 +756,27 @@ export class MoveService {
 			if (validation.permission.actionIds.length > 1 && !request.chosenTransitionId)
 				throw new Error('action-choice-required');
 			await this.latest(capture, request, target);
-			await this.store.add(this.journal(capture, request.operationId));
+			const dispatchCapture = capture;
+			await getPropertyOwnership(this.plugin).withJiraDispatch(
+				[capture.localProperty, capture.statusProperty],
+				async () => {
+					await this.latest(dispatchCapture, request, target);
+					await this.store.add(this.journal(dispatchCapture, request.operationId));
+				},
+			);
 			dispatching = true;
 			await this.latest(capture, request, target);
 			if (capture.jiraField === 'status') {
 				const action = request.chosenTransitionId ?? validation.permission.actionIds[0];
 				if (validation.permission.actionIds.length) {
 					attempted = true;
-					await postIssueTransition(this.plugin, capture.issueKey, action, capture.context);
+					await postIssueTransition(
+						this.plugin,
+						capture.issueKey,
+						action,
+						capture.context,
+						validation.transitionFields,
+					);
 				}
 			} else if (!validation.alreadyCurrent) {
 				attempted = true;

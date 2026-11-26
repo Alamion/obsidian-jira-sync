@@ -7,18 +7,23 @@ export function delay(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function fetchPage(port) {
+async function fetchPage(port, targetUrl) {
 	const response = await fetch(`http://127.0.0.1:${port}/json/list`);
 	if (!response.ok) throw new Error(`CDP HTTP ${response.status}`);
 	const targets = await response.json();
-	return targets.find((target) => target.type === 'page' && target.url.includes('index.html')) ?? null;
+	return (
+		targets.find(
+			(target) =>
+				target.type === 'page' && (targetUrl ? target.url === targetUrl : target.url.includes('index.html')),
+		) ?? null
+	);
 }
 
-export async function waitForCdp(port, timeoutMs = 30000) {
+export async function waitForCdp(port, timeoutMs = 30000, targetUrl) {
 	const started = Date.now();
 	while (Date.now() - started < timeoutMs) {
 		try {
-			const page = await fetchPage(port);
+			const page = await fetchPage(port, targetUrl);
 			if (page?.webSocketDebuggerUrl) return page;
 		} catch {
 			// app is still starting
@@ -29,7 +34,7 @@ export async function waitForCdp(port, timeoutMs = 30000) {
 }
 
 export async function connect(port, options = {}) {
-	const page = await waitForCdp(port, options.timeoutMs ?? 30000);
+	const page = await waitForCdp(port, options.timeoutMs ?? 30000, options.targetUrl);
 	const ws = new WebSocket(page.webSocketDebuggerUrl);
 	let seq = 0;
 	const pending = new Map();

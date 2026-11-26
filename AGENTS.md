@@ -26,6 +26,10 @@
 
 ## Important patterns
 
+- **UI reuse is mandatory**: reuse existing plugin styling/components whenever possible. Settings use `src/settings/CollapsibleSection.ts`, Obsidian `Setting` rows and existing native controls; do not introduce a parallel section/form design. Inspect existing settings before changing UI. Verify visual changes in actual Obsidian (expanded/collapsed, light/dark, narrow) rather than relying only on DOM assertions.
+
+- **Transient feedback uses native toasts**: show operation/save/apply results through Obsidian `Notice`, not persistent text appended to a board, settings section or dialog. Do not expose implementation terms such as “V2” in user-facing copy. Field validation and durable pending/uncertain recovery states may remain inline when they explain a current actionable problem; do not confuse them with temporary operation results. See `.opencode/skills/jira-sync/references/kanban.md` for the settings/notification owners.
+
 - Commands use `checkCallback` (except `add-comment-jira` which uses `editorCheckCallback`, and `rebuild-issue-cache` which uses `callback`)
 - Always use `this.register*` helpers for listeners/events — never leak
 - Use `this.getCurrentConnection()` to access active Jira connection
@@ -50,3 +54,8 @@ src/
 ```
 
 For general Obsidian plugin development conventions and project-specific details, see `.opencode/skills/`.
+
+Keep source checkouts outside vault `.obsidian` storage; run `yarn check:vault-layout <vault>`
+before dev deployment. Source/runtime paths and startup evidence are in
+`.opencode/skills/jira-sync/references/kanban.md`; historical `../jira-sync` rollout scripts
+must not be replayed from the relocated workspace.

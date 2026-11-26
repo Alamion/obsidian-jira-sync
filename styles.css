@@ -1576,6 +1576,26 @@ code.hljs {
 	outline: 2px solid var(--interactive-accent);
 }
 
+.jira-kanban-children {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 8px;
+	padding-left: 8px;
+	border-left: 2px solid var(--background-modifier-border);
+	min-width: 0;
+}
+
+.jira-kanban-parent,
+.jira-kanban-status {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.jira-kanban-parent[data-reason] {
+	color: var(--text-warning);
+}
+
 .jira-kanban-key {
 	font-weight: 600;
 	font-size: var(--font-ui-small);
@@ -1594,27 +1614,64 @@ code.hljs {
 }
 
 .jira-kanban button,
-.jira-kanban-columns button,
-.jira-kanban-create button {
+.jira-kanban-columns button {
 	min-height: 44px;
 	min-width: 44px;
 	white-space: normal;
 }
 
-.jira-kanban-columns label,
-.jira-kanban-create label {
+.jira-kanban-columns label {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
 	margin: 8px 0;
 }
 
-.jira-kanban-columns input,
-.jira-kanban-create input,
-.jira-kanban-create textarea,
-.jira-kanban-create select {
+.jira-kanban-columns input {
 	width: 100%;
 	min-height: 36px;
+}
+
+.jira-kanban-create-modal {
+	width: min(720px, 90vw);
+}
+
+.jira-kanban-create .setting-item-control {
+	min-width: 0;
+	flex-wrap: wrap;
+}
+
+.jira-kanban-create .setting-item-control :is(input[type='text'], select) {
+	max-width: 100%;
+}
+
+.jira-kanban-create .jira-kanban-initial-columns {
+	flex-direction: column;
+	align-items: stretch;
+}
+
+.jira-kanban-create .jira-kanban-initial-columns .setting-item-control,
+.jira-kanban-create .jira-kanban-initial-columns textarea {
+	width: 100%;
+}
+
+.jira-kanban-create .jira-kanban-initial-columns textarea {
+	resize: vertical;
+}
+
+.jira-kanban-create .jira-kanban-create-actions .setting-item-info {
+	display: none;
+}
+
+@media (max-width: 600px) {
+	.jira-kanban-create .setting-item {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.jira-kanban-create .setting-item-control {
+		justify-content: flex-start;
+	}
 }
 
 .jira-kanban-column-editor {
@@ -1708,10 +1765,10 @@ code.hljs {
 	min-height: 64px;
 }
 .jira-kanban-column.is-checking {
-	border: 2px dashed var(--text-muted);
+	outline: 2px dashed var(--text-muted);
 }
 .jira-kanban-column.is-blocked {
-	border: 2px dotted var(--text-muted);
+	outline: 2px dotted var(--text-muted);
 }
 .jira-kanban-column.is-allowed {
 	outline: 2px solid var(--interactive-accent);

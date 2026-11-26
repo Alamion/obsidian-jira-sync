@@ -1,0 +1,175 @@
+Node mutation transport spike — 2026-11-11
+VERDICT: PASS for direct desktop HTTP/HTTPS transport; not full corporate proxy or mobile support.
+Source repository was not changed by this spike. Only this /tmp copy and owned Xvfb/CDP vaults were changed.
+
+Prototype exact paths:
+- src/api/nodeMutationRequest.ts: lazy Node http/https request, isolated agent:false, no automatic retry or redirects; absolute15s deadline,64KiB reply cap, incomplete-response/error handling, optionalAbortSignal, explicit rejectUnauthorized:true.
+- src/api/nodeMutationTransport.ts: desktop guard prototype, NOT production-ready typed pre-send errors. TEST-ONLY __spikeNodeMutationRequest export: do not copy into production.
+- src/api/base.ts: only scoped POST/PUT dispatch splice; reads+legacy remain requestUrl. TEST-ONLY __spikeHostRequestUrl/__spikeBaseRequest/__spikeCaptureContext exports: do not copy into production.
+- tests/e2e/board/transport-spike.mjs: actual host execution via physical UI +production MoveService; requestUrl pool priming and original transport positive replay control. Node functions merely observed, real originals invoked; no synthetic responses.
+- tests/e2e/cdp-board.mjs: spike suite registration in copy.
+- spike/transport-contract.mjs, spike/nodeMutationRequest.cjs: real local HTTP/HTTPS boundary tests; built from unchanged adapter core with esbuild.
+- spike/tls-cert.pem +tls-key.pem: generated local test-only self-signed certificate/key, not real secrets.
+- spike/prototype.patch: review-only prototype diff, includes test instrumentation and must not be applied blindly.
+
+Measured real-host result:20/20, exit0, /tmp/obsidian-board-e2e.znZsAW/e2e-report.json
+Prior real-host gates:15/15 e0qr15,17/17 MCk6XU,17/17 repeat s1RpZ5, all exit0.
+- Same app control: original public requestUrl after actual keepalive GET produced TWO server POSTs on committed-then-drop.
+- New adapter: committed-then-drop and uncommitted-drop produced exactlyONE actual server POST each, durable visible pending, disabled repeats and unchanged note bytes.
+- Explicit and registered60s scheduled GET-only reconciliation each cleared pending and restored agreement on first eligible refresh; zero issue mutation replay/rollback.
+-204 with canonical-read failure remained pending then recovered viaGET. Normal204 +canonical GET agreed with exact note.
+-PUT committed-then-drop: exactlyONEPUT, pending, scheduledGET-only recovery.
+-Server Basic/v2 context worked through production service and exact-note update.
+-Session mutation401 was definitely rejected; one authlogin through requestUrl then exactlyONEexplicit Node retry succeeded. This one case deliberately has TWO Node POST attempts because the first had an explicit non-application401.
+-Eight issue mutation attempts observed with agent:false, no issue mutation crossed request-urlIPC. AuthloginIPC separately allowed.
+-HTTPS in actual Obsidian Node rejected untrusted certificate before HTTP handler; explicit localCA succeeded204. This uses prototype rawcore instrumentation and a localTLSserver, not Jira transport mocks.
+
+Local boundary result:13/13, exit0, spike/local-contract-final.log
+204/lazyJSON;4xx/5xx;POST+PUT reset exactlyonce;large-upload midbody loss;truncated response;absolute deadline for stalled headers/stalled+dripping body/stalledTLS;redirect301/302/303/307/308 nofollow/body/credential forwarding;untrustedTLS rejection;explicitCA success;insecure NODE_TLS_REJECT_UNAUTHORIZED env does not disable verification;AbortSignal preabort0requests and active cancellation socketcleanup;invalid methods/protocol/URL credentials no dispatch;bounded reply;ambientHTTP_PROXY ignored by isolated agent:false.
+
+Exact final checks (after last relevant source/test edit):
+- yarn -s tsc --noEmit -p . | exit0.
+- yarn -s prettier --check src/api/nodeMutationRequest.ts src/api/nodeMutationTransport.ts src/api/base.ts tests/e2e/board/transport-spike.mjs tests/e2e/cdp-board.mjs spike/transport-contract.mjs | exit0.
+- node --check tests/e2e/board/transport-spike.mjs | exit0.
+- node --check tests/e2e/cdp-board.mjs | exit0.
+- node --check spike/transport-contract.mjs | exit0.
+- node --test spike/transport-contract.mjs | exit0,13/13.
+- bash tests/e2e/run-board.sh transport-spike | exit0,20/20; copy-only build, real isolated app. Latest stdout spike/e2e-transport-tls-final.log.
+
+Known limits / porting contract:
+- Directdesktop success, not an exactly-once guarantee for arbitrary reverse proxies/Jira automations. The uncontrolledChromium replay path has been bypassed and directserver ledger is verified.
+-Node APIs unavailable mobile; caller must gate BEFORE dispatch/journal and expose typed blocked. No requestUrl fallback after Node errors. ProductionmobileUI/guard decisions belong to parent/user.
+-Node agent:false does NOT inherit ambientHTTP_PROXY in measured probe, and this adapter does not query Electron/systemPAC/proxy configuration. ExplicitCONNECT proxy was not implemented or tested. Do not silently promise corporateproxy parity.
+-DefaultTLS verifies using Node trust configuration; parity with Electron/customOS trust store is unverified. Optionalca used only for tests; no insecure bypass.
+-Absolute deadline is structurally outside request/DNS/TLS/body. StalledTLS+headers+body measured; artificially stalledDNS not separately tested.
+-AbortSignal is proven but pluginunload integration is not wired in prototype. Parent must wire it.
+-Prototype plainerrors need typed pre-send blocked vs after-send unknown classification; raw URL/require failures are not a final public API.
+-Session401 behavior exercised via real scopedBaseRequest directly for targeted mutation expiry; do not confuse with full journal/UI session move acceptance.
+-Full US3/newtransport integration tests still need productionport; other known US3 source/metadata/concurrency/nesting blockers were not changed.
+
+Real-host versions:
+{
+  "node": "22.22.1",
+  "acorn": "8.15.0",
+  "ada": "2.9.2",
+  "amaro": "1.1.5",
+  "ares": "1.34.6",
+  "brotli": "1.0.9",
+  "cjs_module_lexer": "2.2.0",
+  "cldr": "44.1",
+  "icu": "74.2",
+  "llhttp": "9.3.0",
+  "modules": "140",
+  "napi": "10",
+  "nbytes": "0.1.1",
+  "ncrypto": "0.0.1",
+  "nghttp2": "1.64.0",
+  "openssl": "0.0.0",
+  "simdjson": "4.2.4",
+  "simdutf": "7.3.3",
+  "sqlite": "3.51.2",
+  "tz": "2025b",
+  "undici": "6.23.0",
+  "unicode": "15.1",
+  "uv": "1.51.0",
+  "uvwasi": "0.0.23",
+  "v8": "14.2.231.22-electron.0",
+  "zlib": "1.3.1",
+  "zstd": "1.5.8",
+  "electron": "39.8.3",
+  "chrome": "142.0.7444.265"
+}
+
+Source repository git status --short (exit0, includes parent concurrent work, no spike writes):
+ M specs/001-kanban-board/contracts/moves.md
+ M specs/001-kanban-board/data-model.md
+ M specs/001-kanban-board/plan.md
+ M specs/001-kanban-board/quickstart.md
+ M specs/001-kanban-board/research.md
+ M specs/001-kanban-board/spec.md
+ M specs/001-kanban-board/tasks.md
+ M src/api/base.ts
+ M src/kanban/JiraKanbanView.ts
+ M src/kanban/boardDrag.ts
+ M src/kanban/cardRenderer.ts
+ M src/kanban/moveMessages.ts
+ M src/kanban/moveService.ts
+ M src/localization/source/en/kanban.yaml
+ M src/localization/source/ru/kanban.yaml
+ M styles.css
+ M tests/__tests__/kanban/boardDrag.test.ts
+ M tests/__tests__/kanban/cardRenderer.test.ts
+ M tests/__tests__/kanban/fakeJira.test.ts
+ M tests/__tests__/kanban/moveService.test.ts
+ M tests/__tests__/kanban/moveUi.test.ts
+ M tests/__tests__/setup.ts
+ M tests/e2e/board/helpers.mjs
+ M tests/e2e/cdp-board.mjs
+ M tests/e2e/fake-jira.mjs
+ M tests/e2e/fixtures/board/generate.mjs
+?? specs/003-scheduled-jql-refresh/
+?? src/api/nodeMutationRequest.ts
+?? src/api/nodeMutationTransport.ts
+?? src/spike/
+?? tests/__tests__/kanban/nodeMutationRequest.test.ts
+?? tests/__tests__/kanban/nodeMutationTransport.test.ts
+?? tests/e2e/board/us3-common.mjs
+?? tests/e2e/board/us3-pending.mjs
+?? tests/e2e/board/us3-source.mjs
+?? tests/e2e/board/us3.mjs
+?? tests/fixtures/
+
+Follow-up: production regression port (parent-authorized three files only)
+New tests/e2e/board/us3-transport.mjs; additive transport-fixtures dataset (24 disjoint T3-... notes, two servers) in tests/e2e/fixtures/board/generate.mjs; us3-transport name in tests/e2e/cdp-board.mjs/defaultall. No production changes by spike agent.
+The mandatory regression primes actual Obsidian host stack through bounded, cleanup-owned electron.ipcRenderer request-url IPC. It does not claim to call public requestUrl. Original2POST control remains in spike evidence so a future host fix does not break the production regression.
+NodeHTTP/HTTPS calls are observed with real originals; one test-only outgoing Cookie substitution produces a real401 server response at the first session mutation; the production service performs actuallogin+one explicit retry. No fabricated response or production debug export.
+
+Final after-last-edit checks in original checkout:
+node --check tests/e2e/board/us3-transport.mjs | exit0.
+node --check tests/e2e/fixtures/board/generate.mjs | exit0.
+node --check tests/e2e/cdp-board.mjs | exit0.
+yarn -s prettier --check tests/e2e/board/us3-transport.mjs tests/e2e/fixtures/board/generate.mjs tests/e2e/cdp-board.mjs | exit0.
+git diff --check | exit0.
+bash tests/e2e/run-isolated.sh us3-transport | exit0,19/19, /tmp/obsidian-board-e2e.XhJc5g/e2e-report.json. Normal204+canonicalGET+exactnote+paint1748ms (<3000); all8issueattempts isolatedNode; hostmutationIPC onlysessionlogin; no replay in recovery ledger.
+No commits. Remaining fullUS3 source/metadata/concurrency/nesting limitations unchanged by this test port.
+
+git status --short (includes parent concurrent changes, exit0):
+ M specs/001-kanban-board/contracts/moves.md
+ M specs/001-kanban-board/data-model.md
+ M specs/001-kanban-board/plan.md
+ M specs/001-kanban-board/quickstart.md
+ M specs/001-kanban-board/research.md
+ M specs/001-kanban-board/spec.md
+ M specs/001-kanban-board/tasks.md
+ M src/api/base.ts
+ M src/kanban/JiraKanbanView.ts
+ M src/kanban/boardDrag.ts
+ M src/kanban/cardRenderer.ts
+ M src/kanban/moveMessages.ts
+ M src/kanban/moveService.ts
+ M src/localization/source/en/kanban.yaml
+ M src/localization/source/ru/kanban.yaml
+ M src/main.ts
+ M styles.css
+ M tests/__tests__/kanban/boardDrag.test.ts
+ M tests/__tests__/kanban/cardRenderer.test.ts
+ M tests/__tests__/kanban/fakeJira.test.ts
+ M tests/__tests__/kanban/moveService.test.ts
+ M tests/__tests__/kanban/moveUi.test.ts
+ M tests/__tests__/setup.ts
+ M tests/e2e/board/helpers.mjs
+ M tests/e2e/cdp-board.mjs
+ M tests/e2e/fake-jira.mjs
+ M tests/e2e/fixtures/board/generate.mjs
+?? specs/003-scheduled-jql-refresh/
+?? src/api/nodeMutationRequest.ts
+?? src/api/nodeMutationTransport.ts
+?? src/spike/
+?? tests/__tests__/kanban/nodeMutationRequest.test.ts
+?? tests/__tests__/kanban/nodeMutationTransport.test.ts
+?? tests/e2e/board/us3-common.mjs
+?? tests/e2e/board/us3-pending.mjs
+?? tests/e2e/board/us3-source.mjs
+?? tests/e2e/board/us3-transport.mjs
+?? tests/e2e/board/us3.mjs
+?? tests/fixtures/

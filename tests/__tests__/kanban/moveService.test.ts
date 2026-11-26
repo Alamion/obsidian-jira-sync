@@ -3,6 +3,7 @@ import { MoveService } from '../../../src/kanban/moveService';
 import { PendingSyncStore } from '../../../src/kanban/pendingSyncStore';
 import { moveHarness, request } from './moveFixtures';
 import { NO_VALUE_ID, UNLISTED_ID } from '../../../src/kanban/boardConfig';
+import { canRequestScopedMutation } from '../../../src/api/nodeMutationTransport';
 vi.mock('obsidian', async (original) => ({ ...(await original<typeof import('obsidian')>()), requestUrl: vi.fn() }));
 beforeEach(() => vi.clearAllMocks());
 function setup() {
@@ -13,6 +14,25 @@ function setup() {
 }
 
 describe('scoped move orchestration', () => {
+	it('blocks unavailable mutation transports before preflight reads, journal writes or sends', async () => {
+		vi.mocked(canRequestScopedMutation).mockReturnValue(false);
+		try {
+			const h = setup(),
+				{ ref } = h.add();
+			expect(await h.service.preflight(ref, ['done'])).toMatchObject([
+				{ state: 'blocked', reason: 'mutation-transport-unavailable' },
+			]);
+			expect(await h.service.move(request(ref))).toMatchObject({
+				kind: 'blocked',
+				reason: 'mutation-transport-unavailable',
+			});
+			expect(h.ledger).toEqual([]);
+			expect(h.plugin.saveSettings).not.toHaveBeenCalled();
+			expect(h.store.pending()).toEqual([]);
+		} finally {
+			vi.mocked(canRequestScopedMutation).mockReturnValue(true);
+		}
+	});
 	it('accepts the model No value source for an empty mapped frontmatter scalar', async () => {
 		const h = setup(),
 			{ ref, source, file } = h.add();

@@ -140,6 +140,13 @@ function entries<T>(value: unknown, validate: (entry: unknown) => entry is T, id
 }
 
 /** Both stores publish only after serialized settings persistence; neither stores move intent. */
+export function readPendingKanbanEntries(raw: unknown): PendingKanbanSyncV1[] {
+	const pending = entries(raw, validPending, scopedKey);
+	if (new Set(pending.map((entry) => entry.operationId)).size !== pending.length)
+		throw new Error('unsupported-kanban-store');
+	return structuredClone(pending);
+}
+
 export class PendingSyncStore {
 	private lifecycleRegistered = false;
 	constructor(
@@ -148,7 +155,7 @@ export class PendingSyncStore {
 		private readonly options: PendingSyncOptions = {},
 	) {}
 	pending(): PendingKanbanSyncV1[] {
-		return structuredClone(entries(this.plugin.settings.pendingKanbanSync, validPending, scopedKey));
+		return readPendingKanbanEntries(this.plugin.settings.pendingKanbanSync);
 	}
 	outdated(): OutdatedStatusDiagnosticV1[] {
 		return structuredClone(entries(this.plugin.settings.outdatedKanbanStatus, validDiagnostic, diagnosticKey));
@@ -181,7 +188,7 @@ export class PendingSyncStore {
 	async add(entry: PendingKanbanSyncV1): Promise<void> {
 		if (!validPending(entry)) throw new Error('invalid-pending-entry');
 		await this.save((settings) => {
-			const current = entries(settings.pendingKanbanSync, validPending, scopedKey);
+			const current = readPendingKanbanEntries(settings.pendingKanbanSync);
 			entries(settings.outdatedKanbanStatus, validDiagnostic, diagnosticKey);
 			if (current.some((item) => scopedKey(item) === scopedKey(entry) || item.operationId === entry.operationId))
 				throw new Error('issue-already-pending');
@@ -192,7 +199,7 @@ export class PendingSyncStore {
 		await this.save((settings) => ({
 			pendingKanbanSync: {
 				schemaVersion: 1,
-				entries: entries(settings.pendingKanbanSync, validPending, scopedKey).map((entry) =>
+				entries: readPendingKanbanEntries(settings.pendingKanbanSync).map((entry) =>
 					entry.operationId === operationId ? { ...entry, reason, lastProblem } : entry,
 				),
 			},
@@ -202,7 +209,7 @@ export class PendingSyncStore {
 		await this.save((settings) => ({
 			pendingKanbanSync: {
 				schemaVersion: 1,
-				entries: entries(settings.pendingKanbanSync, validPending, scopedKey).filter(
+				entries: readPendingKanbanEntries(settings.pendingKanbanSync).filter(
 					(entry) => entry.operationId !== operationId,
 				),
 			},
@@ -333,7 +340,7 @@ export class PendingSyncStore {
 			this.environment,
 			{ connectionId: entry.connectionId, issueKey: entry.issueKey, filePath: entry.filePath },
 			`note.${entry.localProperty}`,
-			entry,
+			{ ...entry, recoveryOperationId: entry.operationId },
 		);
 		if (
 			capture.fileCtime !== entry.fileCtime ||
@@ -419,9 +426,23 @@ export class PendingSyncStore {
 			pending.map(async (entry) => {
 				const result = await getKanbanCoordinator(this.plugin).run(entry, async () => {
 					const current = this.pending().find((item) => item.operationId === entry.operationId);
-					return current
-						? this.reconcile(current)
-						: { kind: 'reconciled' as const, journalId: entry.operationId, confirmedLocalValue: undefined };
+					if (!current)
+						return {
+							kind: 'reconciled' as const,
+							journalId: entry.operationId,
+							confirmedLocalValue: undefined,
+						};
+					try {
+						return await (this.environment.withRecovery
+							? this.environment.withRecovery(current, () => this.reconcile(current))
+							: this.reconcile(current));
+					} catch (error) {
+						return {
+							kind: 'still-pending' as const,
+							journalId: entry.operationId,
+							reason: kanbanProblem(error),
+						};
+					}
 				});
 				return result ?? { kind: 'still-pending' as const, journalId: entry.operationId, reason: 'issue-busy' };
 			}),
@@ -461,7 +482,7 @@ export class PendingSyncStore {
 	}
 	private async followRename(file: TFile, oldPath: string): Promise<void> {
 		await this.save((settings) => {
-			const pending = entries(settings.pendingKanbanSync, validPending, scopedKey),
+			const pending = readPendingKanbanEntries(settings.pendingKanbanSync),
 				outdated = entries(settings.outdatedKanbanStatus, validDiagnostic, diagnosticKey);
 			return {
 				pendingKanbanSync: {

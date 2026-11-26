@@ -126,6 +126,7 @@ export interface CardSnapshot {
 	issueKey: string;
 	summary: string;
 	issueRef: IssueRef | null;
+	membership?: JiraMembershipV2;
 	actualGroupValue: GroupValue;
 	status: DisplayValue;
 	statusId?: string;
@@ -134,6 +135,8 @@ export interface CardSnapshot {
 	parentKey?: string;
 	parentRef?: IssueRef;
 	parentWarning?: string;
+	/** Exact displayed parent path; absent for roots and flat mode. */
+	displayedParentPath?: string;
 	displayedChildren: string[];
 	readOnlyReason?: string;
 	operationState?: 'checking' | 'ready' | 'revalidating' | 'submitting' | 'writing-local';
@@ -185,6 +188,8 @@ export interface MoveRequest {
 	sourceValue: Scalar | null;
 	targetColumnId: string;
 	chosenTransitionId?: string;
+	chosenDestinationStatusId?: string;
+	transitionInput?: import('../kanban/transitionFields').TransitionInput;
 	dataGeneration: number;
 }
 
@@ -193,6 +198,7 @@ export interface TargetPermission {
 	state: 'checking' | 'allowed' | 'blocked';
 	reason?: string;
 	actionIds: string[];
+	candidates?: StatusRoutingCandidateV2[];
 }
 
 export type MoveOutcome =
@@ -213,3 +219,128 @@ export type MoveResult = MoveOutcome & { outdatedStatus?: OutdatedStatusDiagnost
 export type ReconcileResult =
 	| { kind: 'reconciled'; journalId: string; confirmedLocalValue: unknown }
 	| { kind: 'still-pending'; journalId: string; reason: string };
+
+export interface ExactNoteIdentity {
+	path: string;
+	fileCtime: number;
+}
+export interface NoteJiraBindingV2 extends ExactNoteIdentity {
+	issueKey: string;
+	connectionId: ConnectionId;
+}
+export interface ColumnDefinitionV2 {
+	id: string;
+	representedValues: Scalar[];
+	label: string;
+	collapsed: boolean;
+}
+export interface CardLayoutBlockV2 {
+	id: string;
+	kind: 'text' | 'link' | 'tags' | 'integration';
+	property?: PropertyId;
+	provider?: 'jira-link' | 'timekeep';
+	label?: string;
+	showLabel: boolean;
+	visible?: boolean;
+	horizontal?: boolean;
+	empty: 'omit' | 'indicator';
+}
+export interface CardLayoutV2 {
+	titleProperty: PropertyId | null;
+	blocks: CardLayoutBlockV2[];
+	rows?: Array<{ id: string; blockIds: string[] }>;
+}
+export interface KanbanPresentationV2 {
+	columnWidth: number;
+	cardLayout: CardLayoutV2;
+	subtaskMode: 'nested' | 'flat';
+	fallbackColors: { unlisted?: string; noValue?: string };
+}
+export interface ColumnPresentationV2 {
+	width?: number;
+	color?: string;
+	backgroundColor?: string;
+	titleColor?: string;
+}
+export interface CardPlacementV2 {
+	ordinaryColumns: Array<ExactNoteIdentity & { columnId: string }>;
+	manualOrder: Record<string, ExactNoteIdentity[]>;
+}
+export interface StatusBindingV2 {
+	connectionId: ConnectionId;
+	localValue: Scalar;
+	statusId: string;
+}
+export interface StatusRoutingRuleV2 {
+	columnId: string;
+	connectionId: ConnectionId;
+	issueTypeId?: string;
+	statusId?: string;
+	transitionId?: string;
+}
+export interface JiraViewBindingsV2 {
+	creationInitialStatuses?: Array<{ connectionId: string; projectId: string; issueTypeId: string; statusId: string }>;
+	fields: BoardConfigV1['fields'];
+	connectionBindings: NoteJiraBindingV2[];
+	meBindings: BoardConfigV1['meBindings'];
+	fieldTargets: BoardConfigV1['fieldTargets'];
+	statusBindings: StatusBindingV2[];
+	routing: StatusRoutingRuleV2[];
+}
+export interface BoardConfigV2 {
+	creation?: Partial<CardCreationSettingsV2>;
+	fallbackCollapsed?: { unlisted?: boolean; noValue?: boolean };
+	schemaVersion: 2;
+	viewId: string;
+	mode: 'unconfigured' | 'local' | 'jira';
+	columnsByProperty: Record<PropertyId, ColumnDefinitionV2[]>;
+	unlistedPolicy: 'column' | 'hidden';
+	presentation: Partial<KanbanPresentationV2>;
+	columnPresentation: Record<PropertyId, Record<string, ColumnPresentationV2>>;
+	cardPlacement: Record<PropertyId, CardPlacementV2>;
+	separatedSubtasks?: Array<{ child: ExactNoteIdentity; parent: ExactNoteIdentity }>;
+	filters: BoardConfigV1['filters'];
+	jira: JiraViewBindingsV2;
+}
+export interface KanbanDefaultsV1 {
+	creation?: Partial<CardCreationSettingsV2>;
+	schemaVersion: 1;
+	presentation: Partial<KanbanPresentationV2>;
+}
+export interface CardCreationSettingsV2 {
+	templatePath: string;
+	folder: string;
+}
+export type JiraMembershipV2 =
+	| { kind: 'ordinary' }
+	| { kind: 'resolved'; binding: NoteJiraBindingV2 }
+	| { kind: 'unbound' | 'ambiguous'; reason: string };
+export type LocalSourceValueV2 = { kind: 'missing' | 'null' | 'empty-string' } | { kind: 'scalar'; value: Scalar };
+export type LocalMoveResultV2 =
+	| { kind: 'confirmed' | 'no-op'; operationId: string; observed: LocalSourceValueV2 }
+	| { kind: 'blocked' | 'cancelled' | 'failed-before-write'; operationId: string; reason: string }
+	| { kind: 'local-unconfirmed'; operationId: string; note: ExactNoteIdentity; property: PropertyId; reason: string };
+export interface LocalStagePropertyRegistryV1 {
+	schemaVersion: 1;
+	properties: Record<PropertyId, Array<{ basePath: string; viewId: string }>>;
+}
+export type LocalStageRegistryStateV2 =
+	| { kind: 'ready'; registry: LocalStagePropertyRegistryV1 }
+	| { kind: 'unavailable'; raw: unknown; reason: string };
+export interface CardCapabilitiesV2 {
+	local: { allowed: boolean; reason?: string };
+	jira: JiraMembershipV2;
+	integrations: Record<string, { allowed: boolean; reason?: string }>;
+}
+export interface HiddenCardSetV2 {
+	paths: string[];
+	count: number;
+}
+export interface StatusRoutingCandidateV2 {
+	inputFields?: import('../kanban/creation/createMetadata').CreateField[];
+	inputValues?: Record<string, unknown>;
+	connectionId: ConnectionId;
+	statusId: string;
+	transitionId: string;
+	label: string;
+}

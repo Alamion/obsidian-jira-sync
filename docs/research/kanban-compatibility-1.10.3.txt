@@ -1,0 +1,33 @@
+Separate Obsidian 1.10.3 compatibility verification — 2026-11-11
+
+The owner selected public 1.10.3 after the official Catalyst1.10.1 asset URL and GitHub release tag both returned404. Exact1.10.1 remains unverified; manifest.minAppVersion was not changed.
+
+Official source: https://github.com/obsidianmd/obsidian-releases/releases/tag/v1.10.3
+Downloaded asset: https://github.com/obsidianmd/obsidian-releases/releases/download/v1.10.3/obsidian_1.10.3_amd64.deb
+Verified GitHub-published size:86311760 bytes
+Verified SHA256:c2745551c3f4113d96625491060f320c57d315905541ff0e30a694dbe3a9b39c
+Historical1.10.1 update manifest: https://raw.githubusercontent.com/obsidianmd/obsidian-releases/ca684b26089f30b732a0ede2b9b4fdb75e0a1e94/desktop-releases.json
+
+Installation: /home/JRCD/apps/obsidian/test-runtimes/1.10.3/runtime/obsidian
+Manual launcher: /home/JRCD/apps/obsidian/test-runtimes/1.10.3/launch-test.sh
+Manual test vault: /home/JRCD/apps/obsidian/test-runtimes/1.10.3/vault
+Manual profile: /home/JRCD/apps/obsidian/test-runtimes/1.10.3/profiles/manual
+Android archive: /home/JRCD/apps/obsidian/test-runtimes/1.10.3/android-smoke.zip
+
+The official deb was extracted without dpkg registration or postinst. No system/application downgrade, desktop association changes, main vault edits or rebuild of the development main.js. Launcher sets its own XDG_CONFIG_HOME/user-data-dir; both native config locations set updateDisabled:true and point only to the test vault. The launcher has not been opened on the user's display by the agent; GUI checks below use separate private Xvfb displays and disposable profiles.
+
+Host verification: Obsidian1.10.3 / Electron37.9.0 / Chrome138.0.7204.251, plugin1.7.5, fakeJira300ms/request. OBSIDIAN_EXPECTED_VERSION is asserted at every helper reload and physical process restart, so an unexpected upgrade or binary selection fails the run. Desktop CDP default target selection remains unchanged; explicit targetUrl support was later added for Android http://localhost/.
+
+Commands and results:
+
+OBSIDIAN_BIN=/home/JRCD/apps/obsidian/test-runtimes/1.10.3/runtime/obsidian OBSIDIAN_EXPECTED_VERSION=1.10.3 CDP_PORT=9238 JIRA_PORT=19108 E2E_DISPLAY=118 bash tests/e2e/run-isolated.sh --suite us1,us2,us3,us3-transport,us3-restart,us3-source
+  exit0;128/128; /tmp/obsidian-board-e2e.t4sGuC/e2e-report.json
+
+OBSIDIAN_BIN=/home/JRCD/apps/obsidian/test-runtimes/1.10.3/runtime/obsidian OBSIDIAN_EXPECTED_VERSION=1.10.3 CDP_PORT=9237 JIRA_PORT=19107 E2E_DISPLAY=117 bash tests/e2e/run-isolated.sh us3-pending
+  exit0;143/143; /tmp/obsidian-board-e2e.JMiKk0/e2e-report.json
+
+The first pending run reached125/126 then exposed fixture readiness: status remainedToDo while a new parent field was still propagating to another native Bases view; a physical click raced replacement controls. The test now waits for the actual expected parent indicator before the gesture. Assertions, physicalinput, ledger checks and product code were preserved. The full rerun passed all143checks. No production compatibility fix was required.
+
+Android staging: generated16-file credential-free smoke vault with explicit bundle allowlist, five note cases, flat/nested boards and hashes. Device Android16 / ObsidianMobile1.15.0 was detected and user authorized USB debugging. Only a new Documents/Jira-Kanban-Smoke-20261111 folder was copied; user explicitly opened that vault. Physical mobile acceptance and liveJira acceptance are recorded separately, not implied by this desktop result.
+
+Live Jira: tests/test-config.local.json was created from the existing example only when absent, mode0600, Git-ignored, credentialsblank. No realJira endpoint or mutation was invoked. User can fill this file locally and share only its path plus exact disposable issue keys/allowedchanges. tests/__tests__/api/issues.test.ts is not the production transport acceptance runner and must not be used as substitute proof.

@@ -31,6 +31,63 @@ afterEach(async () => {
 });
 
 describe('shared fake Jira HTTP contract', () => {
+	it('offers connection-scoped V2 status IDs, issue-type routes and mutable workflows', async () => {
+		await fake.close();
+		fake = await startFakeJira({
+			workflowProfile: 'v2',
+			issues: {
+				'/jira-a': {
+					'V2-1': {
+						key: 'V2-1',
+						fields: { status: { id: 'a-new', name: 'To Do' }, issuetype: { name: 'Task' } },
+					},
+					'V2-2': {
+						key: 'V2-2',
+						fields: { status: { id: 'a-new', name: 'To Do' }, issuetype: { name: 'Bug' } },
+					},
+				},
+				'/jira-b': {
+					'V2-1': {
+						key: 'V2-1',
+						fields: { status: { id: 'b-new', name: 'To Do' }, issuetype: { name: 'Task' } },
+					},
+				},
+			},
+		});
+		const a = (await (await request(0, '/issue/V2-1/transitions')).json()).transitions;
+		const b = (await (await request(1, '/issue/V2-1/transitions')).json()).transitions;
+		const bug = (await (await request(0, '/issue/V2-2/transitions')).json()).transitions;
+		expect(a.map((offer: { to: { name: string } }) => offer.to.name)).toEqual(
+			b.map((offer: { to: { name: string } }) => offer.to.name),
+		);
+		expect(a[0].to.id).not.toBe(b[0].to.id);
+		expect(bug.length).toBeLessThan(a.length);
+		const changed = await fetch(`${fake.baseUrl}/__control`, {
+			method: 'POST',
+			body: JSON.stringify({
+				action: 'patch-workflow',
+				contextPath: '/jira-a',
+				issueKey: 'V2-1',
+				transitions: [a[0]],
+			}),
+		});
+		expect(changed.ok).toBe(true);
+		expect((await (await request(0, '/issue/V2-1/transitions')).json()).transitions).toEqual([a[0]]);
+		expect((await request(0, '/issue/V2-1/transitions', 'POST', { transition: { id: a[0].id } })).status).toBe(204);
+		expect((await (await request(0, '/issue/V2-1')).json()).fields.status).toEqual(a[0].to);
+		expect((await (await request(1, '/issue/V2-1')).json()).fields.status.id).toBe('b-new');
+	});
+	it('returns distinct Cloud and Server identities from assignable-user searches', async () => {
+		for (const [index, connection] of FIXTURE_CONNECTIONS.entries()) {
+			const parameter = index === 0 ? 'query' : 'username';
+			const response = await request(index, `/user/assignable/search?${parameter}=${connection.username}`);
+			expect(response.status).toBe(200);
+			const users = await response.json();
+			expect(users).toContainEqual(connection.user);
+			if (index === 0) expect(users.every((user: { accountId?: string }) => !!user.accountId)).toBe(true);
+			else expect(users.every((user: { accountId?: string }) => user.accountId === undefined)).toBe(true);
+		}
+	});
 	it('scopes bearer, basic and session auth to exact context paths and distinguishes accounts on one URL', async () => {
 		for (const [index, connection] of FIXTURE_CONNECTIONS.entries()) {
 			const bearer = await request(index, '/myself');

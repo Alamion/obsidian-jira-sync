@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as obsidian from '../../__mocks__/obsidian';
+import type { BasesViewRegistration } from 'obsidian';
 import { registerKanbanView } from '../../../src/kanban/registerKanbanView';
 import { createJiraKanbanViewClass } from '../../../src/kanban/JiraKanbanView';
 import { defaultBoardConfig } from '../../../src/kanban/boardConfig';
@@ -7,7 +8,7 @@ import { defaultBoardConfig } from '../../../src/kanban/boardConfig';
 function host() {
 	let ready = () => {};
 	const dispose: (() => void)[] = [];
-	const register = vi.fn(() => true);
+	const register = vi.fn((_type: string, _registration: BasesViewRegistration) => true);
 	return {
 		app: {
 			workspace: {
@@ -27,18 +28,29 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 describe('capability-first registration', () => {
-	it('defers registration and class definition until ready, and honors false', () => {
+	it('registers the factory before layout restoration and honors disabled Bases', () => {
 		const plugin = host();
 		const define = vi.fn(createJiraKanbanViewClass);
 		const state = registerKanbanView(plugin, { BasesView: obsidian.BasesView, defineView: define });
-		expect(define).not.toHaveBeenCalled();
-		expect(state.available).toBe(false);
-		plugin.registerBasesView.mockReturnValue(false);
-		plugin.ready();
 		expect(define).toHaveBeenCalledOnce();
-		expect(state).toMatchObject({ available: false, reason: 'disabled' });
+		expect(plugin.registerBasesView).toHaveBeenCalledOnce();
+		expect(state).toMatchObject({ available: true, reason: null });
+		const [type, registration] = plugin.registerBasesView.mock.calls[0];
+		expect(type).toBe('jira-kanban');
+		const view = registration.factory(new obsidian.QueryController(), document.createElement('div'));
+		expect(view.type).toBe('jira-kanban');
+		plugin.ready();
+		expect(plugin.registerBasesView).toHaveBeenCalledOnce();
+		plugin.unload();
+		expect(state.available).toBe(false);
+		const disabled = host();
+		disabled.registerBasesView.mockReturnValue(false);
+		expect(registerKanbanView(disabled, { BasesView: obsidian.BasesView })).toMatchObject({
+			available: false,
+			reason: 'disabled',
+		});
 	});
-	it('does not define a subclass for absent constructor/method or after unload', () => {
+	it('does not define a subclass for absent constructor or registration method', () => {
 		for (const constructor of [undefined, obsidian.BasesView]) {
 			const plugin = host();
 			const define = vi.fn(createJiraKanbanViewClass);
@@ -53,16 +65,46 @@ describe('capability-first registration', () => {
 		const plugin = host();
 		const define = vi.fn(createJiraKanbanViewClass);
 		registerKanbanView(plugin, { BasesView: undefined, defineView: define });
+		expect(define).not.toHaveBeenCalled();
+		expect(plugin.registerBasesView).not.toHaveBeenCalled();
+	});
+	it('reports a registration failure without retrying during layout restoration', () => {
+		const plugin = host();
+		plugin.registerBasesView.mockImplementation(() => {
+			throw new Error('registration failed');
+		});
+		const state = registerKanbanView(plugin, { BasesView: obsidian.BasesView });
+		expect(state).toMatchObject({ available: false, reason: 'failed' });
 		plugin.ready();
-		expect(define).not.toHaveBeenCalled();
-		const unloaded = host();
-		registerKanbanView(unloaded, { BasesView: obsidian.BasesView, defineView: define });
-		unloaded.unload();
-		unloaded.ready();
-		expect(define).not.toHaveBeenCalled();
+		expect(plugin.registerBasesView).toHaveBeenCalledOnce();
 	});
 });
 describe('query generations and owned rendering', () => {
+	it('retires legacy card components when a raw edit switches to the opaque V2 surface', async () => {
+		vi.useFakeTimers();
+		const controller = new obsidian.QueryController();
+		const legacy = JSON.stringify(defaultBoardConfig());
+		controller.config.set('jiraKanban', legacy);
+		const root = document.createElement('div');
+		const View = createJiraKanbanViewClass(obsidian.BasesView);
+		const view = new View(controller, root);
+		view.load();
+		const file = controller.app.vault.seedFile('note.md');
+		controller.replaceResults(new obsidian.BasesQueryResult([new obsidian.BasesEntry(file)]));
+		await vi.runAllTimersAsync();
+		const old = root.querySelector('.jira-kanban-card');
+		controller.config.set('jiraKanban', '{');
+		view.onDataUpdated();
+		expect(root.querySelectorAll('.jira-kanban-card')).toHaveLength(1);
+		expect(root.contains(old)).toBe(false);
+		expect(controller.config.get('jiraKanban')).toBe('{');
+		controller.config.set('jiraKanban', legacy);
+		view.onDataUpdated();
+		await vi.runAllTimersAsync();
+		expect(root.querySelectorAll('.jira-kanban-card')).toHaveLength(1);
+		expect(root.querySelector('.jira-kanban-v2')).toBeNull();
+		view.unload();
+	});
 	it('coalesces updates, handles file changes, opens the exact file and cleans all resources', async () => {
 		vi.useFakeTimers();
 		const controller = new obsidian.QueryController();
@@ -120,6 +162,7 @@ describe('query generations and owned rendering', () => {
 	it('resets legacy groupOrder and waits for a new complete generation', async () => {
 		vi.useFakeTimers();
 		const controller = new obsidian.QueryController();
+		controller.config.set('jiraKanban', JSON.stringify(defaultBoardConfig()));
 		controller.config.set('groupOrder', ['Done']);
 		const root = document.createElement('div');
 		const View = createJiraKanbanViewClass(obsidian.BasesView);
@@ -132,6 +175,21 @@ describe('query generations and owned rendering', () => {
 		controller.replaceResults(new obsidian.BasesQueryResult());
 		await vi.runAllTimersAsync();
 		expect(root.querySelectorAll('.jira-kanban-column')).toHaveLength(2);
+		view.unload();
+	});
+	it('opens a new native V2 note board without saving defaults or resetting host group order', async () => {
+		const controller = new obsidian.QueryController();
+		controller.config.set('groupOrder', ['Done']);
+		const save = vi.spyOn(controller.config, 'set'),
+			root = document.createElement('div');
+		const View = createJiraKanbanViewClass(obsidian.BasesView),
+			view = new View(controller, root);
+		view.load();
+		view.onDataUpdated();
+		expect(root.querySelector('.jira-kanban-v2')).not.toBeNull();
+		expect(controller.config.get('jiraKanban')).toBeUndefined();
+		expect(controller.config.get('groupOrder')).toEqual(['Done']);
+		expect(save).not.toHaveBeenCalled();
 		view.unload();
 	});
 	it('keeps property-specific collapse handlers and binding events scoped to the live view', async () => {

@@ -8,7 +8,17 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 COPY="$(mktemp -d /tmp/obsidian-board-checkout.XXXXXX)"
 trap 'rm -rf "$COPY"' EXIT
 
-tar -C "$SRC" --exclude=./node_modules --exclude=./.git --exclude=./tmp --exclude=./main.js -cf - . | tar -C "$COPY" -xf -
+# Archive explicit entries: sandbox-owned directories can be recreated during a tool call,
+# changing the root directory's timestamp even though no project source changed.
+shopt -s dotglob nullglob
+SOURCE_ENTRIES=()
+for source_path in "$SRC"/*; do
+	case "${source_path##*/}" in
+		node_modules|.git|.agents|.codex|.aws|tmp|main.js) continue ;;
+	esac
+	SOURCE_ENTRIES+=("${source_path##*/}")
+done
+tar -C "$SRC" -cf - -- "${SOURCE_ENTRIES[@]}" | tar -C "$COPY" -xf -
 ln -s "$SRC/node_modules" "$COPY/node_modules"
 
 cd "$COPY"

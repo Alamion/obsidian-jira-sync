@@ -19,6 +19,155 @@ afterEach(() => {
 });
 
 describe('rich cards', () => {
+	it('makes the V2 body draggable without a grip; only the title opens its note', () => {
+		const { card, context } = fixture(),
+			open = vi.fn();
+		const rendered = new KanbanCard(card, open, { ...context, noteFirst: true, openNoteMenu: vi.fn() });
+		rendered.load();
+		rendered.setLocalDrag(true);
+		expect(rendered.el.dataset.canDrag).toBe('true');
+		expect(rendered.el.querySelector('.jira-kanban-drag-handle')).toBeNull();
+		rendered.el.click();
+		expect(open).not.toHaveBeenCalled();
+		const title = rendered.el.querySelector<HTMLAnchorElement>('a.jira-kanban-summary')!;
+		const slot = rendered.el.querySelector<HTMLElement>('.jira-kanban-card-title-slot')!;
+		expect(title.parentElement).toBe(slot);
+		slot.click();
+		expect(open).not.toHaveBeenCalled();
+		expect(title.dataset.href).toBe(card.filePath);
+		expect(title.draggable).toBe(false);
+		title.click();
+		expect(open).toHaveBeenCalledExactlyOnceWith(card.filePath);
+		open.mockClear();
+		title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+		expect(open).toHaveBeenCalledExactlyOnceWith(card.filePath);
+		rendered.setLocalDrag(false);
+		expect(rendered.el.dataset.canDrag).toBe('false');
+		rendered.unload();
+	});
+	it('renders local uncertainty separately from Jira diagnostics and owns read-only Refresh without opening the note', () => {
+		const { card, context } = fixture(),
+			open = vi.fn(),
+			refresh = vi.fn();
+		const rendered = new KanbanCard(card, open, { ...context, noteFirst: true, inspectDiagnostics: vi.fn() });
+		rendered.load();
+		rendered.setLocalMoveState(
+			[
+				{
+					file: card.file,
+					path: card.filePath,
+					ctime: card.fileCtime,
+					property: 'note.stage',
+					kind: 'local-unconfirmed',
+					reason: 'local-operation-failed',
+				},
+			],
+			refresh,
+		);
+		expect(rendered.el.querySelector('[data-local-move-state="unconfirmed"]')).not.toBeNull();
+		expect(rendered.el.querySelector('.jira-kanban-local-warning-meta')?.textContent).toBe('note.stage');
+		expect(rendered.el.querySelector('.jira-kanban-local-warning-heading')?.textContent).not.toContain(
+			'note.stage',
+		);
+		expect(
+			rendered.el.querySelector('[data-action="refresh-local-move"]')?.getAttribute('aria-label'),
+		).toBeTruthy();
+		expect(rendered.el.querySelector('[data-action="card-diagnostics"]')).toBeNull();
+		expect(card.pending).toBeNull();
+		rendered.el.querySelector<HTMLButtonElement>('[data-action="refresh-local-move"]')!.click();
+		expect(refresh).toHaveBeenCalledOnce();
+		expect(open).not.toHaveBeenCalled();
+		rendered.setLocalMoveState([], refresh);
+		expect(rendered.el.querySelector('[data-local-move-state]')).toBeNull();
+		expect(rendered.el.classList.contains('is-local-unconfirmed')).toBe(false);
+		rendered.unload();
+	});
+	it('uses one compact diagnostic button without duplicating a V2 warning or opening a parent note', () => {
+		const { card, context } = fixture(),
+			open = vi.fn(),
+			inspect = vi.fn();
+		card.readOnlyReason = 'duplicate-scoped-issue';
+		const parent = new KanbanCard(card, open, { ...context, noteFirst: true, inspectDiagnostics: inspect });
+		parent.load();
+		const child = new KanbanCard({ ...card, filePath: 'child.md', fileCtime: 22 }, open, {
+			...context,
+			noteFirst: true,
+			inspectDiagnostics: inspect,
+		});
+		child.load();
+		parent.childrenEl.append(child.el);
+		const button = child.el.querySelector<HTMLButtonElement>('[data-action="card-diagnostics"]')!;
+		expect(button.getAttribute('aria-label')).toContain('diagnostic');
+		expect(child.el.querySelector('.jira-kanban-readonly')).toBeNull();
+		button.click();
+		expect(inspect).toHaveBeenCalledExactlyOnceWith('child.md', 22);
+		expect(open).not.toHaveBeenCalled();
+		child.el.querySelector<HTMLAnchorElement>('a.jira-kanban-summary')!.click();
+		expect(open).toHaveBeenCalledExactlyOnceWith('child.md');
+		child.setMoveState({ ...card, filePath: 'child.md', readOnlyReason: undefined });
+		expect(child.el.querySelector('[data-action="card-diagnostics"]')).toBeNull();
+		child.unload();
+		parent.unload();
+	});
+	it('owns a visible note menu and keyboard/context activation without opening the card or its parent', () => {
+		const { card, context } = fixture(),
+			open = vi.fn(),
+			menu = vi.fn();
+		const parent = new KanbanCard(card, open, { ...context, noteFirst: true, openNoteMenu: menu });
+		parent.load();
+		const child = new KanbanCard({ ...card, filePath: 'child.md', fileCtime: 22 }, open, {
+			...context,
+			noteFirst: true,
+			openNoteMenu: menu,
+		});
+		child.load();
+		parent.childrenEl.append(child.el);
+		child.el.querySelector<HTMLButtonElement>('[data-action="note-menu"]')!.click();
+		expect(menu).toHaveBeenCalledExactlyOnceWith('child.md', 22, expect.any(HTMLElement));
+		expect(open).not.toHaveBeenCalled();
+		menu.mockClear();
+		child.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }));
+		expect(menu).toHaveBeenCalledTimes(1);
+		expect(open).not.toHaveBeenCalled();
+		menu.mockClear();
+		child.el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+		expect(menu).toHaveBeenCalledTimes(1);
+		expect(open).not.toHaveBeenCalled();
+		child.unload();
+		parent.unload();
+	});
+	it('renders an ordinary V2 note without required Jira identity, status badge or disabled move controls', () => {
+		const { card, context } = fixture({ summary: new StringValue('A note') });
+		card.issueKey = '';
+		card.issueRef = null;
+		const renderer = new KanbanCard(card, vi.fn(), { ...context, noteFirst: true, canMove: false });
+		expect(renderer.el.querySelector('.jira-kanban-summary')?.textContent).toBe('A note');
+		expect(renderer.el.querySelector('.jira-kanban-key')).toBeNull();
+		expect(renderer.el.querySelector('.jira-kanban-value')).toBeNull();
+		expect(renderer.el.querySelector('[data-action="move-to"]')).toBeNull();
+		expect(renderer.el.querySelector('.jira-kanban-readonly')).toBeNull();
+		renderer.unload();
+	});
+	it('keeps the pressed handle in layout while preflight disables new moves', () => {
+		const { card, context } = fixture();
+		const moveTo = vi.fn();
+		const renderer = new KanbanCard(card, vi.fn(), { ...context, canMove: true, moveTo });
+		renderer.load();
+		const handle = renderer.el.querySelector<HTMLElement>('.jira-kanban-drag-handle')!;
+		const move = renderer.el.querySelector<HTMLButtonElement>('[data-action="move-to"]')!;
+		renderer.setMoveState(card, undefined, true);
+		expect(handle.hidden).toBe(false);
+		expect(handle.getAttribute('aria-disabled')).toBe('true');
+		expect(handle.tabIndex).toBe(-1);
+		move.click();
+		expect(moveTo).not.toHaveBeenCalled();
+		renderer.setMoveState(card);
+		expect(handle.getAttribute('aria-disabled')).toBe('false');
+		expect(handle.tabIndex).toBe(0);
+		move.click();
+		expect(moveTo).toHaveBeenCalledExactlyOnceWith(card.filePath);
+		renderer.unload();
+	});
 	it('uses native order, deduplicates roles and snapshots primitives without retaining Values', () => {
 		const value = new StringValue('High');
 		const { card, context } = fixture(

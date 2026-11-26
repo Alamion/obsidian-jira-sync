@@ -7,6 +7,7 @@ import { Notice, TFile, TFolder } from 'obsidian';
 import { defaultTemplate } from '../default/defaultTemplate';
 import { debugLog } from '../tools/debugLogging';
 import type { RegularSyncEvidence } from '../interfaces/kanban';
+import { getPropertyOwnership } from '../kanban/moves/propertyOwnership';
 
 export function generateFilenameFromTemplate(
 	template: string,
@@ -82,6 +83,7 @@ export async function createOrUpdateIssueNote(
 	evidence?: RegularSyncEvidence,
 ): Promise<void> {
 	try {
+		getPropertyOwnership(plugin).state();
 		await ensureIssuesFolder(plugin);
 
 		let targetFile: TFile | null = null;
@@ -154,6 +156,7 @@ async function createNewIssueFile(plugin: JiraPlugin, filePath: string): Promise
 	}
 	if (initialContent === '') initialContent = defaultTemplate;
 
+	getPropertyOwnership(plugin).state();
 	await plugin.app.vault.create(filePath, initialContent);
 
 	const newFile = plugin.app.vault.getFileByPath(filePath);

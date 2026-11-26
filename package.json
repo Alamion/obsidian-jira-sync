@@ -20,6 +20,7 @@
 		"test:int": "vitest run --config tests/vitest.config.ts tests/__tests__/api/",
 		"test:e2e:spike": "bash tests/e2e/run-spike.sh",
 		"test:e2e:board": "bash tests/e2e/run-isolated.sh",
+		"check:vault-layout": "node scripts/check-vault-layout.mjs",
 		"format": "prettier --write ."
 	},
 	"keywords": [],

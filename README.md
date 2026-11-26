@@ -22,6 +22,18 @@ A two-way Jira synchronization plugin for Obsidian. Templates, custom field mapp
 
 ## Quick start
 
+### Development vault layout
+
+Keep source checkouts outside the vault's `.obsidian` directory. On Linux, Obsidian
+recursively watches real directories there, including dependency trees and Git metadata.
+Use installed plugin artifacts or an explicitly configured plugin-directory symlink,
+not a full checkout copied into `.obsidian/plugins`.
+
+Run `yarn check:vault-layout /path/to/dev-vault` before deployment to detect large
+hidden directory trees. This read-only development check does not change vault settings.
+
+### Installation
+
 1. Install from Community Plugins → search "Jira Issue Manager"
 2. Open Settings → configure Jira URL and authentication
 3. Use `Get issue from Jira with custom key` from the command palette

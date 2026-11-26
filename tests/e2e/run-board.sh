@@ -93,6 +93,10 @@ CDP_PORT="$(choose_port "${CDP_PORT:-}" 9223 9240)"
 JIRA_PORT="$(choose_port "${JIRA_PORT:-}" 19090 19110)"
 [ "$CDP_PORT" != "$JIRA_PORT" ] || { echo 'CDP and Jira ports must differ' >&2; exit 1; }
 export CDP_PORT
+export E2E_VIEWPORT_WIDTH="${E2E_VIEWPORT_WIDTH:-1920}" E2E_VIEWPORT_HEIGHT="${E2E_VIEWPORT_HEIGHT:-1080}"
+for dimension in "$E2E_VIEWPORT_WIDTH" "$E2E_VIEWPORT_HEIGHT"; do
+	[[ "$dimension" =~ ^[0-9]+$ ]] && [ "$dimension" -ge 320 ] && [ "$dimension" -le 4096 ] || { echo 'Invalid viewport (320–4096)' >&2; exit 1; }
+done
 JIRA_ORIGIN="http://127.0.0.1:$JIRA_PORT"
 # Validate URL overrides before any service is launched; only this run's Jira is usable.
 JIRA_URL="${JIRA_URL:-$JIRA_ORIGIN}" E2E_JIRA_URL="${E2E_JIRA_URL:-$JIRA_ORIGIN}" node --input-type=module - "$ROOT" "$JIRA_ORIGIN" <<'JS'
@@ -118,12 +122,36 @@ if [ -z "${OBSIDIAN_BIN:-}" ]; then
 fi
 [ -n "${OBSIDIAN_BIN:-}" ] && [ -x "$OBSIDIAN_BIN" ] || { echo 'Set OBSIDIAN_BIN to an executable Obsidian binary' >&2; exit 1; }
 mkdir -p "$USERDATA" "$CONFIG/obsidian"
+if [ -n "${E2E_APP_ASAR:-}" ]; then
+	[ -f "$E2E_APP_ASAR" ] && [[ "${E2E_APP_ASAR##*/}" =~ ^obsidian-[0-9]+\.[0-9]+\.[0-9]+\.asar$ ]] || {
+		echo 'E2E_APP_ASAR must point to an obsidian-x.y.z.asar app package' >&2; exit 1;
+	}
+	cp "$E2E_APP_ASAR" "$USERDATA/${E2E_APP_ASAR##*/}"
+fi
 node "$ROOT/tests/e2e/fixtures/board/generate.mjs" "$VAULT" --seed "${E2E_SEED:-20261110}" --jira-url "$JIRA_ORIGIN"
+if [ -n "${E2E_THEME_CSS:-}" ]; then
+	[ -f "$E2E_THEME_CSS" ] || { echo 'E2E_THEME_CSS must point to a theme CSS file' >&2; exit 1; }
+	mkdir -p "$VAULT/.obsidian/themes/Review theme"
+	cp "$E2E_THEME_CSS" "$VAULT/.obsidian/themes/Review theme/theme.css"
+	node --input-type=module - "$VAULT" <<'JS'
+import { readFile, writeFile } from 'node:fs/promises';
+const path = `${process.argv[2]}/.obsidian/appearance.json`;
+let appearance = {};
+try { appearance = JSON.parse(await readFile(path, 'utf8')); } catch (error) {
+	if (error.code !== 'ENOENT') throw error;
+}
+await writeFile(path, JSON.stringify({ ...appearance, cssTheme: 'Review theme' }));
+JS
+fi
 cp "$ROOT/main.js" "$ROOT/manifest.json" "$ROOT/styles.css" "$VAULT/.obsidian/plugins/jira-sync/"
 node --input-type=module - "$VAULT" "$USERDATA" "$CONFIG" <<'JS'
 import { writeFile } from 'node:fs/promises';
 const [vault, userdata, config] = process.argv.slice(2);
-const settings = JSON.stringify({ vaults: { e2e: { path: vault, ts: Date.now(), open: true } } });
+const settings = JSON.stringify({
+	updateDisabled: true,
+	disableGpu: true,
+	vaults: { e2e: { path: vault, ts: Date.now(), open: true } },
+});
 await writeFile(`${userdata}/obsidian.json`, settings);
 await writeFile(`${config}/obsidian/obsidian.json`, settings);
 JS
@@ -138,7 +166,7 @@ for _ in $(seq 1 80); do
 done
 [ -f "$WORKDIR/jira-ready.json" ] || { echo 'Fake Jira startup timed out' >&2; exit 1; }
 free_display "$DISPLAY_NUM" || { echo 'Display became busy before launch' >&2; exit 1; }
-setsid Xvfb ":$DISPLAY_NUM" -screen 0 1440x900x24 -nolisten tcp > "$WORKDIR/xvfb.log" 2>&1 &
+setsid Xvfb ":$DISPLAY_NUM" -screen 0 "${E2E_VIEWPORT_WIDTH}x${E2E_VIEWPORT_HEIGHT}x24" -nolisten tcp > "$WORKDIR/xvfb.log" 2>&1 &
 XVFB_PID=$!
 DISPLAY_READY=0
 for _ in $(seq 1 40); do
@@ -167,6 +195,7 @@ start_app() {
 	free_port "$CDP_PORT" || { echo 'CDP port became busy before launch' >&2; return 1; }
 	setsid env DISPLAY=":$DISPLAY_NUM" XDG_CONFIG_HOME="$CONFIG" "$OBSIDIAN_BIN" \
 		--no-sandbox --disable-gpu --disable-dev-shm-usage --remote-debugging-address=127.0.0.1 \
+		--disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-background-timer-throttling \
 		--remote-debugging-port="$CDP_PORT" --user-data-dir="$USERDATA" >> "$WORKDIR/obsidian.log" 2>&1 &
 	OBS_PID=$!
 	local ready=0

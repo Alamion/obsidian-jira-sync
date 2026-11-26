@@ -67,6 +67,11 @@ export class Vault {
 	getMarkdownFiles(): TFile[] {
 		return [...this.files.values()].filter((file) => file.extension === 'md');
 	}
+	getRoot(): TFolder {
+		const root = new TFolder();
+		root.children = this.getFiles();
+		return root;
+	}
 	on(name: string, callback: (...args: unknown[]) => void): { off: () => void } {
 		const callbacks = this.listeners.get(name) ?? new Set();
 		callbacks.add(callback);
@@ -133,6 +138,20 @@ export class TFolder {
 	}
 }
 
+export class AbstractInputSuggest<T> {
+	constructor(
+		protected app: App,
+		protected inputEl: HTMLInputElement,
+	) {}
+	setValue(value: string): void {
+		this.inputEl.value = value;
+	}
+	close(): void {}
+	getSuggestions(_query: string): T[] {
+		return [];
+	}
+}
+
 export class Workspace {
 	on(_name: string, _cb: (...args: any[]) => any): void {}
 	openLinkText(_path: string, _sourcePath?: string): Promise<void> {
@@ -163,6 +182,25 @@ export class FileManager {
 	}
 }
 
+export class MenuItem {
+	setTitle(_title: string): this {
+		return this;
+	}
+	setDisabled(_value?: boolean): this {
+		return this;
+	}
+	onClick(_callback: () => void): this {
+		return this;
+	}
+}
+export class Menu {
+	addItem(callback: (item: MenuItem) => void): this {
+		callback(new MenuItem());
+		return this;
+	}
+	showAtPosition(_position: { x: number; y: number }): void {}
+}
+
 export class Modal {
 	app: App;
 	contentEl: HTMLElement;
@@ -177,14 +215,29 @@ export class Modal {
 }
 
 export class Setting {
+	settingEl = document.createElement('div');
+	infoEl = document.createElement('div');
+	nameEl = document.createElement('div');
+	descEl = document.createElement('div');
+	controlEl = document.createElement('div');
 	constructor(_containerEl: HTMLElement) {
+		this.settingEl.className = 'setting-item';
+		this.infoEl.className = 'setting-item-info';
+		this.nameEl.className = 'setting-item-name';
+		this.descEl.className = 'setting-item-description';
+		this.controlEl.className = 'setting-item-control';
+		this.infoEl.append(this.nameEl, this.descEl);
+		this.settingEl.append(this.infoEl, this.controlEl);
+		_containerEl.append(this.settingEl);
 		this.setName('');
 		this.setDesc('');
 	}
 	setName(_name: string): this {
+		this.nameEl.textContent = _name;
 		return this;
 	}
 	setDesc(_desc: string): this {
+		this.descEl.textContent = _desc;
 		return this;
 	}
 	addText(_cb: (text: TextComponent) => any): this {
@@ -251,6 +304,10 @@ export class DropdownComponent {
 
 export class Notice {
 	constructor(_message: string) {}
+}
+
+export function setIcon(element: HTMLElement, icon: string): void {
+	element.dataset.icon = icon;
 }
 
 export function requestUrl(params: any): Promise<any> {
