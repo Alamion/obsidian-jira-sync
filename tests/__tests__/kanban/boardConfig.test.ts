@@ -115,4 +115,20 @@ describe('saved board contract', () => {
 		expect(resetLegacyGroupOrder(native)).toBe(false);
 		expect(native.get('filters')).toBe('source');
 	});
+	it('resets the separate native groupOrder on modern hosts without rewriting unrelated options', () => {
+		const options = new BasesViewConfig({ filters: 'source', jiraKanban: 'saved' });
+		const native = {
+			get: options.get.bind(options),
+			set: options.set.bind(options),
+			groupOrder: ['Done'] as string[] | null,
+			setGroupOrder(order: null) {
+				this.groupOrder = order;
+			},
+		};
+		expect(resetLegacyGroupOrder(native)).toBe(true);
+		expect(native.groupOrder).toBeNull();
+		expect(resetLegacyGroupOrder(native)).toBe(false);
+		expect(options.get('filters')).toBe('source');
+		expect(options.get('jiraKanban')).toBe('saved');
+	});
 });

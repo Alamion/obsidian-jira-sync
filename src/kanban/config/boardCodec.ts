@@ -135,11 +135,23 @@ function validateLayout(value: unknown): void {
 	ensure(Array.isArray(value.blocks));
 	const ids = new Set<string>();
 	for (const block of value.blocks) {
-		record(block, ['id', 'kind', 'property', 'provider', 'label', 'showLabel', 'visible', 'horizontal', 'empty']);
+		record(block, [
+			'id',
+			'kind',
+			'property',
+			'provider',
+			'label',
+			'showLabel',
+			'visible',
+			'horizontal',
+			'empty',
+			'tagSearch',
+			'date',
+		]);
 		ensure(text(block.id) && !ids.has(block.id));
 		ids.add(block.id);
 		ensure(
-			['text', 'link', 'tags', 'integration'].includes(String(block.kind)) &&
+			['auto', 'text', 'link', 'tags', 'date', 'integration'].includes(String(block.kind)) &&
 				typeof block.showLabel === 'boolean' &&
 				['omit', 'indicator'].includes(String(block.empty)),
 		);
@@ -149,6 +161,20 @@ function validateLayout(value: unknown): void {
 		ensure(block.label === undefined || typeof block.label === 'string');
 		ensure(block.visible === undefined || typeof block.visible === 'boolean');
 		ensure(block.horizontal === undefined || typeof block.horizontal === 'boolean');
+		if (block.tagSearch !== undefined) {
+			ensure(['auto', 'tags'].includes(String(block.kind)));
+			ensure(['none', 'board', 'vault'].includes(String(block.tagSearch)));
+		}
+		if (block.date !== undefined) {
+			ensure(['auto', 'date'].includes(String(block.kind)));
+			record(block.date, ['format', 'overdue', 'overduePrefix', 'overdueColor', 'completedProperty']);
+			if (block.date.format !== undefined)
+				ensure(['iso', 'local', 'relative'].includes(String(block.date.format)));
+			ensure(block.date.overdue === undefined || typeof block.date.overdue === 'boolean');
+			ensure(block.date.overduePrefix === undefined || typeof block.date.overduePrefix === 'string');
+			if (block.date.overdueColor !== undefined) color(block.date.overdueColor);
+			if (block.date.completedProperty !== undefined) property(block.date.completedProperty);
+		}
 	}
 	if (value.rows !== undefined) {
 		ensure(Array.isArray(value.rows));

@@ -321,6 +321,18 @@ export async function createBoardHelpers(
 		},
 		evaluate,
 		waitFor,
+		waitSourceCount: async (surface, count, minimumRendered = 1) => {
+			await waitFor(
+				`(()=>{
+				const paths=app.workspace.activeLeaf.view.controller.view.v2?.model?.sourcePaths;
+				const cards=[...document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')})];
+				return paths?.size===${count} && cards.length>=${minimumRendered} && cards.length<=${count}
+					&& new Set(cards.map(card=>card.dataset.path)).size===cards.length
+					&& cards.every(card=>paths.has(card.dataset.path));
+			})()`,
+				30000,
+			);
+		},
 		reload,
 		saveLayout,
 		bounds,

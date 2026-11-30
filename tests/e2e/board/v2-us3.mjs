@@ -148,10 +148,9 @@ export async function run(h, context, scenario, server = false, scenarioName) {
 			`${view}.v2?.moveCoordinator.capture(app.vault.getFileByPath(${JSON.stringify(item.path)}))?.jira`,
 			30000,
 		);
-		assert(
-			await h.evaluate(
-				`(()=>{const intent=${view}.v2.moveCoordinator.capture(app.vault.getFileByPath(${JSON.stringify(ordinary)}));return !!intent?.ordinary&&!intent.jira;})()`,
-			),
+		await h.waitFor(
+			`(()=>{const intent=${view}.v2.moveCoordinator.capture(app.vault.getFileByPath(${JSON.stringify(ordinary)}));return !!intent?.ordinary&&!intent.jira;})()`,
+			30000,
 		);
 		const initial = await h.readVault(item.path),
 			offset = (await h.ledger()).length;

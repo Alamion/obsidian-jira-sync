@@ -186,7 +186,7 @@ export async function generateFixtures(targetDirectory, { seed = 20261110, jiraU
 	};
 	const spikeNames = ['alpha', 'beta', 'gamma', 'delta', 'child', 'orphan', 'long'];
 	for (const [index, name] of spikeNames.entries()) {
-		const content = await readFile(join(source, '..', 'spike-cards', `${name}.md`), 'utf8');
+		const content = await readFile(join(source, 'hierarchy', `${name}.md`), 'utf8');
 		const fields = {
 			key: `SPIKE-${index + 1}`,
 			summary: /^summary: (.+)$/m.exec(content)?.[1] ?? name,

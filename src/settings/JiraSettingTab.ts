@@ -81,6 +81,7 @@ export class JiraSettingTab extends PluginSettingTab {
 		this.kanbanOwner = kanbanOwner;
 
 		containerEl.empty();
+		containerEl.addClass('jira-sync-settings');
 
 		if (!this.plugin.kanbanAvailability.available) {
 			new Setting(containerEl)

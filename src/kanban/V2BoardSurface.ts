@@ -3,7 +3,7 @@ import { HiddenNotesModal } from './HiddenNotesModal';
 import { inspectorNoteInfo } from './inspectorNoteRow';
 import { StatusRefreshModal } from './StatusRefreshModal';
 import type { StatusRefreshTarget } from './statusRefresh';
-import type { App, BasesQueryResult, BasesViewConfig, TFile } from 'obsidian';
+import type { App, BasesQueryResult, BasesViewConfig, TFile, Value } from 'obsidian';
 import type {
 	BoardConfigV2,
 	CardSnapshot,
@@ -29,11 +29,11 @@ import { readKanbanDefaults, readLocalStageRegistry } from './config/settingsSta
 import { resolveBoardSettings, resolveColumnPresentation } from './config/resolveSettings';
 import { buildBoardV2, snapshotResultsV2, snapshotValue, type BoardSnapshot, type BoardModelV2 } from './boardModel';
 import { getGrouping, normalizeProperty, scalarId, UNLISTED_ID, NO_VALUE_ID, isRecord } from './boardConfig';
-import { KanbanCard } from './cardRenderer';
+import { KanbanCard, type CardRenderContext } from './cardRenderer';
+import { ProgressiveCardColumn } from './ProgressiveCardColumn';
 import { BoardSettingsModal } from './settings/BoardSettingsModal';
 import { createConnectionId } from '../tools/migrateSettings';
 import { useTranslations } from '../localization/translator';
-import { cardLayoutStyles } from './cardLayoutStyles';
 import { paintColumnCollapse } from './columnCollapse';
 import { resolveConfiguredColumnPresentation } from './config/columnPresentation';
 import { NoteActions, type NoteActionTarget } from './noteActions';
@@ -70,6 +70,8 @@ import { LocalCardModal } from './creation/LocalCardModal';
 import { localCardContent, localCardPath } from './creation/localCard';
 import { ensureVaultFolder } from '../tools/filesUtils';
 import { boardJiraCreation } from './creation/boardJiraCreation';
+import { nativeFieldKind, type NativeFieldKind, type FieldSearch } from './fieldPresentation';
+import { openFieldSearch } from './fieldSearch';
 
 const t = useTranslations('kanban').t;
 type BoardAccess = Pick<BasesViewConfig, 'get' | 'set' | 'getOrder'>;
@@ -105,6 +107,7 @@ export class V2BoardSurface extends Component {
 	private readonly menuButton = document.createElement('button');
 	private readonly hiddenButton = document.createElement('button');
 	private readonly diagnosticsButton = document.createElement('button');
+	private readonly refreshButton = document.createElement('button');
 	private diagnosticsModal: BoardDiagnosticsModal | null = null;
 	private statusModal: StatusRefreshModal | null = null;
 	private readonly knownMarks = new WeakMap<TFile, DiagnosticMarks>();
@@ -119,7 +122,20 @@ export class V2BoardSurface extends Component {
 	private suggestConnection = connectionSuggester([]);
 	private searchTimer: number | undefined;
 	private searchText = '';
+	private fieldSearch: FieldSearch | null = null;
+	private dateTimer = 0;
+	private get hasSearch(): boolean {
+		return !!this.searchText || !!this.fieldSearch;
+	}
 	private readonly collapseDesired = new Map<string, { property: string; id: string; collapsed: boolean }>();
+	private readonly pendingDropStarts = new Map<
+		TFile,
+		{
+			intent: MoveIntentV2;
+			columnId: string;
+			native: string;
+		}
+	>();
 	private readonly versions = new Map<string, { file: TFile; signature: string; version: number }>();
 	private sequence = 0;
 	private snapshot: BoardSnapshot | null = null;
@@ -135,14 +151,21 @@ export class V2BoardSurface extends Component {
 	private collapseUnconfirmed = false;
 	private layoutProperties: string[] = [];
 	private layoutSample: CardSnapshot | undefined;
+	private readonly layoutPropertyKinds = new Map<string, NativeFieldKind>();
 	private readonly noteActions: NoteActions;
 	private readonly columnScroll = new Map<string, number>();
+	private readonly loadedPrefixes = new Map<string, number>();
+	private readonly lazyColumns = new Map<string, ProgressiveCardColumn>();
 	constructor(
 		private readonly app: App,
 		private readonly access: BoardAccess,
 		private readonly sourceView: KanbanViewSource,
 		private readonly runtime: KanbanRuntime | undefined,
 		private readonly changed: () => void,
+		private readonly readValues: (
+			file: TFile,
+			properties: readonly string[],
+		) => ReadonlyMap<string, Value | null> | null,
 	) {
 		super();
 		this.saveHost = {
@@ -255,37 +278,55 @@ export class V2BoardSurface extends Component {
 		this.diagnosticsButton.setAttribute('aria-haspopup', 'dialog');
 		this.diagnosticsButton.hidden = true;
 		this.diagnosticsButton.style.display = 'none';
-		toolbar.append(this.search, this.hiddenButton, this.diagnosticsButton, this.menuButton);
+		this.refreshButton.dataset.action = 'refresh-board';
+		this.refreshButton.hidden = !runtime;
+		this.refreshButton.setAttribute('aria-label', t('v2.board-refresh.title'));
+		this.refreshButton.setAttribute('title', t('v2.board-refresh.title'));
+		this.refreshButton.setAttribute('aria-haspopup', 'dialog');
+		setIcon(this.refreshButton, 'refresh-cw');
+		toolbar.append(this.search, this.hiddenButton, this.diagnosticsButton, this.refreshButton, this.menuButton);
 		this.warning.className = 'jira-kanban-warning';
 		this.warning.setAttribute('role', 'status');
 		this.board.className = 'jira-kanban-board';
-		const style = document.createElement('style');
-		style.textContent = cardLayoutStyles;
 		this.localFeedback.className = 'jira-kanban-notices jira-kanban-issue-notice';
 		this.localFeedback.setAttribute('role', 'status');
 		this.localFeedback.hidden = true;
-		this.el.append(style, toolbar, this.warning, this.localFeedback, this.board);
+		this.el.append(toolbar, this.warning, this.localFeedback, this.board);
 		if (runtime?.plugin.localMoves)
 			this.register(runtime.plugin.localMoves.subscribe(() => this.updateLocalState()));
-		this.board.style.alignItems = 'flex-start';
-		this.board.style.overflowY = 'hidden';
 		this.registerDomEvent(this.search, 'input', () => {
 			window.clearTimeout(this.searchTimer);
 			this.searchTimer = window.setTimeout(() => {
 				this.searchText = this.search.value;
+				this.fieldSearch = null;
+				this.search.setAttribute('aria-label', t('v2.search'));
 				this.searchExpanded.clear();
 				this.render();
 			}, 160);
 		});
 		this.registerDomEvent(this.menuButton, 'click', () => this.openMenu());
+		this.registerDomEvent(this.refreshButton, 'click', () => {
+			if (!this.snapshot || !this.runtime) return;
+			this.refreshStatuses(
+				[...this.snapshot.cards.values()].map((card) => ({
+					path: card.filePath,
+					fileCtime: card.fileCtime,
+					ref: card.issueRef,
+				})),
+				'all',
+			);
+		});
 		this.registerDomEvent(this.hiddenButton, 'click', () => this.inspectHidden());
 		this.registerDomEvent(this.diagnosticsButton, 'click', () => this.inspectDiagnostics());
 		this.register(() => {
 			this.disposed = true;
+			this.pendingDropStarts.clear();
 			this.drag?.destroy();
 			this.drag = null;
 			window.clearTimeout(this.searchTimer);
+			window.clearInterval(this.dateTimer);
 			this.activeModal?.close();
+			this.statusModal?.close();
 			this.el.remove();
 			this.cards.clear();
 			this.cardSignatures.clear();
@@ -532,7 +573,7 @@ export class V2BoardSurface extends Component {
 	private async performLocalMove(
 		intent: MoveIntentV2,
 		columnId: string,
-		insertion?: { path: string; side: 'before' | 'after' },
+		insertion?: import('./boardDrag').DropInsertion,
 	): Promise<void> {
 		const started = performance.now();
 		if (intent.ordinary) {
@@ -549,8 +590,14 @@ export class V2BoardSurface extends Component {
 				.map((path) => this.capturePosition(this.snapshot!.cards.get(path)!.file));
 			if (siblings.some((entry) => !entry || entry.parentPath !== null)) return;
 			const targetSiblings = siblings.map((entry) => entry!.identity);
-			const anchor = insertion && targetSiblings.find((entry) => entry.path === insertion.path);
-			if (insertion && !anchor) return;
+			const requested =
+				insertion && 'atStart' in insertion
+					? targetSiblings.length
+						? { path: targetSiblings[0].path, side: 'before' as const }
+						: undefined
+					: insertion;
+			const anchor = requested && targetSiblings.find((entry) => entry.path === requested.path);
+			if (requested && !anchor) return;
 			const result = await this.placementQueue.enqueue(
 				(config) =>
 					placeOrdinaryCardV2(config, {
@@ -558,7 +605,7 @@ export class V2BoardSurface extends Component {
 						columnId,
 						source: captured.identity,
 						visibleSiblings: targetSiblings,
-						...(anchor && insertion ? { insertion: { anchor, side: insertion.side } } : {}),
+						...(anchor && requested ? { insertion: { anchor, side: requested.side } } : {}),
 					}),
 				() =>
 					this.validPlacement(captured) &&
@@ -597,11 +644,17 @@ export class V2BoardSurface extends Component {
 					permission?.candidates?.some((c) => c.inputFields?.length)) &&
 				permission.candidates?.length
 			) {
-				this.openJiraMove(intent, columnId);
+				this.openJiraMove(intent, columnId, !!insertion && 'atStart' in insertion);
 				return;
 			}
 			if (permission?.state === 'allowed')
-				await this.performJiraMove(intent, columnId, permission.candidates?.[0]);
+				await this.performJiraMove(
+					intent,
+					columnId,
+					permission.candidates?.[0],
+					undefined,
+					!!insertion && 'atStart' in insertion,
+				);
 			else if (intent.jira) {
 				this.runtime?.report(intent.jira.ref, {
 					kind: 'blocked',
@@ -641,9 +694,11 @@ export class V2BoardSurface extends Component {
 			result.kind === 'local-unconfirmed' ? intent : undefined,
 		);
 		if (result.kind === 'confirmed' || result.kind === 'noop') this.localFeedback.hidden = true;
+		if ((result.kind === 'confirmed' || result.kind === 'noop') && insertion && 'atStart' in insertion)
+			this.queueDropStart(intent, columnId);
 		this.updateLocalState();
 	}
-	private openJiraMove(intent: MoveIntentV2, onlyColumn?: string): void {
+	private openJiraMove(intent: MoveIntentV2, onlyColumn?: string, atStart = false): void {
 		if (!intent.jira || !this.moveCoordinator) return;
 		const config = this.currentConfig(),
 			card = this.snapshot?.cards.get(intent.path);
@@ -674,7 +729,7 @@ export class V2BoardSurface extends Component {
 								label: '',
 							}
 						: undefined;
-				void this.performJiraMove(intent, columnId, choice, input);
+				void this.performJiraMove(intent, columnId, choice, input, atStart);
 			},
 			connection
 				? connection.jiraUrl.replace(/\/$/, '') + '/browse/' + encodeURIComponent(intent.jira.ref.issueKey)
@@ -693,6 +748,7 @@ export class V2BoardSurface extends Component {
 		columnId: string,
 		choice?: StatusRoutingCandidateV2,
 		input?: import('./transitionFields').TransitionInput,
+		atStart = false,
 	): Promise<void> {
 		const started = performance.now();
 		const reconciled = await this.reconcilePlacementIntent(intent);
@@ -700,6 +756,7 @@ export class V2BoardSurface extends Component {
 		intent = reconciled;
 		if (!intent.jira || !this.moveCoordinator) return;
 		const result = await this.moveCoordinator.moveJira(intent, columnId, choice, input);
+		if (atStart && (result.kind === 'success' || result.kind === 'no-op')) this.queueDropStart(intent, columnId);
 		this.recordActivity(
 			'jira-move',
 			result.kind,
@@ -852,6 +909,53 @@ export class V2BoardSurface extends Component {
 				);
 				if (!this.disposed && result.kind === 'blocked') this.showLocalFeedback(moveReason(result.reason));
 			});
+	}
+	private queueDropStart(intent: MoveIntentV2, columnId: string): void {
+		if (this.disposed) return;
+		const card = this.snapshot?.cards.get(intent.file.path);
+		this.pendingDropStarts.set(intent.file, {
+			intent,
+			columnId,
+			native: JSON.stringify([card?.actualGroupValue, card?.parentKey]),
+		});
+		this.flushDropStarts();
+	}
+	private flushDropStarts(): void {
+		for (const [file, request] of this.pendingDropStarts) {
+			const { intent, columnId } = request;
+			const config = this.currentConfig();
+			if (
+				this.disposed ||
+				!config ||
+				this.snapshot?.property !== intent.property ||
+				file.stat.ctime !== intent.ctime ||
+				this.app.vault.getFileByPath(file.path) !== file ||
+				boardRevisionsV2(config).operational !== intent.operationalRevision
+			) {
+				this.pendingDropStarts.delete(file);
+				continue;
+			}
+			const captured = this.capturePosition(file);
+			if (
+				captured &&
+				!(['basePath', 'baseCtime', 'viewName', 'sourceRevision'] as const).every(
+					(key) => captured.origin[key] === intent.origin[key],
+				)
+			) {
+				this.pendingDropStarts.delete(file);
+				continue;
+			}
+			if (!captured || captured.columnId !== columnId) {
+				const card = this.snapshot?.cards.get(file.path);
+				if (!card || JSON.stringify([card.actualGroupValue, card.parentKey]) !== request.native)
+					this.pendingDropStarts.delete(file);
+				continue;
+			}
+			this.pendingDropStarts.delete(file);
+			if (captured.parentPath !== null) continue;
+			const anchor = captured.siblings.find((entry) => entry.path !== file.path);
+			if (anchor) this.positionNote(captured, anchor.path, 'before');
+		}
 	}
 	private recordActivity(
 		kind: ActivityKindV1,
@@ -1475,20 +1579,19 @@ export class V2BoardSurface extends Component {
 				this.dragIntent = null;
 				this.dragPreflight = null;
 				this.dragPosition = null;
+				for (const column of this.lazyColumns.values()) column.schedule();
 			},
 		});
 	}
 	private paintLocalPermissions(permissions: readonly TargetPermission[]): void {
 		for (const column of this.board.querySelectorAll<HTMLElement>(':scope > [data-column-id]')) {
-			const permission = column.classList.contains('is-collapsed')
-				? undefined
-				: permissions.find((item) => item.columnId === column.dataset.columnId);
+			const permission = permissions.find((item) => item.columnId === column.dataset.columnId);
 			column.dataset.permission = permission?.state ?? 'idle';
 			for (const state of ['checking', 'allowed', 'blocked'])
 				column.classList.toggle('is-' + state, permission?.state === state);
 			const reason = column.querySelector<HTMLElement>('.jira-kanban-target-reason');
 			if (reason) {
-				reason.hidden = !permission;
+				reason.hidden = !permission || column.classList.contains('is-collapsed');
 				reason.textContent = permission
 					? permission.state === 'blocked'
 						? '⊘ ' + moveReason(permission.reason ?? 'local-target-read-only')
@@ -1496,6 +1599,8 @@ export class V2BoardSurface extends Component {
 							? t('v2.jira-moves.drop-choice')
 							: t(permission.state)
 					: '';
+				column.title =
+					column.classList.contains('is-collapsed') && permission ? (reason.textContent ?? '') : '';
 				reason.title = reason.textContent;
 			}
 		}
@@ -1603,27 +1708,68 @@ export class V2BoardSurface extends Component {
 		}).presentation;
 	}
 	update(data: BasesQueryResult, decoded: DecodedBoardConfigV2): void {
+		const focused =
+			document.activeElement instanceof HTMLElement && this.board.contains(document.activeElement)
+				? document.activeElement
+				: null;
+		const focusedCard = focused?.closest<HTMLElement>('.jira-kanban-card');
+		const focusable = (card: HTMLElement): HTMLElement[] =>
+			Array.from(card.querySelectorAll<HTMLElement>('a,button,input,select,textarea,[tabindex]')).filter(
+				(element) => element.closest('.jira-kanban-card') === card,
+			);
+		const focusIndex = focusedCard && focused ? focusable(focusedCard).indexOf(focused) : -1;
+		const focusPath = focusedCard?.dataset.path;
 		const grouping = getGrouping(
 			this.access,
 			jiraOperationConfigV2(decoded.config ?? decodeBoardConfig(undefined).config!),
 		).property;
-		const stamp = JSON.stringify(
+		const stampConfig = decoded.config ?? decodeBoardConfig(undefined).config!;
+		const stampLayout = this.presentation(stampConfig).cardLayout;
+		const stampedProperties = [
+			...new Set([
+				grouping,
+				...(data.properties ?? []),
+				...this.access.getOrder(),
+				...Object.values(stampConfig.jira.fields),
+				...stampLayout.blocks.flatMap((block) =>
+					[block.property, block.date?.completedProperty].filter(
+						(property): property is string => !!property,
+					),
+				),
+				...(stampLayout.titleProperty ? [stampLayout.titleProperty] : []),
+			]),
+		];
+		const stamp = JSON.stringify([
+			grouping,
+			this.access.getOrder(),
+			data.properties,
+			this.runtime?.plugin.settings.kanbanDefaults,
+			!!this.runtime && Object.prototype.hasOwnProperty.call(this.runtime.plugin.settings, 'kanbanDefaults'),
+			this.runtime?.plugin.settings.localStageProperties,
+			!!this.runtime &&
+				Object.prototype.hasOwnProperty.call(this.runtime.plugin.settings, 'localStageProperties'),
+			this.runtime?.plugin.settings.connections.map((connection) => [
+				connection.connectionId,
+				connection.jiraUrl,
+			]),
 			data.data.map((entry) => [
 				entry.file.path,
 				entry.file.stat.ctime,
 				entry.file.stat.mtime,
 				this.app.metadataCache.getFileCache(entry.file)?.frontmatter ?? {},
-				[...new Set([grouping, ...(data.properties ?? []), ...this.access.getOrder()])].map((property) => {
+				stampedProperties.map((property) => {
 					try {
-						return snapshotValue(entry.getValue(normalizeProperty(property)));
+						const value = entry.getValue(normalizeProperty(property));
+						return [snapshotValue(value), nativeFieldKind(property, value)];
 					} catch {
 						return null;
 					}
 				}),
 			]),
-		);
+		]);
 		if (
-			((this.placementQueue.active && this.placementQueue.owns(decoded.raw)) ||
+			(decoded.raw === this.decoded?.raw ||
+				(this.placementQueue.active && this.placementQueue.owns(decoded.raw)) ||
 				(decoded.raw === this.placementQueue.confirmedRaw && decoded.raw === this.decoded?.raw)) &&
 			stamp === this.nativeDataStamp &&
 			decoded.config &&
@@ -1632,7 +1778,7 @@ export class V2BoardSurface extends Component {
 			boardRevisionsV2(decoded.config).presentation === boardRevisionsV2(this.decoded.config).presentation
 		) {
 			this.decoded = decoded;
-			this.updateLocalState();
+			this.updateOperationState();
 			return;
 		}
 		this.nativeDataStamp = stamp;
@@ -1647,7 +1793,15 @@ export class V2BoardSurface extends Component {
 		const config = decoded.config ?? decodeBoardConfig(undefined).config!;
 		const presentation = this.presentation(config),
 			property = getGrouping(this.access, jiraOperationConfigV2(config)).property;
-		const order = presentation.cardLayout.blocks.filter((block) => block.property).map((block) => block.property!);
+		const order = [
+			...new Set(
+				presentation.cardLayout.blocks.flatMap((block) =>
+					[block.property, block.date?.completedProperty].filter(
+						(property): property is string => !!property,
+					),
+				),
+			),
+		];
 		const available = new Set<string>([
 			...order,
 			...this.access.getOrder(),
@@ -1685,7 +1839,9 @@ export class V2BoardSurface extends Component {
 			this.snapshot,
 			this.searchText ? { ...config, filters: { ...config.filters, text: this.searchText } } : config,
 			presentation,
+			this.fieldSearch,
 		);
+		this.flushDropStarts();
 		const connections = this.runtime?.plugin.settings.connections ?? [];
 		const connectionRevision = JSON.stringify(
 			connections.map((connection) => [connection.connectionId, connection.jiraUrl]),
@@ -1704,40 +1860,18 @@ export class V2BoardSurface extends Component {
 				card.issueKey,
 			);
 			if (suggestion) this.connectionSuggestions.set(card.filePath, suggestion);
-			const context = {
-				app: this.app,
-				noteFirst: true,
-				canMove: false,
-				openNoteMenu: (path: string, ctime: number, trigger: HTMLElement) =>
-					this.noteActions.open(path, ctime, trigger),
-				inspectDiagnostics: (path: string, ctime: number) => this.inspectDiagnostics(path, ctime),
-				layout: presentation.cardLayout,
-				values: new Map(
-					[
-						...new Set([
-							...order,
-							...(presentation.cardLayout.titleProperty ? [presentation.cardLayout.titleProperty] : []),
-						]),
-					].map((property) => {
-						try {
-							return [property, entry.getValue(normalizeProperty(property))] as const;
-						} catch {
-							return [property, null] as const;
-						}
-					}),
-				),
-				refreshPending: () => {
-					void this.runtime?.store.refreshPending('explicit');
-				},
-			};
-			if (entry === data.data[0])
+			if (entry === data.data[0]) {
+				this.layoutPropertyKinds.clear();
 				this.layoutSample = {
 					...card,
 					properties: this.layoutProperties.map((property) => {
 						try {
+							const value = entry.getValue(normalizeProperty(property));
+							const kind = nativeFieldKind(property, value);
+							if (kind) this.layoutPropertyKinds.set(property, kind);
 							return {
 								property: normalizeProperty(property),
-								value: snapshotValue(entry.getValue(normalizeProperty(property))),
+								value: snapshotValue(value),
 							};
 						} catch {
 							return { property: normalizeProperty(property), value: null };
@@ -1745,33 +1879,13 @@ export class V2BoardSurface extends Component {
 					}),
 					displayedChildren: [],
 				};
-			const existing = this.cards.get(card.cardId);
-			const { file, ...primitiveCard } = card;
-			const signature = JSON.stringify([
-				primitiveCard,
-				file.basename,
-				presentation.cardLayout,
-				[...context.values].map(([key, value]) => [key, snapshotValue(value)]),
-			]);
-			if (existing && this.cardSignatures.get(card.cardId) !== signature) {
-				existing.update(card, context);
-				this.contentVersion++;
-			} else if (!existing)
-				this.cards.set(
-					card.cardId,
-					this.addChild(
-						new KanbanCard(
-							card,
-							(path) => {
-								void this.app.workspace.openLinkText(path, '');
-							},
-							context,
-						),
-					),
-				);
-			this.cardSignatures.set(card.cardId, signature);
+			}
+			if (this.cards.has(card.cardId)) this.materializeCard(card.cardId);
 		}
-		if (!data.data.length) this.layoutSample = undefined;
+		if (!data.data.length) {
+			this.layoutSample = undefined;
+			this.layoutPropertyKinds.clear();
+		}
 		for (const [path, card] of this.cards)
 			if (!this.snapshot.cards.has(path)) {
 				this.removeChild(card);
@@ -1781,6 +1895,118 @@ export class V2BoardSurface extends Component {
 				this.versions.delete(path);
 			}
 		this.render();
+		if (focusPath && focusIndex >= 0) {
+			const rendered = this.cards.get(focusPath);
+			if (rendered?.el.isConnected) focusable(rendered.el)[focusIndex]?.focus({ preventScroll: true });
+		}
+		this.syncDateClock();
+		this.openRequestedSettings();
+	}
+	private syncDateClock(): void {
+		if ([...this.cards.values()].some((card) => card.hasDateFields)) {
+			if (!this.dateTimer)
+				this.dateTimer = window.setInterval(() => {
+					if (this.disposed) return;
+					const now = new Date();
+					for (const card of this.cards.values()) card.refreshDateFields(now);
+				}, 60000);
+		} else {
+			window.clearInterval(this.dateTimer);
+			this.dateTimer = 0;
+		}
+	}
+	/** Read only current-generation Values at the instant a real card is created/updated. */
+	private materializeCard(path: string): KanbanCard | null {
+		const card = this.snapshot?.cards.get(path),
+			config = this.currentConfig();
+		if (
+			!card ||
+			!config ||
+			card.file.path !== path ||
+			card.file.stat.ctime !== card.fileCtime ||
+			this.app.vault.getFileByPath(path) !== card.file
+		)
+			return null;
+		const layout = this.presentation(config).cardLayout;
+		const properties = [
+			...new Set([
+				...layout.blocks.flatMap((block) =>
+					[block.property, block.date?.completedProperty].filter((value): value is string => !!value),
+				),
+				...(layout.titleProperty ? [layout.titleProperty] : []),
+			]),
+		];
+		const values = this.readValues(card.file, properties);
+		if (!values) return null;
+		const context: CardRenderContext = {
+			app: this.app,
+			values,
+			layout,
+			noteFirst: true,
+			canMove: false,
+			timekeep: layout.blocks.some((block) => block.kind === 'integration' && block.provider === 'timekeep')
+				? this.runtime?.getTimekeepCards()
+				: undefined,
+			openNoteMenu: (path, ctime, trigger) => this.noteActions.open(path, ctime, trigger),
+			inspectDiagnostics: (path, ctime) => this.inspectDiagnostics(path, ctime),
+			searchField: (search, scope) => {
+				if (scope === 'board') {
+					window.clearTimeout(this.searchTimer);
+					this.fieldSearch = search;
+					this.searchText = '';
+					this.search.value = search.value;
+					this.search.setAttribute(
+						'aria-label',
+						t('v2.layout.search-active', { property: search.property, value: search.value }),
+					);
+					this.searchExpanded.clear();
+					this.render();
+				} else {
+					void openFieldSearch(this.app.workspace, search).then(
+						(ok) => {
+							if (!ok && !this.disposed) new Notice(t('v2.layout.search-unavailable'));
+						},
+						() => {
+							if (!this.disposed) new Notice(t('v2.layout.search-unavailable'));
+						},
+					);
+				}
+			},
+			refreshPending: () => {
+				void this.runtime?.store.refreshPending('explicit');
+			},
+		};
+		const { file, ...primitiveCard } = card;
+		const signature = JSON.stringify([
+			primitiveCard,
+			file.basename,
+			layout,
+			[...values].map(([key, value]) => [key, snapshotValue(value), nativeFieldKind(key, value)]),
+		]);
+		let rendered = this.cards.get(path);
+		if (!rendered) {
+			rendered = this.addChild(
+				new KanbanCard(
+					card,
+					(path) => {
+						void this.app.workspace.openLinkText(path, '');
+					},
+					context,
+				),
+			);
+			this.cards.set(path, rendered);
+		} else if (this.cardSignatures.get(path) !== signature) {
+			rendered.update(card, context);
+			this.contentVersion++;
+		}
+		this.cardSignatures.set(path, signature);
+		return rendered;
+	}
+	private openRequestedSettings(): void {
+		if (this.disposed || !this.snapshot || !this.currentConfig()) return;
+		const origin = this.saveHost.readOrigin();
+		const base = origin ? this.app.vault.getFileByPath(origin.basePath) : null;
+		if (base && this.runtime?.plugin.kanbanBoardCreator?.takeSettingsRequest(base)) this.openSettings();
 	}
 	private restoreMarks(card: CardSnapshot): void {
 		const marks = projectDiagnosticMarks(card, this.operationStores, this.knownMarks.get(card.file));
@@ -1804,6 +2030,7 @@ export class V2BoardSurface extends Component {
 		return stores;
 	}
 	updateOperationState(): void {
+		this.openRequestedSettings();
 		this.operationStores = this.readOperationStores();
 		for (const card of this.snapshot?.cards.values() ?? []) {
 			this.restoreMarks(card);
@@ -2053,6 +2280,7 @@ export class V2BoardSurface extends Component {
 			this.snapshot,
 			this.searchText ? { ...config, filters: { ...config.filters, text: this.searchText } } : config,
 			presentation,
+			this.fieldSearch,
 		);
 		this.updateDiagnostics();
 		const structure = JSON.stringify([
@@ -2064,6 +2292,7 @@ export class V2BoardSurface extends Component {
 			config.columnPresentation,
 			this.defaultsUnavailable,
 			this.searchText,
+			this.fieldSearch,
 			[...this.searchExpanded],
 			this.model.hidden,
 			[...this.model.cards]
@@ -2088,7 +2317,7 @@ export class V2BoardSurface extends Component {
 				const collapsed =
 					(this.collapseDesired.get(JSON.stringify([this.snapshot.property, column.id]))?.collapsed ??
 						column.collapsed) ||
-					(!!this.searchText && column.totalCount === 0 && !this.searchExpanded.has(column.id));
+					(this.hasSearch && column.totalCount === 0 && !this.searchExpanded.has(column.id));
 				const header = el.querySelector<HTMLElement>('header')!,
 					title = header.querySelector<HTMLElement>('.jira-kanban-column-title')!,
 					toggle = header.querySelector<HTMLButtonElement>('[data-action="toggle-column"]')!,
@@ -2102,6 +2331,7 @@ export class V2BoardSurface extends Component {
 					`${t(collapsed ? 'expand' : 'collapse')} ${title.textContent ?? ''}`,
 				);
 				toggle.disabled = this.collapseUnconfirmed || this.decoded.kind === 'opaque';
+				if (!collapsed) this.lazyColumns.get(column.id)?.schedule();
 			}
 			this.updateLocalState();
 			this.installLocalDrag();
@@ -2113,6 +2343,7 @@ export class V2BoardSurface extends Component {
 		this.dragGeneration++;
 		this.renderedStructure = structure;
 		if (this.columnsOwner) this.removeChild(this.columnsOwner);
+		this.lazyColumns.clear();
 		this.hiddenButton.hidden = !this.model.hidden.count;
 		this.hiddenButton.textContent = t('v2.hidden-notes', { count: this.model.hidden.count });
 		const owner = this.addChild(new Component());
@@ -2158,7 +2389,7 @@ export class V2BoardSurface extends Component {
 						color: presentation.fallbackColors[column.kind === 'unlisted' ? 'unlisted' : 'noValue'],
 					};
 			const collapseKey = JSON.stringify([this.snapshot.property, column.id]);
-			const searchCollapsed = !!this.searchText && column.totalCount === 0 && !this.searchExpanded.has(column.id);
+			const searchCollapsed = this.hasSearch && column.totalCount === 0 && !this.searchExpanded.has(column.id);
 			let collapsed = (this.collapseDesired.get(collapseKey)?.collapsed ?? column.collapsed) || searchCollapsed;
 			el.style.width = `${collapsed ? 64 : settings.width}px`;
 			el.style.flexBasis = `${collapsed ? 64 : settings.width}px`;
@@ -2211,6 +2442,7 @@ export class V2BoardSurface extends Component {
 					settings.width,
 					`${t(collapsed ? 'expand' : 'collapse')} ${title.textContent ?? ''}`,
 				);
+				if (!collapsed) this.lazyColumns.get(column.id)?.schedule();
 				void this.flushCollapse();
 			});
 			toggle.disabled = this.collapseUnconfirmed || this.decoded.kind === 'opaque';
@@ -2229,28 +2461,39 @@ export class V2BoardSurface extends Component {
 			owner.registerDomEvent(body, 'scroll', () => {
 				if (!this.search.value) this.columnScroll.set(column.id, body.scrollTop);
 			});
-			const append = (path: string, target: HTMLElement): void => {
-				const rendered = this.cards.get(path),
-					card = this.model!.cards.get(path);
-				if (!rendered || !card) return;
-				rendered.setRelations(card);
-				highlightCardSearch(rendered.el, this.searchText);
-				target.append(rendered.el);
-				rendered.childrenEl.replaceChildren();
-			};
-			const queue: Array<{ path: string; target: HTMLElement }> = column.cardIds.map((path) => ({
-				path,
-				target: body,
-			}));
-			for (let index = 0; index < queue.length; index++) {
-				const { path, target } = queue[index];
-				append(path, target);
-				const card = this.model.cards.get(path),
-					rendered = this.cards.get(path);
-				if (card && rendered)
-					for (const child of card.displayedChildren)
-						queue.push({ path: child, target: rendered.childrenEl });
-			}
+			const lazy = owner.addChild(
+				new ProgressiveCardColumn(
+					body,
+					this.loadedPrefixes,
+					(path) => {
+						const rendered = this.materializeCard(path),
+							card = this.model!.cards.get(path);
+						if (!rendered || !card) return null;
+						rendered.setRelations(card);
+						highlightCardSearch(rendered.el, this.fieldSearch?.value ?? this.searchText);
+						rendered.childrenEl.replaceChildren();
+						lazy.mount(
+							card.displayedChildren,
+							rendered.childrenEl,
+							JSON.stringify([this.snapshot!.property, column.id, path]),
+						);
+						return rendered.el;
+					},
+					(path) => this.cards.has(path),
+					() => !!this.dragIntent || !!this.dragPosition,
+					() => {
+						if (this.disposed) return;
+						this.updateOperationState();
+						this.syncDateClock();
+						this.drag?.destroy();
+						this.drag = null;
+						this.installLocalDrag();
+					},
+					(remaining) => t('v2.load-more-cards', { count: remaining }),
+				),
+			);
+			this.lazyColumns.set(column.id, lazy);
+			lazy.mount(column.cardIds, body, JSON.stringify([this.snapshot.property, column.id, null]), !collapsed);
 			if (!column.cardIds.length) {
 				const empty = document.createElement('div');
 				empty.textContent = t('empty-column');
@@ -2374,18 +2617,6 @@ export class V2BoardSurface extends Component {
 					.onClick(() => this.openLocalProperty(owned)),
 			);
 		}
-		if (this.runtime && this.snapshot)
-			menu.addItem((item) =>
-				item.setTitle(t('v2.status-refresh.title')).onClick(() => {
-					this.refreshStatuses(
-						[...this.snapshot!.cards.values()].map((card) => ({
-							path: card.filePath,
-							fileCtime: card.fileCtime,
-							ref: card.issueRef,
-						})),
-					);
-				}),
-			);
 		if (this.collapseUnconfirmed)
 			menu.addItem((item) =>
 				item.setTitle(t('refresh')).onClick(() => {
@@ -2450,15 +2681,17 @@ export class V2BoardSurface extends Component {
 		const rect = this.menuButton.getBoundingClientRect();
 		menu.showAtPosition({ x: rect.left, y: rect.bottom });
 	}
-	private refreshStatuses(targets: readonly StatusRefreshTarget[]): void {
+	private refreshStatuses(targets: readonly StatusRefreshTarget[], scope: 'status' | 'all' = 'status'): void {
 		const runtime = this.runtime;
 		if (!runtime || this.disposed || !targets.length) return;
 		this.statusModal?.close();
 		const files = new Map(targets.map((target) => [target.path, this.snapshot?.cards.get(target.path)?.file]));
+		const incremental = runtime.statusRefresh.createIncrementalRun(targets);
+		let baselines: ReturnType<typeof runtime.statusRefresh.createBaselineBatch> | undefined;
 		const modal = new StatusRefreshModal(
 			this.app,
 			targets,
-			async (target, active) => {
+			async (target, active, onlyChanged, prepareOnly) => {
 				const started = performance.now();
 				const origin = this.saveHost.readOrigin() ?? this.placementQueue.captureOrigin();
 				const current = (): boolean =>
@@ -2469,25 +2702,45 @@ export class V2BoardSurface extends Component {
 					this.hasDiagnosticNote(target.path, target.fileCtime) &&
 					!this.sourceReasons.get(target.path);
 				if (!target.ref || !current())
-					return { path: target.path, kind: 'skipped', reason: 'note-connection-changed' };
+					return {
+						path: target.path,
+						kind: 'skipped',
+						reason: scope === 'all' && !target.ref ? 'note-not-jira-bound' : 'note-connection-changed',
+					};
+				if (scope === 'all')
+					baselines ??= runtime.statusRefresh.createBaselineBatch(targets, () => active() && !this.disposed);
+				const batch = await baselines;
 				const result = (await runtime.run(this.sourceView, target.ref, () =>
-					runtime.statusRefresh.refresh(target, current),
+					runtime.statusRefresh.refresh(
+						target,
+						current,
+						scope,
+						onlyChanged ? incremental : undefined,
+						batch,
+						prepareOnly,
+					),
 				)) ?? { path: target.path, kind: 'skipped', reason: 'issue-busy' };
-				this.recordActivity(
-					'refresh',
-					result.kind,
-					origin,
-					files.get(target.path),
-					result.reason,
-					undefined,
-					undefined,
-					target.ref,
-					performance.now() - started,
-				);
+				if (!result.unchangedInJira && !result.requiresRefresh && !(onlyChanged && result.kind === 'current'))
+					this.recordActivity(
+						'refresh',
+						result.kind,
+						origin,
+						files.get(target.path),
+						result.reason,
+						undefined,
+						undefined,
+						target.ref,
+						performance.now() - started,
+					);
 				return result;
 			},
 			() => {
 				if (this.statusModal === modal) this.statusModal = null;
+			},
+			scope,
+			async (active) => {
+				const batch = await baselines;
+				await batch?.finish(() => active() && !this.disposed);
 			},
 		);
 		this.statusModal = modal;
@@ -2546,6 +2799,7 @@ export class V2BoardSurface extends Component {
 			this.warning.textContent = t('v2.defaults.unavailable');
 			return;
 		}
+		const originalSuggestions = new Map(this.connectionSuggestions);
 		const modal = new BoardSettingsModal(this.app, {
 			config,
 			issuesFolder: this.runtime?.plugin.settings.global.issuesFolder,
@@ -2554,7 +2808,30 @@ export class V2BoardSurface extends Component {
 			values: [...values.values()],
 			cards: [...snapshot.cards.values()],
 			connections: this.runtime?.plugin.settings.connections ?? [],
-			connectionSuggestions: new Map(this.connectionSuggestions),
+			connectionSuggestions: originalSuggestions,
+			currentConnectionSuggestions: () => {
+				const connections = this.runtime?.plugin.settings.connections ?? [];
+				const suggest = connectionSuggester(connections);
+				const result = new Map<string, string>();
+				for (const card of snapshot.cards.values()) {
+					const current = this.snapshot?.cards.get(card.filePath);
+					const frontmatter = this.app.metadataCache.getFileCache(card.file)?.frontmatter ?? {};
+					if (
+						current?.file !== card.file ||
+						current.issueKey !== card.issueKey ||
+						frontmatter[noteProperty(config.jira.fields.key)] !== card.issueKey
+					)
+						continue;
+					const suggestion = suggest(frontmatter, card.issueKey);
+					if (
+						suggestion &&
+						originalSuggestions.get(card.filePath) === suggestion &&
+						connections.filter((connection) => connection.connectionId === suggestion).length === 1
+					)
+						result.set(card.filePath, suggestion);
+				}
+				return result;
+			},
 			readRoutingMetadata:
 				this.runtime && config.mode === 'jira'
 					? async (path, ctime, connectionId) => {
@@ -2650,6 +2927,7 @@ export class V2BoardSurface extends Component {
 			layout: {
 				properties: this.layoutProperties,
 				sample: this.layoutSample,
+				propertyKinds: new Map(this.layoutPropertyKinds),
 			},
 			apply: async (draft) => {
 				if (

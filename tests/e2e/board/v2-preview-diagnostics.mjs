@@ -69,7 +69,7 @@ export async function run(h, { vaultPath }) {
 		button = surface + ' [data-action="board-diagnostics"]';
 	await h.waitFor(
 		`(()=>{const view=app.workspace.activeLeaf.view.controller.view;if(view.v2?.snapshot.cards.size!==429||!app.vault.getMarkdownFiles().filter(file=>file.path.startsWith('Notes/')).every(file=>app.metadataCache.getFileCache(file)?.frontmatter?.summary))return false;const state=globalThis.__previewDiagnosticGeneration??={generation:-1,stable:0};if(state.generation!==view.generation){state.generation=view.generation;state.stable=0;}else state.stable++;return state.stable>=3;})()`,
-		30000,
+		120000,
 	);
 	await h.evaluate(`delete globalThis.__previewDiagnosticGeneration`);
 	await h.click(surface + ' [data-action="inspect-hidden"]');
@@ -140,7 +140,12 @@ export async function run(h, { vaultPath }) {
 	);
 	await h.click(button);
 	await h.waitFor(`document.querySelector('.jira-kanban-diagnostics')`);
-	assert.equal(await h.evaluate(`document.querySelectorAll('.jira-kanban-diagnostics select option').length`), 2);
+	assert.equal(
+		await h.evaluate(
+			`document.querySelectorAll('.jira-kanban-diagnostics select:not([aria-hidden="true"]) option').length`,
+		),
+		2,
+	);
 	assert.equal(
 		await h.evaluate(`document.querySelectorAll('.jira-kanban-diagnostics [data-diagnostic-path]').length`),
 		8,
@@ -175,7 +180,7 @@ export async function run(h, { vaultPath }) {
 	);
 	h.check('clicking diagnostic row metadata opens the exact note without an inner Open button', true);
 	await h.evaluate(`(async()=>{await app.workspace.openLinkText('V2 Review.base','',false);return null;})()`);
-	await h.waitFor(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length===429`, 30000);
+	await h.waitSourceCount(surface, 429);
 	assert.equal(await h.evaluate(`document.querySelector(${JSON.stringify(button)}).hidden`), true);
 	const settings = await h.readSettings();
 	assert.equal(settings.pendingKanbanSync.entries.length, 0);

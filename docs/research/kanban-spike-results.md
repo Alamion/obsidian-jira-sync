@@ -1,5 +1,9 @@
 # Kanban Bases spike — results
 
+> Historical experiment. Its implementation/runner were retired; the paths and
+> commands below are evidence, not current instructions. See
+> `docs/research/README.md` and `specs/001-kanban-board/legacy-path-cleanup.md`.
+
 Date: 2026-11-10
 Environment: Obsidian **1.15.0** (dev vault), plugin `jira-sync` 1.7.5, `obsidian` typings 1.12.3.
 Goal: validate the Bases custom-view approach before writing the full Kanban spec.

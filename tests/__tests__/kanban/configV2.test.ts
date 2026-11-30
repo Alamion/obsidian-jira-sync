@@ -2,11 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultBoardConfig } from '../../../src/kanban/boardConfig';
 import { boardRevisionsV2 } from '../../../src/kanban/config/operationConfig';
 import { decodeBoardConfig, emptyBoardConfigV2, encodeBoardConfigV2 } from '../../../src/kanban/config/boardCodec';
-import {
-	resolveJiraMembershipV2,
-	mayUseLegacyInference,
-	confirmLegacyBindings,
-} from '../../../src/kanban/config/jiraMembership';
+import { resolveJiraMembershipV2 } from '../../../src/kanban/config/jiraMembership';
 
 const column = (id: string, representedValues: Array<string | number | boolean>) => ({
 	id,
@@ -75,16 +71,6 @@ describe('V2 config codec and explicit Jira membership', () => {
 			'note.priority',
 			'note.labels',
 		]);
-		expect(mayUseLegacyInference(decoded, { rawConfig: raw, uniqueOrigin: true, currentSource: true })).toBe(true);
-		expect(mayUseLegacyInference(decoded, { rawConfig: raw + ' ', uniqueOrigin: true, currentSource: true })).toBe(
-			false,
-		);
-		expect(mayUseLegacyInference(decoded, { rawConfig: raw, uniqueOrigin: false, currentSource: true })).toBe(
-			false,
-		);
-		expect(mayUseLegacyInference(decoded, { rawConfig: raw, uniqueOrigin: true, currentSource: false })).toBe(
-			false,
-		);
 		expect(JSON.parse(raw).futureLegacy).toEqual({ preserve: 42 });
 	});
 	it.each([
@@ -110,9 +96,6 @@ describe('V2 config codec and explicit Jira membership', () => {
 		};
 		const raw = encodeBoardConfigV2(saved);
 		expect(decodeBoardConfig(raw)).toMatchObject({ kind: 'v2', readOnly: false, config: saved });
-		expect(
-			mayUseLegacyInference(decodeBoardConfig(raw), { rawConfig: raw, uniqueOrigin: true, currentSource: true }),
-		).toBe(false);
 		for (const values of [[1, 1], ['Done', 'Done'], [''], [null], [Infinity]]) {
 			expect(
 				decodeBoardConfig(
@@ -191,41 +174,6 @@ describe('V2 config codec and explicit Jira membership', () => {
 		expect(resolveJiraMembershipV2(saved, note, ['jira-a', 'jira-a']).kind).toBe('ambiguous');
 		saved.jira.connectionBindings.push({ ...binding, connectionId: 'jira-b' });
 		expect(resolveJiraMembershipV2(saved, note, ['jira-a', 'jira-b']).kind).toBe('ambiguous');
-	});
-	it('materializes only confirmed unique current-query candidates and never grants later-note fallback', () => {
-		const later = { path: 'issues/B.md', fileCtime: 321, issueKey: 'A-2' };
-		const candidates = [binding, { ...later, connectionId: 'jira-a' }];
-		expect(confirmLegacyBindings(candidates, [binding], [note, later], ['jira-a'])).toEqual([binding]);
-		expect(() => confirmLegacyBindings(candidates, [binding], [{ ...note, fileCtime: 124 }], ['jira-a'])).toThrow();
-		expect(() =>
-			confirmLegacyBindings(
-				[...candidates, { ...binding, path: 'copy.md' }],
-				[binding],
-				[note, { ...note, path: 'copy.md' }],
-				['jira-a'],
-			),
-		).toThrow();
-		const saved = config();
-		saved.jira.connectionBindings = confirmLegacyBindings(candidates, [binding], [note, later], ['jira-a']);
-		expect(resolveJiraMembershipV2(saved, later, ['jira-a']).kind).toBe('ordinary');
-	});
-	it('rejects ambiguous migration paths and repeated current-query note identities', () => {
-		expect(() =>
-			confirmLegacyBindings(
-				[binding, { ...binding, connectionId: 'jira-b' }],
-				[binding],
-				[note],
-				['jira-a', 'jira-b'],
-			),
-		).toThrow();
-		expect(() => confirmLegacyBindings([binding], [binding], [note, note], ['jira-a'])).toThrow();
-	});
-	it('keeps identical keys on different confirmed connections independent during migration', () => {
-		const other = { ...binding, path: 'other.md', connectionId: 'jira-b' };
-		expect(confirmLegacyBindings([binding, other], [binding, other], [note, other], ['jira-a', 'jira-b'])).toEqual([
-			binding,
-			other,
-		]);
 	});
 	it('round-trips placement and routing but rejects unsafe identities and dangling references', () => {
 		const saved = config();

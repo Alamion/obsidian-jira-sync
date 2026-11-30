@@ -4,7 +4,10 @@ import { fetchIssue, validateSettings } from '../../api';
 import { renameExistingIssueFiles } from '../../file_operations/getIssue';
 import { ConfirmModal } from '../../modals/ConfirmModal';
 import debounce from 'lodash/debounce';
-import hljs from 'highlight.js';
+import hljs from 'highlight.js/lib/core';
+import json from 'highlight.js/lib/languages/json';
+
+hljs.registerLanguage('json', json);
 import { useTranslations } from '../../localization/translator';
 import { setupArrayTextSetting } from '../tools/setupArrayTextString';
 

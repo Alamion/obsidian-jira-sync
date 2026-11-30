@@ -157,7 +157,11 @@ export async function run(h, { vaultPath }) {
 				`!!document.querySelector(${JSON.stringify(column(id) + ` .jira-kanban-card[data-path="${ordinary}"]`)})`,
 			);
 			await h.waitFor(`!${view}.v2.placementQueue.active&&!!${view}.v2.saveHost.readOrigin()`);
-			assert.equal(await h.evaluate(`document.querySelectorAll('.is-drag-target').length`), 0);
+			assert.equal(
+				await h.evaluate(`document.querySelectorAll('.is-drag-target').length`),
+				0,
+				`${id}:${suffix}:${edge} after release`,
+			);
 		}
 		for (const [destination, edge] of [
 			[column('column-2'), 'gap'],
@@ -169,7 +173,11 @@ export async function run(h, { vaultPath }) {
 				steps: 6,
 				targetEdge: edge,
 				beforeRelease: async () =>
-					assert.equal(await h.evaluate(`document.querySelectorAll('.is-drag-target').length`), 0),
+					assert.equal(
+						await h.evaluate(`document.querySelectorAll('.is-drag-target').length`),
+						0,
+						`outside target: ${destination}:${edge}`,
+					),
 			});
 			assert(
 				await h.evaluate(
@@ -188,13 +196,22 @@ export async function run(h, { vaultPath }) {
 			holdMs: 0,
 			steps: 6,
 			beforeRelease: async () =>
-				assert.equal(await h.evaluate(`document.querySelectorAll('.is-drag-target').length`), 0),
+				assert(
+					await h.evaluate(
+						`document.querySelector(${JSON.stringify(column('column-2'))}).classList.contains('is-drag-target')`,
+					),
+				),
 		});
+		await h.waitFor(
+			`${view}.v2.model.columns.find(column=>column.id==='column-2').cardIds.includes(${JSON.stringify(ordinary)})&&!${view}.v2.placementQueue.active`,
+		);
 		assert(
 			await h.evaluate(
-				`!!document.querySelector(${JSON.stringify(column('column-1') + ` .jira-kanban-card[data-path="${ordinary}"]`)})`,
+				`document.querySelector(${JSON.stringify(column('column-2'))}).classList.contains('is-collapsed')`,
 			),
 		);
+		await h.assertVaultUnchanged(ordinary, bytes);
+		assert.equal((await h.ledger()).length, offset);
 		await h.click(column('column-2') + ' [data-action="toggle-column"]');
 		await h.waitFor(
 			`!document.querySelector(${JSON.stringify(column('column-2'))}).classList.contains('is-collapsed')&&!!${view}.v2.saveHost.readOrigin()&&!${view}.v2.collapseSaving`,

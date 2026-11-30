@@ -5,6 +5,9 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+mkdir -p "$SRC/tmp"
+# Keep native evidence outside the throwaway checkout, including default/all.
+export E2E_WORKDIR="${E2E_WORKDIR:-$SRC/tmp/native-isolated-$(date +%s)-$$}"
 COPY="$(mktemp -d /tmp/obsidian-board-checkout.XXXXXX)"
 trap 'rm -rf "$COPY"' EXIT
 

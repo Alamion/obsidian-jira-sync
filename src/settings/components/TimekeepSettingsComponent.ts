@@ -64,6 +64,7 @@ export class TimekeepSettingsComponent implements SettingsComponent {
 				dropdown.setValue(this.props.plugin.settings.timekeep.sendComments);
 				dropdown.onChange(async (value: string) => {
 					this.props.plugin.settings.timekeep.sendComments = value as SendComment;
+					await this.persistSettings();
 				});
 			});
 
@@ -79,6 +80,7 @@ export class TimekeepSettingsComponent implements SettingsComponent {
 				dropdown.setValue(this.props.plugin.settings.timekeep.statisticsTimeType);
 				dropdown.onChange(async (value: string) => {
 					this.props.plugin.settings.timekeep.statisticsTimeType = value as TimeRangeType;
+					await this.persistSettings();
 					this.toggleCustomDateInputs();
 					await this.refreshData();
 				});
@@ -95,6 +97,7 @@ export class TimekeepSettingsComponent implements SettingsComponent {
 					.setDynamicTooltip()
 					.onChange(async (value) => {
 						this.props.plugin.settings.timekeep.maxItemsToShow = value;
+						await this.persistSettings();
 						await this.refreshData();
 					});
 			});
@@ -110,6 +113,7 @@ export class TimekeepSettingsComponent implements SettingsComponent {
 				text.setValue(this.props.plugin.settings.timekeep.customDateRange.start);
 				text.onChange(async (value) => {
 					this.props.plugin.settings.timekeep.customDateRange.start = value;
+					await this.persistSettings();
 					if (
 						this.props.plugin.settings.timekeep.statisticsTimeType === 'custom' &&
 						this.props.plugin.settings.timekeep.customDateRange.end
@@ -127,6 +131,7 @@ export class TimekeepSettingsComponent implements SettingsComponent {
 				text.setValue(this.props.plugin.settings.timekeep.customDateRange.end);
 				text.onChange(async (value) => {
 					this.props.plugin.settings.timekeep.customDateRange.end = value;
+					await this.persistSettings();
 					if (
 						this.props.plugin.settings.timekeep.statisticsTimeType === 'custom' &&
 						this.props.plugin.settings.timekeep.customDateRange.start
@@ -156,6 +161,11 @@ export class TimekeepSettingsComponent implements SettingsComponent {
 				button.onClick(() => this.sendWorkLogToJira());
 				button.setClass('timekeep-btn');
 			});
+	}
+
+	private async persistSettings(): Promise<void> {
+		if (this.props.onSettingsChange) await this.props.onSettingsChange();
+		else await this.props.plugin.saveSettings();
 	}
 
 	private toggleCustomDateInputs(): void {
@@ -653,9 +663,5 @@ export class TimekeepSettingsComponent implements SettingsComponent {
 			{} as Record<string, string>,
 		);
 		dropdown.addOptions(record_options);
-	}
-
-	private toLocalIso(date: Date): string {
-		return date.toISOString().slice(0, 19).replace('T', ' ');
 	}
 }

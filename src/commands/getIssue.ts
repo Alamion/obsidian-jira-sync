@@ -1,4 +1,4 @@
-import { TFile } from 'obsidian';
+import { Notice, TFile } from 'obsidian';
 import JiraPlugin from '../main';
 import { IssueSearchModal } from '../modals';
 import { fetchIssue, validateSettings } from '../api';
@@ -39,7 +39,11 @@ export function registerGetCurrentIssueCommand(plugin: JiraPlugin): void {
 
 function openIssueModal(plugin: JiraPlugin): void {
 	new IssueSearchModal(plugin.app, plugin, async (issueKey: string) => {
-		await fetchAndOpenIssue(plugin, null, issueKey);
+		try {
+			await fetchAndOpenIssue(plugin, null, issueKey);
+		} catch (error) {
+			new Notice('Error creating issue note: ' + (error instanceof Error ? error.message : 'Unknown error'));
+		}
 	}).open();
 }
 
@@ -76,5 +80,5 @@ export async function fetchAndOpenIssue(plugin: JiraPlugin, file: TFile | null, 
 	const issue = await fetchIssue(plugin, issueKey, context);
 	if (evidence && issue.key === issueKey)
 		evidence.canonicalStatus = canonicalStatus(issue.fields?.status) ?? undefined;
-	await createOrUpdateIssueNote(plugin, issue, file?.path, evidence);
+	await createOrUpdateIssueNote(plugin, issue, file?.path, evidence, context);
 }

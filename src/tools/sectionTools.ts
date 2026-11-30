@@ -1,7 +1,7 @@
 import { debugLog } from './debugLogging';
 
 const UNIFIED_REGEX =
-	/`jira-sync-(section|line|inline-start|block-start)-([\w-]+)`([\s\S]*?)(?:`jira-sync-?[^-]*-end`|(?=`jira-sync-|$))/g; // TODO: delete deprecated endings in a year
+	/`jira-sync-(section|line|inline-start|block-start)-([\w-]+)`([\s\S]*?)(?:`jira-sync-?[^-]*-end`|(?=`jira-sync-|$))/g; // Keep old endings readable: existing notes must not lose synchronized regions.
 
 interface ParsedBlock {
 	type: 'section' | 'line' | 'inline' | 'block';

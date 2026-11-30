@@ -1,0 +1,78 @@
+/* Owner: drag. See src/styles/README.md for callers and cascade. */
+.jira-kanban-layout-grip {
+	cursor: grab;
+	display: inline-flex;
+	padding: 5px;
+	margin-inline-start: -5px;
+	color: var(--text-faint);
+}
+
+.jira-kanban-drag-handle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	min-height: 44px;
+	cursor: grab;
+	touch-action: pan-x pan-y;
+	user-select: none;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 4px;
+}
+.jira-kanban-drag-handle:active {
+	cursor: grabbing;
+}
+.jira-kanban-column.is-checking {
+	outline: 2px dashed var(--text-muted);
+}
+.jira-kanban-column.is-blocked {
+	outline: 2px dotted var(--text-muted);
+}
+.jira-kanban-column.is-allowed {
+	outline: 2px solid var(--interactive-accent);
+}
+.jira-kanban-board .sortable-fallback {
+	pointer-events: none;
+}
+.jira-kanban-drag-ghost {
+	pointer-events: none;
+}
+.jira-kanban-insertion-preview {
+	position: fixed;
+	height: 4px;
+	border-radius: 2px;
+	background: var(--interactive-accent);
+	box-shadow: 0 0 0 2px var(--background-primary);
+	pointer-events: none;
+	z-index: 1000;
+}
+.jira-kanban-v2 .jira-kanban-column.is-drag-target {
+	outline: 2px dashed var(--interactive-accent);
+	outline-offset: -2px;
+}
+.jira-kanban-v2 .jira-kanban-position-placeholder {
+	opacity: 0.35;
+}
+.jira-kanban-editor-placeholder {
+	min-height: 32px;
+	border: 2px dashed var(--interactive-accent);
+	background: var(--background-modifier-hover);
+	border-radius: 7px;
+	margin: 6px 0;
+	pointer-events: none;
+}
+.jira-kanban-editor-placeholder.is-field-placeholder {
+	flex: 1 1 0;
+	min-width: 30px;
+}
+.jira-kanban-editor-drag-image {
+	background: var(--background-primary);
+	border: 1px solid var(--interactive-accent);
+	border-radius: 8px;
+	padding: 10px;
+	opacity: 0.9;
+	color: var(--text-normal);
+}
+.jira-kanban-editor-dragging {
+	opacity: 0.4;
+}

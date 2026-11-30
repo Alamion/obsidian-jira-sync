@@ -12,6 +12,7 @@ import {
 import { KanbanCard } from '../../../src/kanban/cardRenderer';
 import { fixture } from './cardFixtures';
 import { createJiraKanbanViewClass } from '../../../src/kanban/JiraKanbanView';
+import { emptyBoardConfigV2 } from '../../../src/kanban/config/boardCodec';
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -263,6 +264,10 @@ describe('rich cards', () => {
 		vi.useFakeTimers();
 		const controller = new QueryController();
 		controller.config.set('order', ['key', 'summary', 'priority']);
+		const config = emptyBoardConfigV2();
+		config.viewId = 'values-generation';
+		config.fallbackCollapsed = { unlisted: false, noValue: false };
+		controller.config.set('jiraKanban', JSON.stringify(config));
 		const file = controller.app.vault.seedFile('generation.md');
 		const root = document.createElement('div');
 		const View = createJiraKanbanViewClass(BasesView);
@@ -270,8 +275,10 @@ describe('rich cards', () => {
 		view.load();
 		const first = new StringValue('High');
 		const render = vi.spyOn(first, 'renderTo');
+		document.body.append(root);
 		controller.replaceResults(new BasesQueryResult([new BasesEntry(file, { priority: first })]));
 		expect(render).toHaveBeenCalledOnce();
+		root.querySelector<HTMLElement>('.jira-kanban-summary')!.focus();
 		render.mockImplementation(() => {
 			throw new Error('Old generation cannot render');
 		});
@@ -279,6 +286,92 @@ describe('rich cards', () => {
 		await vi.runAllTimersAsync();
 		expect(root.querySelector('[data-property="note.priority"] dd')?.textContent).toBe('Low');
 		expect(render).toHaveBeenCalledOnce();
+		expect(document.activeElement).toBe(root.querySelector('.jira-kanban-summary'));
+		view.unload();
+		root.remove();
+	});
+	it('does not render deferred Values and obtains their replacements from the current query when a batch is revealed', () => {
+		const controller = new QueryController(),
+			config = emptyBoardConfigV2();
+		config.viewId = 'lazy-values';
+		config.fallbackCollapsed = { unlisted: false, noValue: false };
+		config.presentation.cardLayout = {
+			titleProperty: null,
+			blocks: [{ id: 'priority', kind: 'text', property: 'note.priority', showLabel: true, empty: 'omit' }],
+		};
+		controller.config.set('jiraKanban', JSON.stringify(config));
+		const files = Array.from({ length: 65 }, (_, i) => controller.app.vault.seedFile(`${i}.md`));
+		const old = new StringValue('Old deferred value'),
+			renderOld = vi.spyOn(old, 'renderTo');
+		const root = document.createElement('div'),
+			View = createJiraKanbanViewClass(BasesView),
+			view = new View(controller, root);
+		view.load();
+		controller.replaceResults(new BasesQueryResult(files.map((file) => new BasesEntry(file, { priority: old }))));
+		expect(renderOld).toHaveBeenCalledTimes(40);
+		renderOld.mockImplementation(() => {
+			throw new Error('Obsolete Value must never render');
+		});
+		const fresh = new StringValue('Fresh deferred value'),
+			renderFresh = vi.spyOn(fresh, 'renderTo');
+		controller.replaceResults(new BasesQueryResult(files.map((file) => new BasesEntry(file, { priority: fresh }))));
+		expect(renderFresh).toHaveBeenCalledTimes(40);
+		root.querySelector<HTMLButtonElement>('[data-action="load-more-cards"]')!.click();
+		expect(renderOld).toHaveBeenCalledTimes(40);
+		expect(renderFresh).toHaveBeenCalledTimes(65);
+		expect(root.querySelectorAll('.jira-kanban-card')).toHaveLength(65);
+		view.unload();
+	});
+	it('skips unchanged query processing but still uses the new native generation for deferred cards', () => {
+		const controller = new QueryController(),
+			config = emptyBoardConfigV2();
+		config.viewId = 'identical-generations';
+		config.fallbackCollapsed = { unlisted: false, noValue: false };
+		config.presentation.cardLayout = {
+			titleProperty: null,
+			blocks: [{ id: 'p', kind: 'text', property: 'note.priority', showLabel: false, empty: 'omit' }],
+		};
+		controller.config.set('jiraKanban', JSON.stringify(config));
+		const files = Array.from({ length: 65 }, (_, i) => controller.app.vault.seedFile(`same-${i}.md`));
+		const root = document.createElement('div'),
+			View = createJiraKanbanViewClass(BasesView),
+			view = new View(controller, root);
+		view.load();
+		controller.replaceResults(
+			new BasesQueryResult(files.map((file) => new BasesEntry(file, { priority: new StringValue('Same') }))),
+		);
+		const surface = (view as any).v2,
+			snapshot = surface.snapshot,
+			materialize = vi.spyOn(surface, 'materializeCard');
+		const current = new StringValue('Same'),
+			render = vi.spyOn(current, 'renderTo');
+		controller.replaceResults(
+			new BasesQueryResult(files.map((file) => new BasesEntry(file, { priority: current }))),
+		);
+		expect(surface.snapshot).toBe(snapshot);
+		expect(materialize).not.toHaveBeenCalled();
+		expect(render).not.toHaveBeenCalled();
+		root.querySelector<HTMLButtonElement>('[data-action="load-more-cards"]')!.click();
+		expect(render).toHaveBeenCalledTimes(25);
 		view.unload();
 	});
 });
+it.each(['ctrlKey', 'metaKey'] as const)(
+	'opens modified card-title clicks and keyboard activation in a native tab: %s',
+	(modifier) => {
+		const { card, context } = fixture();
+		const open = vi.fn(),
+			tab = vi.spyOn(context.app.workspace, 'openLinkText');
+		const rendered = new KanbanCard(card, open, { ...context, noteFirst: true });
+		document.body.append(rendered.el);
+		const title = rendered.el.querySelector<HTMLAnchorElement>('a.jira-kanban-summary')!;
+		title.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [modifier]: true }));
+		expect(tab).toHaveBeenLastCalledWith(card.filePath, '', 'tab');
+		expect(open).not.toHaveBeenCalled();
+		title.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, [modifier]: true }),
+		);
+		expect(tab).toHaveBeenCalledTimes(2);
+		rendered.unload();
+	},
+);

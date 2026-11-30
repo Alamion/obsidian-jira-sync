@@ -18,18 +18,18 @@ export function connectionSuggester(
 		}
 	});
 	return (frontmatter, issueKey) => {
-		const input = JSON.stringify([
-			issueKey,
-			...['self', 'link', 'openLink'].map((key) =>
-				typeof frontmatter[key] === 'string' ? frontmatter[key] : null,
-			),
-		]);
+		const values = Object.values(frontmatter).flatMap((value) =>
+			typeof value === 'string'
+				? [value]
+				: Array.isArray(value)
+					? (value.filter((item) => typeof item === 'string') as string[])
+					: [],
+		);
+		const input = JSON.stringify([issueKey, values]);
 		const cached = cache.get(frontmatter);
 		if (cached?.input === input) return cached.result;
 		const matches = new Set<string>();
-		for (const key of ['self', 'link', 'openLink']) {
-			const raw = frontmatter[key];
-			if (typeof raw !== 'string') continue;
+		for (const raw of values) {
 			const candidate = raw.match(/^\[[^\]]*\]\((https?:\/\/[^\s)]+)\)$/)?.[1] ?? raw;
 			try {
 				const url = new URL(candidate);

@@ -1,5 +1,6 @@
 view-name: Jira Kanban
 v2:
+    load-more-cards: 'Show more cards ({count} remaining)'
     transition-fields:
         required: Fill in all required transition fields.
         help: Fill in the transition screen fields. These values are sent to Jira together with this transition, not saved as note properties.
@@ -195,6 +196,33 @@ v2:
             invalid-rule: Choose an existing status column and specify a status or transition ID. Optional IDs cannot be blank.
             duplicate-rule: Only one rule is allowed for each connection, column and issue-type scope.
             unbound-target: Bind a represented value of this column to a Jira status for this connection first. A target status must belong to that binding.
+    board-refresh:
+        only-changed: Only changed in Jira
+        only-changed-description: Check Jira update dates in batches. Notes without a verified baseline, with local edits or changed mappings are refreshed fully. Search may lag behind Jira; leave this off for a full reconciliation.
+        title: Refresh board from Jira
+        changes-title: Synchronized fields will be replaced
+        changes: Updates existing Jira-bound notes using all current field mappings, including synchronized text sections. Jira is not changed and no notes are created.
+        preserved-title: Independent content stays unchanged
+        preserved: Unmarked note text and independent local stages are preserved.
+        caution: Closing stops remaining work. Completed note updates are not rolled back.
+        start: Refresh notes
+        updated: Note updated
+        current: Note already current
+        failed: Could not complete note refresh
+    result-list:
+        preparing: Checking changes in Jira…
+        preparing-description: Comparing Jira update dates and local note state. Only notes needing a full refresh will enter synchronization; notes without a verified baseline are included.
+        filter: Synchronization result
+        search: Find results
+        search-placeholder: Note path, issue key or reason
+        all: All results
+        failed: Failed
+        updated: Updated
+        current: Already current
+        skipped: Skipped
+        shown: 'Showing {shown} of {total} completed results'
+        empty: No completed results match these filters.
+        no-changes: No note changes or synchronization problems were found.
     status-refresh:
         title: Refresh statuses from Jira
         filtered: Refresh matching statuses
@@ -222,7 +250,7 @@ v2:
         card: '{count} note diagnostics'
         captured: 'Recovery evidence captured {key} on connection {connection}.'
         summary: '{groups} diagnostic groups · {count} affected notes · {hidden} filtered or hidden'
-        scope: Current native source only, including notes hidden by board filters or Unlisted policy. Collapsed columns still belong to the board result. Recovery notices outside this result remain above the board. Viewing diagnostics never binds notes, expands the source or sends Jira requests.
+        scope: Current native source only, including notes hidden by board filters or Unlisted policy. Collapsed columns still belong to the board result. Recovery evidence outside this result remains in Activity history. Viewing diagnostics never binds notes, expands the source or sends Jira requests.
         filter: Diagnostic group
         all: All diagnostics
         search: Search affected notes
@@ -317,6 +345,10 @@ v2:
         values-help: Drag to reorder, or remove a value from this column with the trash icon. This never deletes a note or its property. Values assigned to another column must be released there first.
         value-used: In another column
     bindings:
+        accept-suggestions: Suggested bindings
+        accept-all: Accept all
+        accept-all-help: Accept all unambiguous URL-based suggestions across every page. Existing bindings and manual choices stay unchanged; duplicate issues are skipped. Save with Apply.
+        accepted-all: 'Accepted {count} suggested bindings. Use Apply to save.'
         suggested: Suggested from the note URL; confirm to bind
         search: Find a note
         search-placeholder: Title, Jira key or note path
@@ -341,6 +373,25 @@ v2:
         unavailable: The note or account is unavailable. Reopen settings after checking the source and connections.
         empty: No matching notes
         empty-help: Review shows current notes with Jira keys and saved bindings. No identity is inferred from a key or link.
+    timekeep:
+        add: Add Timekeep timer
+        preview: Preview only. Live timer controls appear on the board.
+        tracker: Timekeep tracker
+        tracker-number: 'Tracker {number}'
+        select: Select a tracker
+        start: Start
+        stop: Stop
+        initialize: Create tracker
+        refresh: Refresh
+        loading: Loading Timekeep…
+        read-failed: Could not read Timekeep data.
+        file-changed: The underlying note changed. Reopen this board.
+        unavailable: Enable Timekeep to use this timer.
+        absent: This note has no Timekeep tracker.
+        malformed: Invalid Timekeep data. Repair it in the note before using the timer.
+        uncertain: Could not confirm the timer save. Refresh before another action; do not retry blindly.
+        running: 'Running · {duration}'
+        duration: '{duration}'
     layout:
         horizontal: Label and value on one line
         row-up: 'Move row {number} up'
@@ -363,6 +414,29 @@ v2:
         kind-text: Text
         kind-link: Link
         kind-tags: Tags
+        kind-auto: Automatic (property type)
+        kind-date: Date
+        tag-behavior: Tag appearance and action
+        tag-none: Current plain chips
+        tag-board: Clickable — search this board
+        tag-vault: Clickable — search the vault
+        search-board: 'Search {property}: {value} on this board'
+        search-vault: 'Search {property}: {value} in the vault'
+        search-active: 'Filtering {property}: {value}. Clear or edit to search all fields.'
+        search-unavailable: This field cannot be searched here, or native Search is unavailable.
+        date-format: Date display
+        date-iso: ISO date
+        date-local: Localized date
+        date-relative: Relative date
+        overdue-highlight: Highlight overdue dates
+        overdue-color: Overdue color
+        overdue-prefix: Text before overdue date
+        overdue-prefix-description: Leave empty to highlight overdue dates with color only.
+        overdue-prefix-default: 'Overdue ·'
+        overdue-contrast: '{color} has low contrast in this theme. Choose another color or reset to the theme default.'
+        overdue-date: 'Overdue · {date}'
+        invalid-date: Not a valid calendar date; shown unchanged.
+        completed-property: 'Completion property (optional): only boolean true suppresses overdue highlighting.'
         kind-integration: Integration
         field-label: 'Label for {field}'
         label: Custom label
@@ -575,6 +649,7 @@ move-reasons:
     note-key-or-roles-changed: The note key or field roles changed. Check the original note and board configuration.
     mapping-changed: The mapping changed. Restore the original mapping before refreshing.
     note-connection-changed: The note connection changed. Check its explicit binding.
+    note-not-jira-bound: This note has no confirmed Jira binding and was not synchronized.
     not-a-board-member: This note is not a verified member of the board.
     invalid-write-properties: The requested note properties cannot be safely written.
     persisted-value-mismatch: The saved note does not match Jira. Check write access and refresh.
@@ -625,3 +700,11 @@ move-reasons:
     invalid-user-query: The Jira request or metadata could not be safely validated. Check the connection and configuration.
     invalid-transition-id: The Jira request or metadata could not be safely validated. Check the connection and configuration.
 move-updating: The note is synchronized. Waiting for the board to display the saved value…
+quick-create:
+    action: Create Jira Kanban
+    unavailable: Jira Kanban requires the Bases core plugin and a supported Obsidian version.
+    busy: A board is already being created.
+    folder-unavailable: The selected folder is no longer available.
+    open-failed: 'The board was created at {path}, but could not be opened. Open that file instead of creating it again.'
+    failed: 'Could not finish creating the board: {reason}'
+    unknown-error: Unknown error

@@ -92,7 +92,7 @@ export async function run(h, context) {
 					`document.querySelector(${JSON.stringify(`${row} button`)}).disabled && ${expectedReason}.test(document.querySelector(${JSON.stringify(`${row} .jira-kanban-target-reason`)}).textContent)`,
 				),
 			);
-			await h.click('.modal-container .modal-close-button');
+			await h.click('.modal > :is(.modal-close-button,.modal-header-button)');
 			await h.waitFor(`!document.querySelector('.modal-container')`);
 			await h.mouseDrag(`${s.card(item)} .jira-kanban-drag-handle`, s.zone('status-3'), {
 				permissionExpression: `document.querySelector(${JSON.stringify(s.column('status-3'))})?.classList.contains('is-blocked')`,
@@ -114,7 +114,7 @@ export async function run(h, context) {
 				),
 			);
 			await h.click(`${selector} button`);
-			await h.click('.modal-container .modal-close-button');
+			await h.click('.modal > :is(.modal-close-button,.modal-header-button)');
 			await h.waitFor(`!document.querySelector('.modal-container')`);
 			await s.exactWrites(offset, [], 'click while checking cannot dispatch');
 			await h.assertVaultUnchanged(loading.path, bytes.get(loading.path));
@@ -265,14 +265,14 @@ export async function run(h, context) {
 		const assigneeBase = await s.makeBoard('assignee', 'assignee', {
 			columns: [
 				['old', 'Unassigned'],
-				['cloud', 'fixture-a'],
+				['cloud', 'account-a'],
 				['server', 'fixture-b'],
 			],
 			targets: [
 				{
 					connectionId: 'fixture-a',
 					property: 'note.assignee',
-					localValue: 'fixture-a',
+					localValue: 'account-a',
 					jiraField: 'assignee',
 					jiraValue: { accountId: 'account-a' },
 				},
@@ -297,7 +297,7 @@ export async function run(h, context) {
 			const offset = (await h.ledger()).length;
 			await s.move(item, target);
 			await s.waitNotice(item);
-			assert.equal((await s.local(item)).assignee, item.account.username);
+			assert.equal((await s.local(item)).assignee, payload.accountId ?? payload.name);
 			await s.exactWrites(
 				offset,
 				[s.expectedWrite(item, null, { assignee: payload })],
@@ -437,7 +437,7 @@ async function addConnectionAcceptance(h, s, item, base) {
 	await h.waitFor(
 		`!window.__us3BindingForm.isConnected && document.querySelector('.jira-kanban-columns') && !document.querySelector('.jira-kanban-columns .jira-kanban-warning').textContent`,
 	);
-	await h.click('.modal-container .modal-close-button');
+	await h.click('.modal > :is(.modal-close-button,.modal-header-button)');
 	await h.waitFor(`!document.querySelector('.modal-container')`);
 	const offset = (await h.ledger()).length;
 	try {

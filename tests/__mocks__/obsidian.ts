@@ -84,6 +84,9 @@ export class Vault {
 	async read(_file: TFile): Promise<string> {
 		return this.contents.get(_file) ?? '';
 	}
+	async cachedRead(file: TFile): Promise<string> {
+		return this.read(file);
+	}
 	async process(_file: TFile, _fn: (data: string) => string): Promise<string> {
 		const next = _fn(await this.read(_file));
 		this.contents.set(_file, next);
@@ -252,6 +255,42 @@ export class Setting {
 	addDropdown(_cb: (dropdown: DropdownComponent) => any): this {
 		return this;
 	}
+	addColorPicker(cb: (picker: any) => unknown): this {
+		const input = document.createElement('input');
+		input.type = 'color';
+		this.controlEl.append(input);
+		const picker = {
+			setValue(value: string) {
+				input.value = value;
+				return picker;
+			},
+			onChange(callback: (value: string) => void) {
+				input.addEventListener('input', () => callback(input.value));
+				return picker;
+			},
+		};
+		cb(picker);
+		return this;
+	}
+	addExtraButton(cb: (button: any) => unknown): this {
+		const input = document.createElement('button');
+		this.controlEl.append(input);
+		const button = {
+			setIcon(_value: string) {
+				return button;
+			},
+			setTooltip(value: string) {
+				input.setAttribute('aria-label', value);
+				return button;
+			},
+			onClick(callback: () => void) {
+				input.addEventListener('click', callback);
+				return button;
+			},
+		};
+		cb(button);
+		return this;
+	}
 }
 
 export class TextComponent {
@@ -272,32 +311,54 @@ export class TextComponent {
 
 export class ButtonComponent {
 	buttonEl: HTMLButtonElement;
-	constructor() {
+	constructor(container?: HTMLElement) {
 		this.buttonEl = document.createElement('button');
+		container?.append(this.buttonEl);
 	}
-	setButtonText(_text: string): this {
+	setButtonText(text: string): this {
+		this.buttonEl.textContent = text;
+		return this;
+	}
+	setDisabled(disabled: boolean): this {
+		this.buttonEl.disabled = disabled;
+		return this;
+	}
+	setIcon(icon: string): this {
+		this.buttonEl.dataset.icon = icon;
 		return this;
 	}
 	setCta(): this {
 		return this;
 	}
-	onClick(_cb: () => void): this {
+	onClick(cb: () => void): this {
+		this.buttonEl.addEventListener('click', cb);
 		return this;
 	}
 }
 
 export class DropdownComponent {
 	selectEl: HTMLSelectElement;
-	constructor() {
+	constructor(container?: HTMLElement) {
 		this.selectEl = document.createElement('select');
+		container?.append(this.selectEl);
 	}
-	addOption(_value: string, _display: string): this {
+	addOption(value: string, display: string): this {
+		const option = document.createElement('option');
+		option.value = value;
+		option.textContent = display;
+		this.selectEl.append(option);
 		return this;
 	}
-	setValue(_value: string): this {
+	setValue(value: string): this {
+		this.selectEl.value = value;
 		return this;
 	}
-	onChange(_cb: (value: string) => void): this {
+	setDisabled(disabled: boolean): this {
+		this.selectEl.disabled = disabled;
+		return this;
+	}
+	onChange(cb: (value: string) => void): this {
+		this.selectEl.addEventListener('change', () => cb(this.selectEl.value));
 		return this;
 	}
 }
@@ -390,7 +451,9 @@ export class Value {
 		el.append(document.createTextNode(this.toString()));
 	}
 }
-export class NullValue extends Value {}
+export class NullValue extends Value {
+	static value = new NullValue();
+}
 export class StringValue extends Value {
 	constructor(value: string) {
 		super(value);
@@ -407,6 +470,9 @@ export class BooleanValue extends Value {
 	}
 }
 export class DateValue extends Value {
+	dateOnly(): DateValue {
+		return new DateValue(this.toString().slice(0, 10));
+	}
 	static parseFromString(input: string): DateValue | null {
 		return Number.isNaN(Date.parse(input)) ? null : new DateValue(input);
 	}

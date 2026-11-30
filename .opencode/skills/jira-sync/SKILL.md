@@ -35,14 +35,22 @@ read [the current implementation map](references/kanban.md) before searching or 
 
 - **Plugin ID**: `jira-sync`, display name: "Jira Issue Manager"
 - **Entry**: `src/main.ts` → `JiraPlugin extends Plugin`
-- **10 commands** registered via `register*Command` wrappers in `src/commands/`
+- **11 commands** registered via `register*Command` wrappers in `src/commands/`
 - **Settings**: `src/settings/default.ts` — `JiraSettingsInterface` with connections, field mappings, cache
 - **API layer**: `src/api/base.ts` — `baseRequest(plugin, method, path)` constructs `{jiraUrl}/rest/api/{version}{path}`
 - **Multi-connection**: `settings.connections[]`, `currentConnectionIndex`
 
-## Known bugs
+## Audit findings and logging
 
-- `src/tools/debugLogging.ts:1` — `process.env.NODE_ENV` is always `undefined` in Obsidian (no Node.js runtime). Logging is **always on** in both dev and production. Prefix: `[DEBUG]`, `[DEBUG WARNING]`, `[DEBUG ERROR]`.
+- Audit findings and their historical evidence: `docs/testing/pre-release-audit-20261129.md`.
+  Current remediation/checkpoint: `specs/001-kanban-board/pre-release-hardening.md`.
+  The review source fixes compiler provenance/errors, Cloud defaults, Timekeep copies,
+  HTTP debug payload logging and CSS isolation; do not confuse audit reproductions
+  that assert bugs with the normal regression tests asserting the corrected behavior.
+- Legacy HTTP debug logs now contain method/status only, never request/response
+  bodies, headers, query strings or account URLs. Other dev diagnostics can still
+  include private note/mapping data: redact logs before sharing. Production esbuild
+  minification disables debug logging; it is not “always on in production”.
 
 ## Directory structure
 
@@ -50,7 +58,7 @@ read [the current implementation map](references/kanban.md) before searching or 
 src/
 ├── main.ts                 # Plugin lifecycle, cache init, command/settings registration
 ├── api/                    # Jira REST API (base, auth, issues, projects, self)
-├── commands/               # 10 user-facing commands
+├── commands/               # 11 user-facing commands
 ├── modals/                 # UI dialogs (search, JQL, worklog, project/type/status selectors)
 ├── settings/               # Settings tab + components (connection, field mapping, timekeep)
 ├── file_operations/        # File read/write for issue notes
@@ -75,13 +83,40 @@ src/
 | `batch-fetch-issues-jira`       | Batch Fetch Issues by JQL                |
 | `add-comment-jira`              | Add comment to Jira                      |
 | `rebuild-issue-cache`           | Rebuild issue file cache from filesystem |
+| `create-jira-kanban`            | Create Jira Kanban                       |
 
 ## Cache system
 
-- In-memory `Map<string, string>` in `JiraPlugin` instance
-- Persisted in `settings.issueKeyToFilePathCache`
-- Vault event listeners for maintenance: `rename` updates path, `delete` removes entry
-- `rebuildCache()` scans issues folder, reads frontmatter `key` fields
+Ordinary import/API/worklog/statistics contracts and tests:
+[ordinary sync reference](references/ordinary-sync.md). Review checkpoint:
+`specs/001-kanban-board/review-remediation-20261129.md`.
+
+- Owners: `src/main.ts` lifecycle/persistence; `src/tools/cacheUtils.ts` scope keys,
+  provenance and rebuild; `src/file_operations/getIssue.ts` lookup/write checks.
+- `settings.issueKeyToFilePathCache` retains old strings; new keys encode captured
+  connection ID/base/account/API/key, with `{path,ctime}` values. These durable exact
+  file stamps are necessary because the default template has no canonical `self`.
+  Strings are hints, not ownership; legacy raw-key entries require current provenance
+  verification even for scoped lookup. Every write revalidates identity.
+- Getters return paths for the captured scope (or active scope for settings controls).
+  New stamped entries publish after serialized save. Rename/delete update every
+  matching account scope and folder descendants. Rebuild clears derived strings but
+  preserves stamps—including changed/unavailable accounts—so it cannot reassign notes.
+- Existing stamped ownership overrides new automatic inference; wrong key, replacement
+  ctime, conflicting canonical `self`, changed account/base, duplicate or ambiguous
+  notes block. Legacy canonical `self` can identify a unique configured server;
+  display `link`/`openLink` are fallbacks, not overrides of canonical REST identity.
+- `src/commands/getIssue.ts` passes its pre-GET captured context through lookup,
+  mapping and cache save. Ordinary writer scope guards preserve the existing
+  `processFrontMatter`/body/observer lifecycle; strict board refresh keeps its own mode.
+  Explicit current-note recovery can use exact account/path/ctime evidence from the
+  existing validated pending/outdated readers, never the key cache as cleanup proof.
+- Verification: actual functions in
+  `tests/__tests__/file_operations/scopedImport.test.ts`; native ordinary command:
+  `bash tests/e2e/run-board.sh --suite ordinary-import`. Default/all discovers it too.
+  Batch import captures the same context before search and retains it across all
+  pages and writes. Native review extends this with real JQL, worklog date validation
+  and statistics settings persistence: `--suite ordinary-import,ordinary-review`.
 
 ## Localization
 
@@ -92,9 +127,80 @@ src/
 ## Field mapping system
 
 - User-defined JS arrow-functions stored as strings in `fieldMappingsStrings`
-- Validated via `acorn` parser, evaluated via `new Function()` with sandboxed context
+- Validated via `acorn`, compiled once with `new Function()` and helper context;
+  configured expressions are trusted JS, **not a sandbox** or deadline-limited preview.
+- `mappingFunctionIdentity` in `src/tools/convertFunctionString.ts` identifies the
+  actual expression and direction (including validation-disabled expressions).
+  Never fingerprint compiled wrappers with `toString()`. Runtime errors propagate
+  to callers; strict board refresh aborts the entire note projection on conversion errors.
 - Helpers available: `jiraToMarkdown`, `markdownToJira`, `markdownToAdf`, `adfToMarkdown`, `JSON`, `Math`, `Date`
 - Built-in mappings in `src/default/obsidianJiraFieldsMapping.ts`
+- Built-in user mappings use API v2 `name` / API v3 `accountId`; null users are empty.
+  Saved/custom mappings remain authoritative, including saved copies of old defaults.
+
+## Styles
+
+Documentation: `docs/kanban_en.md` / `docs/kanban_ru.md` own the detailed user guides;
+`docs/kanban.md` is the stable bilingual index, README owns the short overview.
+General guides: `docs/how_to_en.md` / `docs/how_to_ru.md`. Verify command labels
+against registration plus source locales (`quick-create.action` is **Create Jira
+Kanban**), not historical test/skill names. Ordinary imports fall back to
+`src/default/defaultTemplate.ts`; mappings are trusted JavaScript, not TypeScript
+or a sandbox. Basic auth uses the Email field/API token; do not present OAuth scopes
+as universal PAT requirements. The shallow documentation consistency checkpoint is
+in `specs/001-kanban-board/publication-docs-20261130.md`.
+The maintainer selected **1.8.0**: package/manifest and the new `versions.json`
+entry agree on 1.8.0 / minimum Obsidian 1.10.1. Historical 1.0.0 → 1.7.5 is preserved.
+This is an unpublished candidate; version selection does not authorize a tag/release.
+Verified payload: `tmp/release-1.8.0-20261130/artifacts`; record:
+`runtime-manifest.json` there in its parent. Main/CSS match the previously accepted
+candidate; only the manifest differs. Working-vault installation is blocked while
+Obsidian is open; resume automatically once closed, without asking permission again.
+Showcase generator: `tests/e2e/docs/kanban-showcase.mjs`, launched through
+`tests/e2e/run-docs-showcase.sh` using the existing isolated native infrastructure.
+It generates fictional explicitly bound Cloud-mode notes and a Base with board/table
+views; no Jira requests are needed. Reload after selecting English to align host
+and plugin locales. Captures/evidence: `docs/testing/kanban-showcase-20261130.md`;
+reuse decision: `specs/001-kanban-board/publication-docs-20261130.md`.
+Use real isolated Obsidian rendering, not prototype HTML; never expose working
+notes/accounts or label an unreleased feature as already published. The demo proves
+presentation, not live Jira acceptance; the table view is configured, not UI-verified.
+
+- Edit `src/styles/index.css`'s ordered modules, never generated root `styles.css`.
+  `esbuild.config.mjs` bundles/lowers nesting for Chrome 95/Safari 15 into one stylesheet.
+- Component owners/callers: `src/styles/README.md`. Settings, mappings, JSON, reports,
+  JQL, cards, drag, creation, dialogs, timers and editor styles have their own modules.
+  Adaptations live with their component; only the scoped cross-component motion
+  policy is shared in `src/styles/motion.css`. No legacy/presentation/accessibility
+  monoliths, full-language highlight palette or per-view stylesheet injection.
+- New CSS requires real-host inspection after the last edit, including independently
+  opened dialogs, drag portals, foreign class isolation and narrow/light/dark states.
+
+## Retired paths and source guards
+
+- Path-by-path decisions/evidence: `specs/001-kanban-board/legacy-path-cleanup.md`.
+  Spike implementation/runner and cancelled board migration writer are retired.
+  Do not recreate them from historical specs. V1 read/settings/recovery remains active.
+- Seven reused hierarchy fixtures live in `tests/e2e/fixtures/board/hierarchy/`;
+  generated dataset/key names remain stable for compatibility assertions.
+- `kanbanViewBackups` is optional opaque existing data, not a seeded store or active
+  writer. Preserve it on unrelated saves, including unknown schemas.
+- TypeScript is non-emitting (`tsconfig.json`). Only the authored localization
+  compiler/validator are `.js` under `src/`; stale side-by-side emits can mask deleted
+  TS modules. `tests/__tests__/kanban/sourceLayout.test.ts` enforces this and verifies
+  product module reachability, with an explicit type-only exception list.
+- Production native default/all runs compatibility cases + discovered V2 suites.
+  `tests/e2e/run-board.sh` creates a fresh vault/profile per suite; explicit comma
+  selections intentionally share a host. `tests/e2e/run-isolated.sh` retains evidence
+  in the original checkout's `tmp/` rather than its deleted throwaway copy.
+  Large-board assertions check complete model membership with bounded rendered cards,
+  not the obsolete requirement that every source note has a DOM card at once.
+  Wait for fresh fixture indexing; preserve operation performance deadlines.
+  CDP wait regressions: `node --test tests/e2e/cdp-client.test.mjs`. Native hidden
+  measuring selects are not user options; select accessible controls explicitly.
+  Current acceptance: `docs/testing/legacy-path-cleanup-20261129.md`.
+  Approved prototype reference is separate: `bash tests/e2e/run-prototype-review.sh`.
+  Retired research commands are historical evidence, not current entry points.
 
 ## Indicator system
 
@@ -118,11 +224,26 @@ yarn run test:int         # API integration tests
 
 ## Pre-commit hooks (husky)
 
-Currently runs `node check-version.js` — validates version consistency across files.
+`node check-version.js` guards staged TS changes without a staged manifest version
+change; it does not check the compatibility map. The hook also runs format/lint-fix/
+tests/build/locales; do not invoke commit hooks merely to inspect metadata.
 
 ## Versioning
 
+- Release owners: `.github/workflows/check.yml` verifies master/testing/PRs;
+  `.github/workflows/release.yml` builds tag pushes and creates a **draft** with
+  main/manifest/CSS. Compile ignored locales before validation, use explicit
+  contents:write for draft creation and validate tag/package/manifest/compatibility
+  equality. Both workflows run the existing builtin-provenance/CDP Node regressions.
+  Download/hash-check CI assets against accepted builds before publishing; include
+  the fictional `docs/images/kanban-cloud.png` in 1.8.0 notes/attachments.
+- The actual default branch is **master**, confirmed by the maintainer; no main
+  branch rename is requested. Session authorization covers pushing and publishing
+  1.8.0, not blanket future remote writes. Keep user-owned
+  `specs/003-scheduled-jql-refresh/` outside this release commit.
 - `yarn run version` bumps via `version-bump.mjs` (syncs `package.json` → `manifest.json` + `versions.json`)
+- That wrapper stages metadata; for an authorized metadata-only change with no Git
+  staging, update package then use `npm_package_version=<version> yarn node version-bump.mjs`.
 - GitHub release tag = version string (no leading `v`)
 - Attach: `main.js`, `manifest.json`, `styles.css` (if present)
 
@@ -131,4 +252,7 @@ Currently runs `node check-version.js` — validates version consistency across 
 - `yarn run test` — Vitest, config at `tests/vitest.config.ts`
 - `yarn run test:int` — API integration tests at `tests/__tests__/api/`
 - Kanban preview: `bash tests/e2e/open-v2-preview.sh`; always creates a fresh offline vault/profile.
-- Deploying `main.js`, `manifest.json`, `styles.css` to a working vault requires explicit permission.
+- The maintainer has granted standing permission to deploy verified `jira-sync` runtime
+  artifacts to `dev` and `r-vision` without repeated confirmation. Follow the standing
+  deployment safeguards in [the Kanban reference](references/kanban.md).
+  Other deployment targets still require explicit permission.

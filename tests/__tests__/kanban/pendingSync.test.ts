@@ -386,7 +386,7 @@ describe('real normal sync fetch → normal writer → observer evidence', () =>
 			await writer(file, fn);
 			h.settings.connections[0].apiToken = 'replacement-account-token';
 		});
-		await fetchAndOpenIssue(h.plugin, file, ref.issueKey);
+		await expect(fetchAndOpenIssue(h.plugin, file, ref.issueKey)).rejects.toThrow('connection-changed');
 		expect(h.store.outdated()).toHaveLength(1);
 		h.dispose();
 	});

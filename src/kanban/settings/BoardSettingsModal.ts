@@ -13,6 +13,7 @@ import { JiraBindingsEditor } from './JiraBindingsEditor';
 import { RoutingEditor } from './RoutingEditor';
 import { routingDraftError, type RoutingMetadataV2 } from './routingDraft';
 import { useTranslations } from '../../localization/translator';
+import type { NativeFieldKind } from '../fieldPresentation';
 
 const t = useTranslations('kanban').t;
 export interface BoardSettingsContextV2 {
@@ -22,12 +23,17 @@ export interface BoardSettingsContextV2 {
 	cards: readonly CardSnapshot[];
 	connections: readonly { connectionId: string; name: string }[];
 	connectionSuggestions?: ReadonlyMap<string, string>;
+	currentConnectionSuggestions?: () => ReadonlyMap<string, string>;
 	readRoutingMetadata?: (path: string, ctime: number, connectionId: string) => Promise<RoutingMetadataV2>;
 	defaults?: KanbanDefaultsV1;
 	issuesFolder?: string;
 	templatePath?: string;
 	nativePropertyOrder?: readonly string[];
-	layout?: { properties: readonly string[]; sample?: CardSnapshot };
+	layout?: {
+		properties: readonly string[];
+		sample?: CardSnapshot;
+		propertyKinds?: ReadonlyMap<string, NativeFieldKind>;
+	};
 	apply(draft: BoardConfigV2): Promise<BoardDraftSaveResultV2>;
 	refresh(): Promise<BoardDraftSaveResultV2 | null>;
 }
@@ -64,6 +70,7 @@ export class BoardSettingsModal extends Modal {
 				draft: presentationDraft,
 				properties: this.context.layout?.properties ?? [],
 				sample: this.context.layout?.sample,
+				propertyKinds: this.context.layout?.propertyKinds,
 				onChange: () => columnsEditor?.refreshAppearance(),
 			}),
 		);
@@ -155,6 +162,7 @@ export class BoardSettingsModal extends Modal {
 						this.context.cards,
 						this.context.connections,
 						this.context.connectionSuggestions,
+						this.context.currentConnectionSuggestions,
 					),
 				).el,
 			);

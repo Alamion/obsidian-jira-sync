@@ -8,6 +8,7 @@ export function isSuppressedDragClick(card: Element): boolean {
 
 export const DRAG_HANDLE = '.jira-kanban-drag-handle';
 export const DRAG_CONTROLS = 'a,button,input,select,textarea,[role="button"],[contenteditable="true"]';
+export type DropInsertion = { path: string; side: 'before' | 'after' } | { atStart: true };
 interface DragOptions {
 	wholeCard?: boolean;
 	position?: {
@@ -18,12 +19,7 @@ interface DragOptions {
 	generation(): number;
 	canDrag(path: string): boolean;
 	preflight(path: string, publish: (permissions: TargetPermission[]) => void): Promise<TargetPermission[]>;
-	drop(
-		path: string,
-		columnId: string,
-		generation: number,
-		insertion?: { path: string; side: 'before' | 'after' },
-	): void;
+	drop(path: string, columnId: string, generation: number, insertion?: DropInsertion): void;
 	permissions(permissions: TargetPermission[]): void;
 	settled?(): void;
 }
@@ -271,6 +267,7 @@ export class BoardDrag {
 		)
 			return false;
 		if (session.position && zone === session.parent) {
+			if (zone.parentElement?.classList.contains('is-collapsed')) return false;
 			const nested = hit.closest('.jira-kanban-children');
 			return !nested || nested === zone;
 		}
@@ -289,7 +286,7 @@ export class BoardDrag {
 		// at dispatch; this provisional DOM permission never authorizes a write.
 		return permission?.state === 'allowed' || (!!this.options.wholeCard && permission?.state === 'checking');
 	}
-	/** Hover and release share the same visible, expanded column lane; never snap across a gap. */
+	/** Hover and release share the same visible column lane; never snap across a gap. */
 	private targetZone(hit: Element): HTMLElement | null {
 		if (!this.root.contains(hit)) return null;
 		const nested = hit.closest<HTMLElement>('.jira-kanban-children');
@@ -305,7 +302,11 @@ export class BoardDrag {
 					return x >= rect.left && x < rect.right && y >= rect.top && y < board.bottom;
 				}) ?? null;
 		}
-		if (!column || !this.root.contains(column) || column.classList.contains('is-collapsed')) return null;
+		if (!column || !this.root.contains(column)) return null;
+		if (column.classList.contains('is-collapsed'))
+			return this.options.wholeCard && column.contains(hit)
+				? column.querySelector<HTMLElement>(':scope > .jira-kanban-column-body')
+				: null;
 		return column.querySelector<HTMLElement>(':scope > .jira-kanban-column-body:not([hidden])');
 	}
 	private paintTarget(hit: Element): void {
@@ -334,7 +335,8 @@ export class BoardDrag {
 	private paintInsertion(zone: HTMLElement | null): void {
 		this.insertionPreview?.remove();
 		this.insertionPreview = null;
-		if (!zone || !this.options.position || !this.point) return;
+		if (!zone || zone.parentElement?.classList.contains('is-collapsed') || !this.options.position || !this.point)
+			return;
 		if (zone !== this.session?.parent && !this.options.position.crossColumn?.(this.session!.path)) return;
 		const insertion = this.insertion(zone, this.point.clientY);
 		const anchor =
@@ -392,14 +394,16 @@ export class BoardDrag {
 		const allowed = !!destination && this.accept(destination, hit);
 		const id = destination?.parentElement?.dataset.columnId;
 		y ??= this.point?.clientY;
-		const crossInsertion =
-			allowed &&
-			destination &&
-			destination !== session.parent &&
-			y !== undefined &&
-			this.options.position?.crossColumn?.(session.path)
-				? this.insertion(destination, y)
-				: null;
+		const crossInsertion: DropInsertion | null =
+			allowed && destination?.parentElement?.classList.contains('is-collapsed')
+				? { atStart: true }
+				: allowed &&
+					  destination &&
+					  destination !== session.parent &&
+					  y !== undefined &&
+					  this.options.position?.crossColumn?.(session.path)
+					? this.insertion(destination, y)
+					: null;
 		let position: { path: string; side: 'before' | 'after' } | null = null;
 		if (allowed && session.position && destination === session.parent) {
 			if (y !== undefined) {

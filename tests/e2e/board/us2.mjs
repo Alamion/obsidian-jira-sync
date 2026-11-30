@@ -138,7 +138,7 @@ export async function run(h, { jiraOrigin }) {
 	await h.click(`${card} [data-action="move-to"]`);
 	assert.equal((await opens()).length, 0);
 	await h.waitFor(`document.querySelector('.modal-container .modal')`);
-	await h.click('.modal-container .modal-close-button');
+	await h.click('.modal > :is(.modal-close-button,.modal-header-button)');
 	await h.waitFor(`!document.querySelector('.modal-container .modal')`);
 	await h.click(`${card} .jira-kanban-summary`);
 	await h.waitFor(`app.workspace.getActiveFile()?.path === ${JSON.stringify(path)}`);

@@ -1,6 +1,6 @@
 import { Component, Setting, setIcon } from 'obsidian';
 import type { ColumnPresentationV2 } from '../../interfaces/kanban';
-import { contrastRatio } from '../config/columnPresentation';
+import { contrastRatio, cssHex } from '../config/columnPresentation';
 import { useTranslations } from '../../localization/translator';
 import { addWidthControl } from './widthControl';
 
@@ -52,17 +52,6 @@ export class ColumnAppearanceEditor extends Component {
 			resets = new Map<keyof ColumnPresentationV2, { setDisabled(disabled: boolean): unknown }>();
 		const inherited = (key: keyof ColumnPresentationV2): boolean =>
 			!Object.prototype.hasOwnProperty.call(this.options.overrides(), key);
-		const cssHex = (color: string): string => {
-			if (/^#[a-f\d]{6}$/i.test(color)) return color;
-			const rgb = color.match(/^rgba?\(\s*(\d+)[, ]+\s*(\d+)[, ]+\s*(\d+)/);
-			return rgb
-				? '#' +
-						rgb
-							.slice(1)
-							.map((value) => Number(value).toString(16).padStart(2, '0'))
-							.join('')
-				: '';
-		};
 		const update = (): void => {
 			const value = this.options.effective();
 			preview.style.width = `${value.width}px`;

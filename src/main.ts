@@ -14,17 +14,28 @@ import {
 	registerBatchFetchIssuesCommand,
 	registerAddCommentCommand,
 	registerRebuildCacheCommand,
+	registerCreateKanbanBoardCommand,
 } from './commands';
 import { transform_string_to_functions_mappings } from './tools/convertFunctionString';
 import { createJiraSyncExtension } from './postprocessing/livePreview';
 import { hideJiraPointersReading } from './postprocessing/reading';
-import { buildCacheFromFilesystem } from './tools/cacheUtils';
+import {
+	buildCacheFromFilesystem,
+	currentIssueContext,
+	issueCachePath,
+	issueKeyInCacheScope,
+	noteIssueResolution,
+	scopedIssueCacheKey,
+} from './tools/cacheUtils';
+import type { RequestContext } from './interfaces/kanban';
+import { resolveContextConnection } from './tools/kanbanConnection';
 import { checkMigrateSettings } from './tools/migrateSettings';
 import { registerKanbanView } from './kanban/registerKanbanView';
 import type { KanbanAvailability } from './kanban/registerKanbanView';
 import { getPropertyOwnership, type PropertyOwnershipCoordinator } from './kanban/moves/propertyOwnership';
 import { KanbanDefaultsStore } from './kanban/config/defaultsStore';
 import { getLocalMoveService, type LocalMoveService } from './kanban/moves/localMoveService';
+import { KanbanBoardCreator } from './kanban/creation/createBoard';
 
 export default class JiraPlugin extends Plugin {
 	settings!: JiraSettingsInterface;
@@ -32,6 +43,7 @@ export default class JiraPlugin extends Plugin {
 	propertyOwnership!: PropertyOwnershipCoordinator;
 	localMoves!: LocalMoveService;
 	kanbanAvailability: KanbanAvailability = { available: false, reason: 'waiting' };
+	kanbanBoardCreator!: KanbanBoardCreator;
 	private settingsSaveChain: Promise<void> = Promise.resolve();
 	readonly kanbanDefaultsStore = new KanbanDefaultsStore({
 		settings: () => this.settings,
@@ -42,7 +54,7 @@ export default class JiraPlugin extends Plugin {
 	});
 
 	// In-memory cache for instant access during synchronization
-	private issueKeyToFilePathCache: Map<string, string> = new Map();
+	private issueKeyToFilePathCache: Map<string, string | { path: string; ctime: number }> = new Map();
 
 	async onload() {
 		await this.loadSettings();
@@ -78,6 +90,9 @@ export default class JiraPlugin extends Plugin {
 		this.addSettingTab(new JiraSettingTab(this.app, this));
 
 		this.kanbanAvailability = registerKanbanView(this);
+		this.kanbanBoardCreator = new KanbanBoardCreator(this.app, () => this.kanbanAvailability.available);
+		this.register(() => this.kanbanBoardCreator.dispose());
+		registerCreateKanbanBoardCommand(this);
 
 		// Handle Reading mode (post-processor for rendered markdown)
 		this.registerMarkdownPostProcessor(hideJiraPointersReading());
@@ -146,12 +161,29 @@ export default class JiraPlugin extends Plugin {
 		});
 	}
 
-	getAllIssueKeysMap(): Map<string, string> {
-		return this.issueKeyToFilePathCache;
+	getAllIssueKeysMap(context?: RequestContext): Map<string, string> {
+		if (!context && !this.getCurrentConnection()) return new Map();
+		context ??= currentIssueContext(this);
+		resolveContextConnection(this.settings.connections, context);
+		const scoped = new Map<string, string>();
+		for (const [key, entry] of this.issueKeyToFilePathCache) {
+			const issueKey = issueKeyInCacheScope(key, context);
+			const path = issueCachePath(entry);
+			if (issueKey && path) scoped.set(issueKey, path);
+			else if (path) {
+				const file = this.app.vault.getFileByPath(path);
+				const fm = file && this.app.metadataCache.getFileCache(file)?.frontmatter;
+				if (!file || fm?.key !== key) continue;
+				const resolved = noteIssueResolution(this, file, fm);
+				if (resolved.kind === 'resolved' && resolved.issueRef.connectionId === context.connectionId)
+					scoped.set(key, path);
+			}
+		}
+		return scoped;
 	}
 
-	getFilePathForIssueKey(issueKey: string): string | undefined {
-		return this.issueKeyToFilePathCache.get(issueKey);
+	getFilePathForIssueKey(issueKey: string, context?: RequestContext): string | undefined {
+		return this.getAllIssueKeysMap(context).get(issueKey);
 	}
 
 	getCurrentConnection(): ConnectionSettingsInterface | null {
@@ -161,26 +193,40 @@ export default class JiraPlugin extends Plugin {
 		return this.settings.connections[this.settings.currentConnectionIndex];
 	}
 
-	async setFilePathForIssueKey(issueKey: string, filePath: string) {
-		this.issueKeyToFilePathCache.set(issueKey, filePath);
-		this.settings.issueKeyToFilePathCache[issueKey] = filePath;
-		await this.saveSettings();
+	async setFilePathForIssueKey(issueKey: string, filePath: string, context = currentIssueContext(this)) {
+		resolveContextConnection(this.settings.connections, context);
+		const key = scopedIssueCacheKey(context, issueKey);
+		const file = this.app.vault.getFileByPath(filePath);
+		const entry = file ? { path: filePath, ctime: file.stat.ctime } : filePath;
+		await this.saveSettings((settings) => {
+			resolveContextConnection(settings.connections, context);
+			return { issueKeyToFilePathCache: { ...settings.issueKeyToFilePathCache, [key]: entry } };
+		});
+		this.issueKeyToFilePathCache.set(key, entry);
 	}
 
-	async removeIssueKeyFromCache(issueKey: string) {
-		this.issueKeyToFilePathCache.delete(issueKey);
-		delete this.settings.issueKeyToFilePathCache[issueKey];
+	async removeIssueKeyFromCache(issueKey: string, context = currentIssueContext(this)) {
+		const key = scopedIssueCacheKey(context, issueKey);
+		this.issueKeyToFilePathCache.delete(key);
+		delete this.settings.issueKeyToFilePathCache[key];
 		await this.saveSettings();
 	}
 
 	async clearCache() {
-		this.issueKeyToFilePathCache.clear();
-		this.settings.issueKeyToFilePathCache = {};
-		await this.saveSettings();
+		// Scoped creation stamps are identity evidence, not disposable lookup hints.
+		let retained: JiraSettingsInterface['issueKeyToFilePathCache'] = {};
+		await this.saveSettings((settings) => {
+			retained = Object.fromEntries(
+				Object.entries(settings.issueKeyToFilePathCache).filter(
+					([, entry]) => typeof entry === 'object' && entry !== null,
+				),
+			);
+			return { issueKeyToFilePathCache: retained };
+		});
+		this.issueKeyToFilePathCache = new Map(Object.entries(retained));
 	}
 
 	async rebuildCache() {
-		await this.clearCache();
 		await buildCacheFromFilesystem(this);
 	}
 
@@ -188,25 +234,34 @@ export default class JiraPlugin extends Plugin {
 		// Handle file renames
 		this.registerEvent(
 			this.app.vault.on('rename', async (file, oldPath) => {
-				for (const [issueKey, cachedPath] of this.issueKeyToFilePathCache.entries()) {
-					if (cachedPath === oldPath) {
-						await this.setFilePathForIssueKey(issueKey, file.path);
-						break;
-					}
-				}
+				await this.updateCachedPaths(oldPath, file.path);
 			}),
 		);
 
 		// Handle file deletions
 		this.registerEvent(
 			this.app.vault.on('delete', async (file) => {
-				for (const [issueKey, cachedPath] of this.issueKeyToFilePathCache.entries()) {
-					if (cachedPath === file.path) {
-						await this.removeIssueKeyFromCache(issueKey);
-						break;
-					}
-				}
+				await this.updateCachedPaths(file.path);
 			}),
 		);
+	}
+	private async updateCachedPaths(oldPath: string, newPath?: string): Promise<void> {
+		let changed = false;
+		for (const [key, entry] of this.issueKeyToFilePathCache) {
+			const path = issueCachePath(entry);
+			if (!path) continue;
+			if (path !== oldPath && !path.startsWith(oldPath + '/')) continue;
+			if (newPath !== undefined) {
+				const replacement = newPath + path.slice(oldPath.length);
+				const updated = typeof entry === 'string' ? replacement : { ...entry, path: replacement };
+				this.issueKeyToFilePathCache.set(key, updated);
+				this.settings.issueKeyToFilePathCache[key] = updated;
+			} else {
+				this.issueKeyToFilePathCache.delete(key);
+				delete this.settings.issueKeyToFilePathCache[key];
+			}
+			changed = true;
+		}
+		if (changed) await this.saveSettings();
 	}
 }

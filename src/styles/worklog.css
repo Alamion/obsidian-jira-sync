@@ -1,0 +1,6 @@
+/* Owner: worklog. See src/styles/README.md for callers and cascade. */
+:where(.jira-sync-worklog) {
+	.work-description-container textarea {
+		width: 100%;
+	}
+}

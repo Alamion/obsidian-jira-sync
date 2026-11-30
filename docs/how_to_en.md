@@ -1,5 +1,7 @@
 The functionality of the plugin can be divided into several parts.
 
+For Kanban in 1.8.0+, see the [board setup and customization guide](kanban_en.md).
+
 ### Basic Functionality
 
 For basic functionality, it is enough to specify Jira credentials and the folder for created tasks.
@@ -8,14 +10,19 @@ For basic functionality, it is enough to specify Jira credentials and the folder
 The plugin supports three authentication methods:
 
 - **Bearer Token (PAT)** - Personal Access Token authentication
-- **Basic Auth (Username + PAT)** - Username with Personal Access Token
-- **Session Cookie (Username + Password)** - Traditional username and password authentication
+- **Basic Auth (Email + API token)** - the connection's Email field and API token
+- **Session Cookie (Username + Password)** - username/password sign-in through a supported Jira session endpoint
 
-**Important Note for Auth Keys**: If using Personal Access Token authentication, the `write:jira-work` and `read:jira-work` scopes are essential for the plugin to function properly.
+Choose the method supported by your Jira deployment and token type; they are not
+interchangeable. Token scopes and Jira project permissions must allow the operations
+you use. The plugin sends Basic/Bearer headers or a session cookie; it does not
+implement an OAuth authorization flow.
 
 When running `Get issue from Jira with custom key`, the command will download the latest tasks from Jira and save them in the specified folder.
 
-Without a template, such a page will be completely empty except for its title, so using a template is highly recommended. The template is used only when creating a new page.
+If no custom template is configured, new issue notes use the built-in template with
+basic frontmatter, a Timekeep block and a description marker. A custom template
+controls newly created notes; changing it does not rewrite existing note layouts.
 
 #### Template
 
@@ -76,11 +83,14 @@ Some description
 `jira-sync-end`.
 ```
 
-An example can be found in [[docs/template_example]].
+An example can be found in [the template example](template_example.md).
 
-It is highly recommended to specify the following basic values in the template's formatter: `key` - the Jira task ID used for updates, `summary` - the Jira task title, and `status` - the current status of the task in Jira.
+Include these basic frontmatter properties: `key` (the Jira issue key used for updates),
+`summary` (the issue title) and `status` (the current Jira status).
 
-The formatter takes priority and will overwrite file content values when updating a task in Jira if a field's value is present in both as formatter saves initial format of value and when putting it in body we parse it to string.
+When a field occurs in both frontmatter and body markers, the frontmatter value
+takes precedence in the data sent to Jira. Frontmatter can preserve typed values,
+whereas marker content is text.
 
 Not all fields are predefined, and some may need adjustments. To add any custom nonusual fields, features of their representation in .md format and how to update their info in Jira, refer to the advanced usage section below.
 
@@ -90,13 +100,15 @@ Currently, the plugin provides the following commands:
 
 - `Get issue from Jira with custom key` - allows creating a file in the configured folder that imports information from Jira using a manually specified ID.
 - `Batch Fetch Issues by JQL` - allows mass issue import from Jira using a JQL query.
-- `Get current issue from Jira` - allows updating the active file if its formatter contains a `key` (the Jira task ID).
-- `Update issue in Jira` - allows updating the information from the file in Jira using the key specified in the formatter. Some system fields (e.g., `status`) cannot be changed this way and have dedicated commands.
-- `Create issue in Jira` - allows creating a new task in Jira. The formatter must include `summary` (task title) and optionally `project` and `issuetype` (the latter two can be selected from existing options during creation).
-- `Update work log in Jira manually` - enables manual time tracking for a task. Currently, this is not reflected in the file, but it will be available in future updates.
-- `Update work log in Jira by batch` - enables batch time tracking. If the formatter contains `jira_worklog_batch`, a batch of data from `jira_worklog_batch` will be sent, updating each listed entity.
+- `Get current issue from Jira` - updates the active issue note using its `key` and verified connection ownership.
+- `Update issue in Jira` - sends mapped note values to Jira using its issue key. Some system fields (e.g., `status`) require dedicated commands.
+- `Create issue in Jira` - creates an issue from note values. Include `summary`; `project` and `issuetype` can be supplied or selected during creation.
+- `Update work log in Jira manually` - submits the entered duration, date and comment to Jira; it does not add a local tracker entry.
+- `Update work log in Jira by batch` - submits worklogs supplied in `jira_worklog_batch` as an array or JSON string.
 - `Update issue status in Jira` - allows updating a task's status by selecting one of the available options.
 - `Add comment to Jira` - allows adding a comment to the current task in Jira.
+- `Rebuild issue file cache from filesystem` - rebuilds note lookup hints while preserving verified ownership information.
+- `Create Jira Kanban` - creates a native Bases board (1.8.0+; requires Bases).
 
 ### Advanced Usage
 
@@ -105,9 +117,14 @@ Currently, the plugin provides the following commands:
 In the settings, you can configure custom mapping for any additional fields received from Jira. To do this:
 
 - Configure how information is sent to Jira (e.g., with the `null` function, the field will be ignored).
-- Define how it is received from Jira (e.g., `issue.fields.creator.name` will retrieve the creator's name instead of the entire object with related data).
+- Define how it is received from Jira (e.g., `issue.fields.creator?.displayName ?? ""` retrieves a display name for a separate readable property).
 
-Similarly, you can configure the `progressPercentage` shown in the example. This field does not exist in the response, but it can be "assembled" from the existing `progress` field: `issue.fields.progress.total ? 100 * issue.fields.progress.progress / issue.fields.progress.total : 0`. As seen in the syntax, mapping uses a simplified TypeScript format.
+Similarly, you can configure a derived `progressPercentage` property using
+`issue.fields.progress.total ? 100 * issue.fields.progress.progress / issue.fields.progress.total : 0`.
+Mappings use JavaScript expressions or arrow functions, not TypeScript syntax.
+They are trusted executable code, not a sandbox; only use expressions you understand.
+Cloud user identity uses `accountId`; Server/Data Center mappings commonly use `name`.
+Use a separate display-name property when needed rather than replacing the identity.
 
 Additionally, you can use some of the built-in functions:
 

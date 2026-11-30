@@ -6,12 +6,12 @@ import { ConnectionSettingsComponent } from '../../../src/settings/components/Co
 import { checkMigrateSettings, createConnectionId, isSupportedKanbanStore } from '../../../src/tools/migrateSettings';
 import type { OutdatedStatusDiagnosticV1, PendingKanbanSyncV1 } from '../../../src/interfaces/kanban';
 import { readLocalStageRegistry } from '../../../src/kanban/config/settingsState';
+import { currentIssueContext, scopedIssueCacheKey } from '../../../src/tools/cacheUtils';
 
 vi.mock('../../../src/settings/JiraSettingTab', () => ({ JiraSettingTab: class {} }));
 vi.mock('../../../src/commands', () => ({}));
 vi.mock('../../../src/postprocessing/livePreview', () => ({ createJiraSyncExtension: vi.fn() }));
 vi.mock('../../../src/postprocessing/reading', () => ({ hideJiraPointersReading: vi.fn() }));
-vi.mock('../../../src/spike/kanbanSpike', () => ({ registerKanbanSpike: vi.fn() }));
 
 const pending: PendingKanbanSyncV1 = {
 	operationId: 'move-1',
@@ -123,13 +123,13 @@ afterEach(() => {
 });
 
 describe('additive Kanban settings normalization', () => {
-	it('adds only genuinely absent V2 defaults/ownership/backups and preserves opaque data through unrelated saves', async () => {
+	it('adds only active defaults/ownership, never seeds cancelled migration backups, and preserves old opaque data on saves', async () => {
 		const data = legacySettings();
 		for (const key of ['kanbanDefaults', 'localStageProperties', 'kanbanViewBackups']) delete data[key];
 		const normalized = checkMigrateSettings(data).result;
 		expect(normalized.kanbanDefaults).toEqual({ schemaVersion: 1, presentation: {} });
 		expect(normalized.localStageProperties).toEqual({ schemaVersion: 1, properties: {} });
-		expect(normalized.kanbanViewBackups).toEqual({ schemaVersion: 1, entries: [] });
+		expect(normalized).not.toHaveProperty('kanbanViewBackups');
 		const opaque = { schemaVersion: 99, properties: { secretShape: [1, 2] }, extension: 'preserve' };
 		const x = harness({
 			...normalized,
@@ -288,7 +288,10 @@ describe('additive Kanban settings normalization', () => {
 		expect(disk().outdatedKanbanStatus).toEqual({ schemaVersion: 1, entries: [diagnostic] });
 		expect(disk().connections[1].sessionCookie).toBe('new-session');
 		expect(disk().global.templatePath).toBe('templates/new.md');
-		expect(disk().issueKeyToFilePathCache).toEqual({ 'BOARD-1': 'issues/one.md', 'BOARD-2': 'issues/two.md' });
+		expect(disk().issueKeyToFilePathCache).toEqual({
+			'BOARD-1': 'issues/one.md',
+			[scopedIssueCacheKey(currentIssueContext(plugin), 'BOARD-2')]: 'issues/two.md',
+		});
 		expect(plugin.getFilePathForIssueKey('BOARD-2')).toBe('issues/two.md');
 		await plugin.loadSettings();
 		expect(plugin.settings.pendingKanbanSync).toEqual(disk().pendingKanbanSync);

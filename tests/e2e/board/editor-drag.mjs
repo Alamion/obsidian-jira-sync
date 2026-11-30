@@ -34,6 +34,15 @@ export async function dragEditor(h, sourceSelector, targetSelector, inspect) {
 			buttons: 1,
 		});
 		const data = await intercepted;
+		// Default-host dialogs may need scrolling between the source and target.
+		// Do not deliver dragOver to an offscreen stale coordinate after native scrolling.
+		await h.evaluate(
+			`document.querySelector(${JSON.stringify(targetSelector)}).scrollIntoView({block:'nearest',behavior:'instant'})`,
+		);
+		await h.evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
+		points.to = await h.evaluate(
+			`(()=>{const b=document.querySelector(${JSON.stringify(targetSelector)}).getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+5}})()`,
+		);
 		for (const type of ['dragEnter', 'dragOver'])
 			await h.client.send('Input.dispatchDragEvent', { type, ...points.to, data });
 		await h.client.send('Input.dispatchDragEvent', { type: 'dragOver', ...points.to, data });

@@ -19,9 +19,19 @@ export async function run(h, { manifest }) {
 	const paths = () =>
 		h.evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(cards)}), el => el.dataset.path).sort()`);
 	const conserved = async (expected) => {
-		await h.waitFor(
-			`(() => { const paths = Array.from(document.querySelectorAll(${JSON.stringify(cards)}), el => el.dataset.path); return paths.length === ${expected.length} && new Set(paths).size === paths.length && ${JSON.stringify(expected)}.every(p => paths.includes(p)); })()`,
-		);
+		try {
+			await h.waitFor(
+				`(() => { const paths = Array.from(document.querySelectorAll(${JSON.stringify(cards)}), el => el.dataset.path); return paths.length === ${expected.length} && new Set(paths).size === paths.length && ${JSON.stringify(expected)}.every(p => paths.includes(p)); })()`,
+			);
+		} catch (error) {
+			const actual = await h.evaluate(`(()=>{const view=app.workspace.activeLeaf.view.controller.view;return {
+				paths:[...document.querySelectorAll(${JSON.stringify(cards)})].map(el=>el.dataset.path),
+				source:view.data?.data?.map(entry=>entry.file.path),
+				model:view.v2?.model?[...view.v2.model.sourcePaths]:null,
+				warning:document.querySelector(${JSON.stringify(board)})?.textContent.slice(0,500)
+			}})()`);
+			throw new Error(error.message + '; conservation state=' + JSON.stringify(actual));
+		}
 		assert.deepEqual(await paths(), [...expected].sort());
 	};
 	const currentBase = 'US1 UI board.base';
@@ -159,12 +169,26 @@ export async function run(h, { manifest }) {
 		`JSON.stringify(Array.from(document.querySelectorAll(${JSON.stringify(`${board} [data-label="Done"] .jira-kanban-card`)}), el => el.dataset.path)) === ${JSON.stringify(JSON.stringify(descending))}`,
 	);
 	h.check('native descending sort is honored inside columns', descending.length > 1);
+	const separateGrouping = await h.evaluate(
+		`!!document.querySelector('.workspace-leaf.mod-active .bases-toolbar-group-menu')`,
+	);
+	const groupControl = separateGrouping
+		? '.menu.bases-toolbar-group-menu .bases-sort-property'
+		: '.menu.bases-toolbar-sort-menu .bases-groupby-container .bases-sort-property';
+	const openSortMenu = async () => {
+		if (!(await h.evaluate(`!!document.querySelector(${JSON.stringify(groupControl)})`)))
+			await h.click(
+				`.workspace-leaf.mod-active .bases-toolbar-${separateGrouping ? 'group' : 'sort'}-menu .text-icon-button`,
+			);
+	};
 	// Grouping lives in the native Sort menu on current hosts.
-	await h.click('.menu.bases-toolbar-sort-menu .bases-groupby-container .bases-sort-property');
+	await openSortMenu();
+	await h.click(groupControl);
 	await clickSuggestion('assignee');
 	await h.waitFor(`document.querySelector(${JSON.stringify(board)})?.dataset.groupProperty === 'note.assignee'`);
 	await conserved(included);
-	await h.click('.menu.bases-toolbar-sort-menu .bases-groupby-container .bases-sort-property');
+	await openSortMenu();
+	await h.click(groupControl);
 	await clickSuggestion('status');
 	await h.waitFor(`document.querySelector(${JSON.stringify(board)})?.dataset.groupProperty === 'note.status'`);
 	await h.client.send('Input.dispatchKeyEvent', {
@@ -228,6 +252,9 @@ export async function run(h, { manifest }) {
 		`document.querySelector(${JSON.stringify(`${board} .jira-kanban-warning`)})?.textContent.includes('groupOrder')`,
 	);
 	await conserved(included);
+	await h.waitFor(
+		`(async()=>!(await app.vault.read(app.vault.getFileByPath(${JSON.stringify(nativeBase)}))).includes('groupOrder:'))()`,
+	);
 	h.check('legacy groupOrder reset warns and restores all paths', true);
 	const invalid = parse(await h.readVault(nativeBase));
 	invalid.views[0].type = 'jira-kanban';
@@ -238,8 +265,15 @@ export async function run(h, { manifest }) {
 	await h.waitFor(
 		`document.querySelector(${JSON.stringify(`${board} .jira-kanban-v2 .jira-kanban-warning`)})?.textContent.includes('configuration')`,
 	);
-	await conserved(included);
-	h.check('invalid configuration warns without dropping cards', true);
+	// A malformed edit is now handled by the fail-closed V2 surface, not the old
+	// V1 fallback renderer. Preserve the complete source, but retire stale cards.
+	assert.equal(await h.evaluate(`document.querySelectorAll(${JSON.stringify(cards)}).length`), 0);
+	const opaquePaths = await h.evaluate(
+		`[...app.workspace.activeLeaf.view.controller.view.v2.snapshot.cards.keys()].sort()`,
+	);
+	assert.deepEqual(opaquePaths, [...included].sort());
+	assert.equal(parse(await h.readVault(nativeBase)).views[0].jiraKanban, '{');
+	h.check('invalid raw configuration retains the full source and opaque bytes while retiring stale V1 cards', true);
 	await h.evaluate(
 		`(async () => { await (app.workspace.openLinkText(${JSON.stringify(currentBase)}, '', false)); return null; })()`,
 	);

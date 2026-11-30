@@ -246,7 +246,7 @@ export async function startFakeJira({
 			return reply(response, 404, { error: 'Unknown control endpoint' });
 		}
 		const match =
-			/^(\/jira-[ab])\/rest\/(?:api\/([23])\/(myself|workflowscheme\/project|workflow\/search|user\/(?:assignable\/search|search)|project(?:\/search|\/\d+\/statuses)?|issue\/createmeta\/\d+\/issuetypes(?:\/\d+)?|issue|issue\/([A-Z][A-Z0-9_]*-\d+)(?:\/(transitions|editmeta))?)|auth\/1\/(session))$/.exec(
+			/^(\/jira-[ab])\/rest\/(?:api\/([23])\/(myself|search(?:\/jql|\/approximate-count)?|workflowscheme\/project|workflow\/search|user\/(?:assignable\/search|search)|project(?:\/search|\/\d+\/statuses)?|issue\/createmeta\/\d+\/issuetypes(?:\/\d+)?|issue|issue\/([A-Z][A-Z0-9_]*-\d+)(?:\/(transitions|editmeta))?)|auth\/1\/(session))$/.exec(
 				url.pathname,
 			);
 		if (!match) {
@@ -306,7 +306,16 @@ export async function startFakeJira({
 			requestedFields: (url.searchParams.get('fields') ?? '')
 				.split(',')
 				.filter((field) =>
-					['status', 'summary', 'priority', 'assignee', 'key', 'customfield_10001'].includes(field),
+					[
+						'*all',
+						'status',
+						'summary',
+						'priority',
+						'assignee',
+						'key',
+						'updated',
+						'customfield_10001',
+					].includes(field),
 				),
 			...((method === 'POST' || method === 'PUT') && !session ? { payload: payload ?? '<redacted>' } : {}),
 		});
@@ -327,6 +336,41 @@ export async function startFakeJira({
 		if (session && method === 'GET') return reply(response, 200, connection.user);
 		if (!version) return reply(response, 405, { errorMessages: ['Unsupported method'] });
 		if (resource === 'myself' && method === 'GET') return reply(response, 200, connection.user);
+		if (['search', 'search/jql', 'search/approximate-count'].includes(resource) && method === 'POST') {
+			const query = /^key\s*=\s*"?([A-Z][A-Z0-9_]*-\d+)"?$/.exec(body.jql ?? '');
+			if (!query) return reply(response, 400, { errorMessages: ['Unsupported fixture search'] });
+			const found = connection.issues.get(query[1]);
+			if (resource === 'search/approximate-count') return reply(response, 200, { count: found ? 1 : 0 });
+			const issues = found
+				? [{ ...found, key: query[1], self: `${baseUrl}${contextPath}/rest/api/${version}/issue/${query[1]}` }]
+				: [];
+			return reply(
+				response,
+				200,
+				resource === 'search/jql' ? { issues, isLast: true } : { issues, startAt: 0, total: issues.length },
+			);
+		}
+		if (resource === 'search' && method === 'GET') {
+			const query = /^key in \((("[A-Za-z][A-Za-z0-9_]*-\d+"[,]?)*)\) ORDER BY key ASC$/.exec(
+				url.searchParams.get('jql') ?? '',
+			);
+			if (!query || url.searchParams.get('fields') !== 'updated')
+				return reply(response, 400, { errorMessages: ['Unsupported fixture search'] });
+			const keys = JSON.parse('[' + query[1] + ']');
+			const results = keys
+				.filter((key) => connection.issues.has(key))
+				.map((key) => ({
+					key,
+					fields: { updated: connection.issues.get(key).fields.updated },
+				}));
+			const startAt = Number(url.searchParams.get('startAt') ?? 0);
+			const maxResults = Math.min(3, Number(url.searchParams.get('maxResults') ?? 3));
+			return reply(response, 200, {
+				startAt,
+				total: results.length,
+				issues: results.slice(startAt, startAt + maxResults),
+			});
+		}
 		if (['user/assignable/search', 'user/search'].includes(resource) && method === 'GET') {
 			const query = (url.searchParams.get('query') ?? url.searchParams.get('username') ?? '').toLowerCase();
 			const users = assignableUsers(connection);

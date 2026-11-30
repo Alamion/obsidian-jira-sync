@@ -87,3 +87,50 @@ export function confirmReviewBinding(
 export function removeReviewBinding(draft: BoardConfigV2, path: string): void {
 	draft.jira.connectionBindings = draft.jira.connectionBindings.filter((binding) => binding.path !== path);
 }
+
+/** Plan the whole source, never a filtered page; reject every ambiguous duplicate scope. */
+export function suggestedReviewBindings(
+	draft: BoardConfigV2,
+	cards: readonly CardSnapshot[],
+	connectionIds: readonly string[],
+	suggestions: ReadonlyMap<string, string>,
+	selected: ReadonlyMap<string, string> = new Map(),
+): Array<{ row: BindingReviewRow; connectionId: string }> {
+	const candidates = bindingReviewRows(cards, draft.jira.connectionBindings, connectionIds).flatMap((row) => {
+		const connectionId = suggestions.get(row.path);
+		return row.status === 'unbound' &&
+			row.card &&
+			bindingKeyValid(row.issueKey) &&
+			connectionId &&
+			row.card.file.path === row.path &&
+			row.card.file.stat.ctime === row.card.fileCtime &&
+			row.card.file.vault.getFileByPath(row.path) === row.card.file &&
+			connectionIds.filter((id) => id === connectionId).length === 1 &&
+			(!selected.has(row.path) || selected.get(row.path) === connectionId)
+			? [{ row, connectionId }]
+			: [];
+	});
+	const scopes = new Map<string, number>();
+	const scope = (connectionId: string, key: string): string => JSON.stringify([connectionId, key]);
+	for (const binding of draft.jira.connectionBindings)
+		scopes.set(scope(binding.connectionId, binding.issueKey), Infinity);
+	for (const { row, connectionId } of candidates) {
+		const key = scope(connectionId, row.issueKey);
+		scopes.set(key, (scopes.get(key) ?? 0) + 1);
+	}
+	return candidates.filter(({ row, connectionId }) => scopes.get(scope(connectionId, row.issueKey)) === 1);
+}
+
+export function acceptSuggestedReviewBindings(
+	draft: BoardConfigV2,
+	cards: readonly CardSnapshot[],
+	connectionIds: readonly string[],
+	suggestions: ReadonlyMap<string, string>,
+	selected?: ReadonlyMap<string, string>,
+): number {
+	const candidates = suggestedReviewBindings(draft, cards, connectionIds, suggestions, selected);
+	const next = { ...draft, jira: { ...draft.jira, connectionBindings: [...draft.jira.connectionBindings] } };
+	for (const { row, connectionId } of candidates) confirmReviewBinding(next, row, connectionId, connectionIds);
+	draft.jira.connectionBindings = next.jira.connectionBindings;
+	return candidates.length;
+}

@@ -1,4 +1,5 @@
 import { BooleanValue, ListValue, NullValue, NumberValue, StringValue } from 'obsidian';
+import { matchesFieldSearch, type FieldSearch } from './fieldPresentation';
 import type { BasesEntry, BasesQueryResult, Value } from 'obsidian';
 import type {
 	BoardConfigV1,
@@ -91,6 +92,7 @@ export function buildBoardV2(
 	snapshot: BoardSnapshot,
 	config: BoardConfigV2,
 	presentation?: KanbanPresentationV2,
+	fieldSearch?: FieldSearch | null,
 ): BoardModelV2 {
 	const property = snapshot.property,
 		definitions = config.columnsByProperty[property] ?? [];
@@ -106,6 +108,15 @@ export function buildBoardV2(
 	for (const path of snapshot.sourcePaths) {
 		const card = snapshot.cards.get(path);
 		if (!card) continue;
+		if (fieldSearch) {
+			const value =
+				fieldSearch.property === config.jira.fields.summary
+					? card.summary
+					: fieldSearch.property === config.jira.fields.key
+						? card.issueKey
+						: (card.properties.find((item) => item.property === fieldSearch.property)?.value ?? null);
+			if (!matchesFieldSearch(value, fieldSearch)) continue;
+		}
 		if (
 			text &&
 			![card.issueKey, card.summary, ...card.properties.map(({ value }) => displayText(value))]

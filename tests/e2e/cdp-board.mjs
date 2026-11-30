@@ -7,8 +7,26 @@ import { connect } from './cdp-client.mjs';
 import { createBoardHelpers } from './board/helpers.mjs';
 import { assertLoopbackUrl } from './fake-jira.mjs';
 
-const stories = ['us1', 'us2', 'us3', 'us3-pending', 'us3-source', 'us3-transport', 'us3-restart', 'us4', 'us5', 'us6'];
+// Existing V1 compatibility/fault scenarios plus every discovered production V2 suite.
+const stories = [
+	'us1',
+	'us2',
+	'us3',
+	'us3-pending',
+	'us3-source',
+	'us3-transport',
+	'us3-restart',
+	'ordinary-import',
+	'ordinary-review',
+];
 const suiteDirectory = join(dirname(fileURLToPath(import.meta.url)), 'board');
+export async function boardSuites() {
+	const dynamic = (await readdir(suiteDirectory))
+		.filter((name) => /^v2-[a-z0-9-]+\.mjs$/.test(name))
+		.map((name) => name.slice(0, -4))
+		.sort();
+	return [...stories, ...dynamic];
+}
 const exists = async (path) => {
 	try {
 		await access(path);
@@ -61,20 +79,15 @@ async function setup(helpers, { vaultPath, jiraOrigin }) {
 	);
 }
 
-/** Default to setup until stories land; afterwards a default full run requires every story. */
+/** Default/all executes compatibility scenarios and all current V2 suites. */
 export async function runBoard(args = process.argv.slice(2)) {
-	const dynamic = (await readdir(suiteDirectory))
-		.filter((name) => /^v2-[a-z0-9-]+\.mjs$/.test(name))
-		.map((name) => name.slice(0, -4));
 	const probes = {
 		prototype: '../prototype/kanban-v2.mjs',
-		native: '../experiments/native-view.mjs',
-		timekeep: '../experiments/timekeep.mjs',
-		preview: '../experiments/mapping-preview.mjs',
+		'docs-kanban': '../docs/kanban-showcase.mjs',
 	};
 	const probe = process.env.E2E_DESIGN_PROBE;
 	if (probe && !Object.hasOwn(probes, probe)) throw new Error('Unknown design probe');
-	const required = probe ? [probe] : [...stories, ...dynamic];
+	const required = probe ? [probe] : await boardSuites();
 	const vaultPath = resolve(process.env.E2E_VAULT ?? '/tmp/missing-board-vault');
 	const reportPath = process.env.REPORT_PATH ?? '/tmp/obsidian-board-e2e-report.json';
 	const shotPath = process.env.SHOT_PATH ?? '/tmp/obsidian-board-e2e-final.png';
@@ -152,6 +165,12 @@ export async function runBoard(args = process.argv.slice(2)) {
 			check,
 			expectedHostVersion: process.env.OBSIDIAN_EXPECTED_VERSION,
 		});
+		// The generated vault is fresh. Query/ctime assertions require its actual
+		// metadata index, not partially indexed groups observed during startup.
+		await helpers.waitFor(
+			`app.vault.getMarkdownFiles().every(file=>app.metadataCache.getFileCache(file)!=null)`,
+			120000,
+		);
 		report.environment.app = await helpers.evaluate(
 			`({ obsidian: require('electron').ipcRenderer.sendSync('version'), installer: /obsidian\\/([\\d.]+)/i.exec(navigator.userAgent)?.[1] ?? null, electron: /electron\\/([\\d.]+)/i.exec(navigator.userAgent)?.[1] ?? null, chrome: /chrome\\/([\\d.]+)/i.exec(navigator.userAgent)?.[1] ?? null, plugin: app.plugins.plugins['jira-sync']?.manifest.version ?? null })`,
 		);

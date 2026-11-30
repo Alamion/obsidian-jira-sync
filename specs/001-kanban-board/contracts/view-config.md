@@ -68,13 +68,21 @@ interface CardLayout {
 	titleProperty: PropertyId | null; // null or empty result falls back to note name.
 	blocks: Array<{
 		id: string;
-		kind: 'text' | 'link' | 'tags' | 'integration';
+		kind: 'auto' | 'text' | 'link' | 'tags' | 'date' | 'integration';
 		property?: PropertyId;
 		provider?: 'jira-link' | 'timekeep';
 		label?: string;
 		showLabel: boolean;
 		visible?: boolean; // Default true; disabling preserves its saved row/position.
 		empty: 'omit' | 'indicator';
+		tagSearch?: 'none' | 'board' | 'vault';
+		date?: {
+			format?: 'iso' | 'local' | 'relative';
+			overdue?: boolean;
+			overduePrefix?: string; // Absent: localized default; empty: color-only.
+			overdueColor?: string;
+			completedProperty?: PropertyId;
+		};
 	}>;
 	rows?: Array<{ id: string; blockIds: string[] }>; // 1–3 cells per row, no nested arbitrary grid.
 }

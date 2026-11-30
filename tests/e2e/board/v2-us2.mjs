@@ -87,7 +87,7 @@ export async function run(h, { manifest, vaultPath }) {
 		ledger = (await h.ledger()).length;
 	const surface = '.workspace-leaf.mod-active .jira-kanban-v2',
 		card = surface + ' .jira-kanban-card[data-path=' + JSON.stringify(note) + ']';
-	await h.waitFor(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length===429`, 30000);
+	await h.waitSourceCount(surface, 429);
 	assert.equal(
 		await h.evaluate(
 			`document.querySelectorAll(${JSON.stringify(card + ' [data-layout-row="people"] [data-block-id]')}).length`,
@@ -130,13 +130,10 @@ export async function run(h, { manifest, vaultPath }) {
 		await writeFile(join(dirname(vaultPath), name + '.png'), Buffer.from(image.data, 'base64'));
 	};
 	await shot('layout-board-dark');
-	await h.evaluate(
-		`(()=>{const input=document.querySelector(${JSON.stringify(surface + ' input[type="search"]')});for(const value of ['D','Doc','Documentation']){input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));}return null;})()`,
+	const debounce = await h.evaluate(
+		`(()=>{const count=()=>document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length,before=count(),input=document.querySelector(${JSON.stringify(surface + ' input[type="search"]')});for(const value of ['D','Doc','Documentation']){input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));}return {before,after:count()};})()`,
 	);
-	assert.equal(
-		await h.evaluate(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length`),
-		429,
-	);
+	assert.equal(debounce.after, debounce.before);
 	await h.waitFor(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length===1`);
 	assert.equal(
 		await h.evaluate(
@@ -148,7 +145,7 @@ export async function run(h, { manifest, vaultPath }) {
 	await h.evaluate(
 		`(()=>{const input=document.querySelector(${JSON.stringify(surface + ' input[type="search"]')});input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));return null;})()`,
 	);
-	await h.waitFor(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length===429`);
+	await h.waitSourceCount(surface, 429);
 	assert.equal(
 		await h.evaluate(
 			`document.querySelectorAll(${JSON.stringify(surface + ' mark.jira-kanban-search-match')}).length`,
@@ -280,7 +277,7 @@ export async function run(h, { manifest, vaultPath }) {
 	await shot('layout-board-light');
 	await h.saveLayout();
 	await h.restart();
-	await h.waitFor(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length===429`, 30000);
+	await h.waitSourceCount(surface, 429);
 	assert.equal(
 		await h.evaluate(`document.querySelector(${JSON.stringify(card + ' [data-block-id="status"]')})===null`),
 		true,

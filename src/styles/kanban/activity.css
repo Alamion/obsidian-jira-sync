@@ -1,0 +1,85 @@
+/* Owner: activity. See src/styles/README.md for callers and cascade. */
+
+.jira-kanban-activity .jira-kanban-inspector-controls {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 4px 12px;
+}
+.jira-kanban-activity .jira-kanban-inspector-controls > p {
+	grid-column: 1 / -1;
+}
+.modal.jira-kanban-activity-modal .jira-kanban-inspector-controls .setting-item:not(.setting-item-heading) {
+	border: 0;
+	padding: 4px 0;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 4px;
+}
+.jira-kanban-activity .jira-kanban-inspector-controls .setting-item-info {
+	margin: 0;
+}
+.jira-kanban-activity .jira-kanban-inspector-controls .setting-item-control {
+	width: 100%;
+	margin: 0;
+}
+.jira-kanban-activity .jira-kanban-inspector-controls :is(input, select) {
+	width: 100%;
+}
+.jira-kanban-activity .search-input-container {
+	width: 100%;
+}
+.jira-kanban-activity .jira-kanban-inspector-footer {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.jira-kanban-activity .jira-kanban-inspector-footer > p {
+	margin: 0;
+	line-height: 1.5;
+}
+.modal.jira-kanban-activity-modal .jira-kanban-inspector-footer .setting-item:not(.setting-item-heading) {
+	padding: 0;
+	border: 0;
+}
+.jira-kanban-activity .jira-kanban-diagnostic-pages {
+	justify-content: flex-end;
+	padding-top: 4px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+.jira-kanban-activity .jira-kanban-diagnostic-pages > span {
+	margin-inline-end: auto;
+}
+.jira-kanban-activity .jira-kanban-activity-event {
+	border-inline-start: 3px solid var(--background-modifier-border);
+	padding-inline-start: 10px;
+}
+.jira-kanban-activity-event[data-level='error'] {
+	border-inline-start-color: var(--text-error);
+}
+.jira-kanban-activity-event[data-level='warning'] {
+	border-inline-start-color: var(--text-warning);
+}
+.jira-kanban-activity-meta {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	flex-wrap: wrap;
+	color: var(--text-muted);
+	font-size: var(--font-smallest);
+}
+.jira-kanban-activity-level {
+	font-weight: 600;
+}
+.jira-kanban-activity-event[data-level='error'] .jira-kanban-activity-level {
+	color: var(--text-error);
+}
+.jira-kanban-activity-event[data-level='warning'] .jira-kanban-activity-level {
+	color: var(--text-warning);
+}
+.jira-kanban-activity .jira-kanban-activity-event:disabled {
+	opacity: 1;
+	cursor: default;
+}

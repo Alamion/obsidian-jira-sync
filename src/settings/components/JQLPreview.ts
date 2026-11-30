@@ -1,4 +1,5 @@
 import { fetchCountIssuesByJQL, fetchIssuesByJQLRaw } from '../../api';
+import { captureRequestContext, resolveContextConnection } from '../../tools/kanbanConnection';
 import JiraPlugin from '../../main';
 import { useTranslations } from '../../localization/translator';
 
@@ -351,6 +352,10 @@ export class JQLPreview {
 		this.renderSkeleton();
 
 		try {
+			const context = captureRequestContext(
+				this.plugin.settings.connections,
+				this.plugin.getCurrentConnection()?.connectionId ?? '',
+			);
 			// Enhanced fields for better preview (matching Jira table columns)
 			const fields = [
 				'summary',
@@ -363,20 +368,29 @@ export class JQLPreview {
 				'reporter',
 				'assignee',
 			];
-			const res = await fetchIssuesByJQLRaw(this.plugin, trimmedJql, this.limit, fields);
+			const res = await fetchIssuesByJQLRaw(
+				this.plugin,
+				trimmedJql,
+				this.limit,
+				fields,
+				undefined,
+				undefined,
+				context,
+			);
 
 			let total = 0;
-			switch (this.plugin.getCurrentConnection()?.apiVersion) {
+			switch (context.apiVersion) {
 				case '2':
 					total = res.total;
 					break;
 				case '3':
-					total = await fetchCountIssuesByJQL(this.plugin, trimmedJql);
+					total = await fetchCountIssuesByJQL(this.plugin, trimmedJql, context);
 					break;
 			}
 
 			const issues = Array.isArray(res.issues) ? res.issues.slice(0, this.limit) : [];
 
+			resolveContextConnection(this.plugin.settings.connections, context);
 			this.renderResults(total, issues);
 		} catch (error) {
 			this.renderError(String(error));

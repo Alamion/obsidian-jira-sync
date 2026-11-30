@@ -1,0 +1,141 @@
+/* Owner: feedback. See src/styles/README.md for callers and cascade. */
+
+.jira-kanban-target-reason,
+.jira-kanban-pending-reason,
+.jira-kanban-outdated-status {
+	overflow-wrap: anywhere;
+	padding: 4px 0;
+}
+.jira-kanban-card.is-pending {
+	border: 2px dashed var(--text-muted);
+}
+.jira-kanban-pending-badge {
+	display: block;
+}
+.jira-kanban-outdated-status {
+	border-inline-start: 3px solid var(--text-muted);
+	padding-inline-start: 8px;
+}
+.jira-kanban-issue-notice {
+	padding: 4px 8px;
+	overflow-wrap: anywhere;
+}
+.jira-kanban-notices {
+	max-height: 25vh;
+	overflow: auto;
+}
+.jira-kanban-v2 .jira-kanban-target-reason {
+	position: absolute;
+	inset-inline: 10px;
+	bottom: 0;
+	font-size: var(--font-smallest);
+	color: var(--text-muted);
+	line-height: 16px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	pointer-events: none;
+}
+.jira-kanban-card-diagnostics {
+	flex: 0 0 44px;
+	min-width: 44px;
+	height: 44px;
+	margin: -8px 0 0;
+	padding: 8px;
+	color: var(--text-warning);
+	box-shadow: none;
+	background: transparent;
+	border: 0;
+	gap: 2px;
+}
+.jira-kanban-card-diagnostics span {
+	font-size: var(--font-smallest);
+}
+.jira-kanban-diagnostics .setting-item {
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.jira-kanban-diagnostics .setting-item-control {
+	min-width: 0;
+	max-width: 100%;
+	flex-wrap: wrap;
+}
+.jira-kanban-diagnostics :is(.setting-item-name, .setting-item-description) {
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+}
+.jira-kanban-pending-badge {
+	overflow-wrap: anywhere;
+}
+.jira-kanban-local-warning {
+	margin-top: 10px;
+	padding: 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-inline-start: 3px solid var(--text-warning);
+	border-radius: 6px;
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	overflow-wrap: anywhere;
+}
+.jira-kanban-local-warning-heading {
+	display: flex;
+	align-items: start;
+	gap: 6px;
+	font-size: var(--font-small);
+	line-height: 1.4;
+}
+.jira-kanban-local-warning-icon {
+	display: flex;
+	flex: 0 0 16px;
+	color: var(--text-warning);
+	padding-top: 1px;
+}
+.jira-kanban-local-warning-icon svg,
+.jira-kanban-local-refresh svg {
+	width: 16px;
+	height: 16px;
+}
+.jira-kanban-local-warning-meta {
+	display: block;
+	margin-top: 4px;
+	padding: 0;
+	background: none;
+	color: var(--text-muted);
+	font-size: var(--font-smallest);
+	line-height: 1.45;
+	white-space: normal;
+}
+.jira-kanban-local-warning-detail {
+	margin: 6px 0 8px;
+	color: var(--text-muted);
+	font-size: var(--font-smallest);
+	line-height: 1.45;
+}
+.jira-kanban-local-warning .jira-kanban-local-refresh {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	max-width: 100%;
+	white-space: normal;
+}
+.jira-kanban-local-refresh > span:first-child {
+	display: flex;
+	flex: 0 0 16px;
+}
+.jira-kanban-issue-notice > .jira-kanban-local-warning {
+	margin-top: 0;
+}
+.jira-kanban-diagnostics select {
+	max-width: 100%;
+}
+.jira-kanban-diagnostic-pages {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+.jira-kanban-layout-message {
+	color: var(--text-warning);
+	font-size: var(--font-smaller);
+}

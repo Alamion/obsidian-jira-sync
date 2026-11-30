@@ -96,7 +96,9 @@ export async function connect(port, options = {}) {
 		let lastError = null;
 		while (Date.now() - started < timeout) {
 			try {
-				if (await evaluate(`Boolean(${expression})`)) return true;
+				// Runtime.evaluate already awaits promises. Coerce its resolved value,
+				// not the Promise object (which would make async false pass instantly).
+				if (await evaluate(`(async()=>Boolean(await (${expression})))()`)) return true;
 				lastError = null;
 			} catch (error) {
 				lastError = error;

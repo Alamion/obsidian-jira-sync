@@ -72,8 +72,8 @@ export async function authenticate(plugin: JiraPlugin, context?: RequestContext)
 		conn.sessionCookie = response.json.session.value;
 		await plugin.saveSettings();
 		return true;
-	} catch (error: unknown) {
-		new Notice('Authentication failed: ' + ((error as Error).message || 'Unknown error'));
+	} catch {
+		new Notice('Authentication failed. Check the Jira connection and credentials.');
 		return false;
 	}
 }

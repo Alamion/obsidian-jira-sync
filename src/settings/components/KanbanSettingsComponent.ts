@@ -6,7 +6,6 @@ import { PresentationDraftV2 } from '../../kanban/config/settingsDraft';
 import { CreationSettingsDraftV2 } from '../../kanban/config/creationSettings';
 import { CreationSettingsEditor } from '../../kanban/settings/CreationSettingsEditor';
 import { SettingsEditor, type SettingsEditorOptions } from '../../kanban/settings/SettingsEditor';
-import { cardLayoutStyles } from '../../kanban/cardLayoutStyles';
 import { useTranslations } from '../../localization/translator';
 
 const t = useTranslations('kanban').t;
@@ -32,9 +31,6 @@ export class KanbanSettingsComponent implements SettingsComponent {
 			active = false;
 			root.remove();
 		});
-		const style = document.createElement('style');
-		style.textContent = cardLayoutStyles;
-		root.append(style);
 		new Setting(root).setDesc(t('v2.defaults.global-help'));
 		const message = document.createElement('div');
 		message.setAttribute('role', 'status');

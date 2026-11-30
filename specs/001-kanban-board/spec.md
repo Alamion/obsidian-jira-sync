@@ -443,3 +443,36 @@ The user selects a real issue as a sample and authors mappings in Field Mappings
 - Raw JSON and long-history viewers are bounded inspection tools, not replacements for editing the underlying issue/time records. Their controls must also work by keyboard and in narrow layouts.
 - This specification supersedes the earlier creation-form and fixed-card product assumptions. Existing plan, data model, contracts and task artifacts remain historical inputs until regenerated against this revision; their completed tasks are not evidence that the new requirements are implemented.
 - No production vault changes, product implementation, commits, releases or temporary migration-script execution are authorized by specification approval alone.
+
+## Authorized pre-release hardening — 2026-11-29
+
+The maintainer authorizes planning and sequential autonomous implementation of the
+findings in `docs/testing/pre-release-audit-20261129.md`, including **all** runtime
+CSS, not just the post-release stylesheet diff. Intermediate scenario review is
+waived for this bounded hardening pass; the next maintainer acceptance point is
+the complete verified review candidate, not an unchecked collection of refactors.
+Execution and evidence: `specs/001-kanban-board/pre-release-hardening.md`.
+
+- Compiled mapping identities MUST describe the actual executable expression, not
+  only a shared wrapper. In-flight edits MUST invalidate guarded work; strict
+  refresh errors MUST abort without partial note updates or successful baselines.
+- User identity mapping MUST handle Data Center and Cloud distinctly without
+  changing Data Center note values or overwriting user-defined converters.
+- Timekeep parsing used for local note copies MUST agree with the supported timer
+  provider. Unknown/malformed data MUST still fail closed; no adjacent plugin edits.
+- Source CSS MAY be split and use moderate nesting, but distribution MUST retain one
+  generated `styles.css`; styles MUST not affect unrelated host/plugin elements.
+  Portals, independent views, themes, narrow panes, keyboard/focus and reduced-motion
+  behavior MUST remain supported. Static layout belongs to CSS; runtime geometry
+  and user-configured values retain explicit JS/CSS-variable ownership.
+- Optional refresh evidence MAY use bounded batch/checkpoint persistence, but loss,
+  cancellation or failed persistence MUST only cause extra reads, never false
+  freshness or lost authoritative recovery evidence. Pending/create journals
+  retain pre-dispatch durability and no mutation replay; metadata TTL stays 180s.
+- Bundle/dependency improvements MUST be measured and use existing owners/tooling
+  where suitable. Legacy V1/recovery and type-only modules are not dead code.
+- Review readiness requires regression tests for the audit findings, full build/
+  lint/locale/tests, current native/visual acceptance, updated project skills/docs
+  and an exact review-artifact manifest. Supported platform gaps must be explicit.
+  Publication, live Jira testing, neighbouring-plugin edits and remote Git writes
+  remain unauthorized. Standing safe dev/r-vision deployment permission applies.

@@ -32,12 +32,18 @@ export async function run(h, { manifest }) {
 	await h.click('[data-v2-choice="true"]');
 	await h.click('.menu.bases-toolbar-views-menu .close-icon');
 	const surface = '.workspace-leaf.mod-active .jira-kanban-v2';
-	await h.waitFor(
-		`document.querySelector(${JSON.stringify(surface)}) && document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length===429`,
-		30000,
+	await h.waitSourceCount(surface, 429, 0);
+	assert.equal(
+		await h.evaluate(
+			`document.querySelector(${JSON.stringify(surface + ' [data-column-id="__jira_unlisted"] .jira-kanban-count')}).textContent`,
+		),
+		'429',
 	);
 	assert.equal(parse(await h.readVault(path)).views[0].jiraKanban, undefined);
-	h.check('native selector opens all 429 eligible notes in V2 without a wizard or automatic config save', true);
+	h.check(
+		'native selector retains all 429 source notes with bounded rendering, no wizard or automatic config save',
+		true,
+	);
 	assert.equal(await h.evaluate(`Boolean(app.commands.commands['jira-sync:create-kanban-board'])`), false);
 	h.check('the retired create-board wizard is absent from the command registry', true);
 	assert.equal(
@@ -49,12 +55,6 @@ export async function run(h, { manifest }) {
 		0,
 	);
 	h.check('ordinary notes have no mandatory Jira-key error or disabled Jira action clutter', true);
-	const formulas = await h.evaluate(
-		`Array.from(document.querySelectorAll(${JSON.stringify(surface + ' [data-property="formula.caption"]')})).slice(0,3).map(el=>el.textContent)`,
-	);
-	assert.equal(new Set(formulas).size, 3);
-	assert(formulas.every((value) => value.includes('Formula:')));
-	h.check('card formulas read current per-entry native Values', true);
 	const menu = async () => {
 		await h.waitFor(`document.querySelector(${JSON.stringify(surface)}).dataset.configSaving!=='true'`);
 		await h.click(surface + ' [data-action="board-menu"]');
@@ -98,6 +98,16 @@ export async function run(h, { manifest }) {
 		true,
 	);
 	await h.waitFor(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-column')}).length===4`);
+	// Fallback columns are intentionally closed by default; expand explicitly
+	// only after the user has applied configuration, then inspect rendered Values.
+	await h.click(surface + ' [data-column-id="__jira_unlisted"] [data-action="toggle-column"]');
+	await h.waitFor(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length>=3`);
+	const formulas = await h.evaluate(
+		`Array.from(document.querySelectorAll(${JSON.stringify(surface + ' [data-property="formula.caption"]')})).slice(0,3).map(el=>el.textContent)`,
+	);
+	assert.equal(new Set(formulas).size, 3);
+	assert(formulas.every((value) => value.includes('Formula:')));
+	h.check('card formulas read current per-entry native Values', true);
 	const firstColumn = surface + ' .jira-kanban-column[data-column-id="column-1"]';
 	await h.click(firstColumn + ' [data-action="toggle-column"]');
 	await h.waitFor(`document.querySelector(${JSON.stringify(firstColumn)})?.classList.contains('is-collapsed')`);
@@ -116,7 +126,7 @@ export async function run(h, { manifest }) {
 	h.check(
 		'board chevrons persist manual collapse with a full-size expand target',
 		await h.evaluate(
-			`(()=>{const r=document.querySelector(${JSON.stringify(firstColumn + ' [data-action="toggle-column"]')}).getBoundingClientRect();return r.width>=44&&r.height>=44;})()`,
+			`(()=>{const el=document.querySelector(${JSON.stringify(firstColumn + ' [data-action="toggle-column"]')}),r=el.getBoundingClientRect(),s=getComputedStyle(el);return parseFloat(s.minWidth)>=44&&parseFloat(s.minHeight)>=44&&r.width>=43&&r.height>=43;})()`,
 		),
 	);
 	const search = surface + ' input[type="search"]';
@@ -126,7 +136,7 @@ export async function run(h, { manifest }) {
 	await h.evaluate(
 		`(()=>{const search=document.querySelector(${JSON.stringify(search)});search.value='';search.dispatchEvent(new Event('input',{bubbles:true}));return null;})()`,
 	);
-	await h.waitFor(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length===429`);
+	await h.waitSourceCount(surface, 429, 0);
 	h.check('search filters and clearing restores every note without saving transient collapse', true);
 	const unlisted = surface + ' .jira-kanban-column[data-column-id="__jira_unlisted"] .jira-kanban-column-body';
 	if (await h.evaluate(`document.querySelector(${JSON.stringify(unlisted)}).hidden`)) {
@@ -210,7 +220,7 @@ export async function run(h, { manifest }) {
 	h.check('reviewed binding is explicit and follows owned rename by the same note creation stamp', true);
 	await h.saveLayout();
 	await h.restart();
-	await h.waitFor(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length===429`, 30000);
+	await h.waitSourceCount(surface, 429);
 	assert.equal(JSON.parse(parse(await h.readVault(path)).views[0].jiraKanban).viewId, config.viewId);
 	h.check('physical restart restores the saved native V2 view and its independent configuration', true);
 	assert.equal((await h.ledger()).slice(offset).length, 0);

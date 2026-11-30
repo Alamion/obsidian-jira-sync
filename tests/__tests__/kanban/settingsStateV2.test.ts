@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	readKanbanDefaults,
-	readLocalStageRegistry,
-	readMigrationBackups,
-} from '../../../src/kanban/config/settingsState';
+import { readKanbanDefaults, readLocalStageRegistry } from '../../../src/kanban/config/settingsState';
 
 describe('V2 persisted settings state', () => {
 	it('treats genuinely absent legacy stores as independent empty supported versions', () => {
@@ -16,10 +12,6 @@ describe('V2 persisted settings state', () => {
 		expect(first).toEqual({ kind: 'ready', registry: { schemaVersion: 1, properties: {} } });
 		if (first.kind === 'ready') first.registry.properties['note.stage'] = [];
 		expect(second).toEqual({ kind: 'ready', registry: { schemaVersion: 1, properties: {} } });
-		expect(readMigrationBackups(undefined, false)).toMatchObject({
-			kind: 'ready',
-			value: { schemaVersion: 1, entries: [] },
-		});
 	});
 	it.each([
 		null,
@@ -66,14 +58,12 @@ describe('V2 persisted settings state', () => {
 			).kind,
 		).toBe('unavailable');
 	});
-	it('rejects unknown or operational defaults and opaque backups without modifying raw data', () => {
+	it('rejects unknown or operational defaults without modifying raw data', () => {
 		const defaults = {
 			schemaVersion: 1,
 			presentation: { columnWidth: 280 },
 			connectionBindings: [{ secret: 'not implemented' }],
 		};
 		expect(readKanbanDefaults(defaults, true)).toMatchObject({ kind: 'unavailable', raw: defaults });
-		const backups = { schemaVersion: 9, entries: [{ opaque: true }] };
-		expect(readMigrationBackups(backups, true)).toMatchObject({ kind: 'unavailable', raw: backups });
 	});
 });

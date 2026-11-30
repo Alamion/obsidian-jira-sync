@@ -81,10 +81,16 @@ async function scopedBaseRequest(
 	params: Record<string, unknown> | undefined,
 	retries: number,
 	context: RequestContext,
-	readCreationResponse = false,
+	responseMode: 'mutation' | 'creation' | 'search' = 'mutation',
 ): Promise<unknown> {
 	resolveContextConnection(plugin.settings.connections, context);
-	const mutation = ['post', 'put'].includes(method.toLowerCase());
+	const search = responseMode === 'search';
+	if (
+		search &&
+		(method.toLowerCase() !== 'post' || !['/search', '/search/jql', '/search/approximate-count'].includes(path))
+	)
+		throw new ScopedRequestError('blocked', 'invalid-request-path');
+	const mutation = !search && ['post', 'put'].includes(method.toLowerCase());
 	if (mutation && !canRequestScopedMutation())
 		throw new ScopedRequestError('blocked', 'mutation-transport-unavailable');
 	const url = scopedRequestUrl(context.expectedBaseUrl, `/rest/api/${context.apiVersion}${path}`);
@@ -114,7 +120,7 @@ async function scopedBaseRequest(
 		const connection = resolveContextConnection(plugin.settings.connections, context);
 		if (connection.authMethod === 'session' && retries > 0) {
 			await authenticate(plugin, context);
-			return scopedBaseRequest(plugin, method, path, body, params, 0, context, readCreationResponse);
+			return scopedBaseRequest(plugin, method, path, body, params, 0, context, responseMode);
 		}
 		throw new ScopedAuthenticationError(
 			connection.authMethod === 'session' ? 'session-expired' : 'authentication-failed',
@@ -140,7 +146,7 @@ async function scopedBaseRequest(
 	}
 	if (response.status === 204) return null;
 	// A successful mutation needs canonical GET readback, not a possibly absent response body.
-	if (!readCreationResponse && (method.toLowerCase() === 'post' || method.toLowerCase() === 'put')) return null;
+	if (responseMode === 'mutation' && mutation) return null;
 	resolveContextConnection(plugin.settings.connections, context);
 	try {
 		return response.json as unknown;
@@ -155,7 +161,16 @@ export async function postScopedIssueCreation(
 	payload: { fields: Record<string, unknown> },
 	context: RequestContext,
 ): Promise<unknown> {
-	return scopedBaseRequest(plugin, 'post', '/issue', JSON.stringify(payload), undefined, 0, context, true);
+	return scopedBaseRequest(plugin, 'post', '/issue', JSON.stringify(payload), undefined, 0, context, 'creation');
+}
+
+export async function postScopedSearch(
+	plugin: JiraPlugin,
+	path: '/search' | '/search/jql' | '/search/approximate-count',
+	body: string,
+	context: RequestContext,
+): Promise<any> {
+	return scopedBaseRequest(plugin, 'post', path, body, undefined, 1, context, 'search');
 }
 
 export async function baseRequest(
@@ -183,25 +198,23 @@ export async function baseRequest(
 		throw: false,
 		body,
 	};
-	debugLog('Request:\n', requestParams);
-	const response = await requestUrl(requestParams);
-	debugLog('Response:\n', response);
+	debugLog('Jira request', { method });
+	let response;
+	try {
+		response = await requestUrl(requestParams);
+	} catch {
+		throw new Error('Jira request failed: transport error');
+	}
+	debugLog('Jira response', { method, status: response.status });
 	if (response.status < 200 || response.status >= 300) {
 		if (response.status === 401 && retries > 0) {
 			await authenticate(plugin);
 			return await baseRequest(plugin, method, additional_url_path, body, params, retries - 1);
 		}
-		// console.error(error);
-		throw new Error(`
-${response.text || 'Unknown error'}
-${(body && '\nbody:' + body) || ''}`);
+		// Ordinary errors may reach native notices and console. Never echo payloads
+		// or arbitrary server text, even when debug logging is disabled.
+		throw new Error(`Jira request failed: HTTP ${response.status}`);
 	}
-	debugLog('Additional request info:\n', {
-		url: url,
-		method: method,
-		body: body,
-		params: params,
-	});
 	return response.status === 204 ? null : response.json;
 }
 

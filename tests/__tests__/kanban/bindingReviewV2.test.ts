@@ -3,6 +3,8 @@ import {
 	bindingReviewRows,
 	confirmReviewBinding,
 	removeReviewBinding,
+	acceptSuggestedReviewBindings,
+	suggestedReviewBindings,
 } from '../../../src/kanban/settings/bindingReview';
 import { emptyBoardConfigV2 } from '../../../src/kanban/config/boardCodec';
 import { fixture } from './cardFixtures';
@@ -53,5 +55,40 @@ describe('reviewed note-first Jira bindings', () => {
 		expect(
 			bindingReviewRows([h.card, other], draft.jira.connectionBindings, ['a', 'b']).map((row) => row.status),
 		).toEqual(['confirmed', 'confirmed']);
+	});
+	it('accepts every eligible source row beyond one page, leaves existing/manual/unsuggested rows untouched and is idempotent', () => {
+		const h = fixture(),
+			draft = emptyBoardConfigV2();
+		const cards = Array.from({ length: 14 }, (_, index) => {
+			const file = h.app.vault.seedFile(`notes/${index}.md`, '', index + 100);
+			return { ...h.card, file, filePath: file.path, fileCtime: file.stat.ctime, issueKey: `A-${index + 1}` };
+		});
+		const suggestions = new Map(cards.slice(0, 12).map((card) => [card.filePath, 'a']));
+		confirmReviewBinding(
+			draft,
+			{ path: cards[0].filePath, issueKey: cards[0].issueKey, card: cards[0], status: 'unbound' },
+			'b',
+			['a', 'b'],
+		);
+		const existing = structuredClone(draft.jira.connectionBindings);
+		const selected = new Map([[cards[1].filePath, 'b']]);
+		expect(acceptSuggestedReviewBindings(draft, cards, ['a', 'b'], suggestions, selected)).toBe(10);
+		expect(draft.jira.connectionBindings).toContainEqual(existing[0]);
+		expect(draft.jira.connectionBindings.some((binding) => binding.path === cards[1].filePath)).toBe(false);
+		expect(acceptSuggestedReviewBindings(draft, cards, ['a', 'b'], suggestions, selected)).toBe(0);
+	});
+	it('skips all competing proposals symmetrically, invalid accounts and stale file identities', () => {
+		const h = fixture(),
+			draft = emptyBoardConfigV2();
+		const otherFile = h.app.vault.seedFile('other.md', '', 300);
+		const other = { ...h.card, file: otherFile, filePath: otherFile.path, fileCtime: otherFile.stat.ctime };
+		const suggestions = new Map([
+			[h.card.filePath, 'a'],
+			[other.filePath, 'a'],
+		]);
+		expect(acceptSuggestedReviewBindings(draft, [h.card, other], ['a'], suggestions)).toBe(0);
+		expect(suggestedReviewBindings(draft, [h.card], ['a', 'a'], suggestions)).toEqual([]);
+		expect(suggestedReviewBindings(draft, [{ ...h.card, fileCtime: -1 }], ['a'], suggestions)).toEqual([]);
+		expect(draft.jira.connectionBindings).toEqual([]);
 	});
 });

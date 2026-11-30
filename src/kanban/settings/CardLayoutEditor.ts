@@ -1,6 +1,6 @@
 import { Component, Setting, setIcon } from 'obsidian';
 import type { App } from 'obsidian';
-import type { CardLayoutV2, CardSnapshot } from '../../interfaces/kanban';
+import type { CardLayoutBlockV2, CardLayoutV2, CardSnapshot } from '../../interfaces/kanban';
 import {
 	layoutRows,
 	MAX_LAYOUT_EDITOR_ROWS,
@@ -13,6 +13,11 @@ import { normalizeProperty } from '../boardConfig';
 import { KanbanCard } from '../cardRenderer';
 import { useTranslations } from '../../localization/translator';
 import { dragGrip, dragImage, reorderById, sortableEditor } from './editorDrag';
+import { contrastRatio, cssHex } from '../config/columnPresentation';
+import { BooleanValue, DateValue, ListValue, NullValue, NumberValue, StringValue } from 'obsidian';
+import type { NativeFieldKind } from '../fieldPresentation';
+import type { DisplayValue } from '../../interfaces/kanban';
+import type { Value } from 'obsidian';
 
 const t = useTranslations('kanban').t;
 let editorSequence = 0;
@@ -20,6 +25,7 @@ export interface CardLayoutEditorOptions {
 	value: CardLayoutV2;
 	properties: readonly string[];
 	sample?: CardSnapshot;
+	propertyKinds?: ReadonlyMap<string, NativeFieldKind>;
 	onChange(value: CardLayoutV2): void;
 	onReset?(): CardLayoutV2;
 	showHeading?: boolean;
@@ -56,10 +62,10 @@ export class CardLayoutEditor extends Component {
 			this.dragged = handle.dataset.layoutHandle!;
 			const cell = handle.closest<HTMLElement>('[data-layout-cell]')!;
 			const imageCleanup = dragImage(event, cell);
-			cell.classList.add('is-editor-dragging');
+			cell.classList.add('jira-kanban-editor-dragging');
 			this.dragCleanup = () => {
 				imageCleanup();
-				cell.classList.remove('is-editor-dragging');
+				cell.classList.remove('jira-kanban-editor-dragging');
 			};
 			event.dataTransfer.setData('text/plain', `jira-layout:${this.dragged}`);
 			event.dataTransfer.effectAllowed = 'move';
@@ -157,6 +163,7 @@ export class CardLayoutEditor extends Component {
 		value: string,
 		label: string,
 		change: (property: string) => void,
+		allowEmpty = false,
 	): HTMLInputElement {
 		const input = document.createElement('input');
 		input.type = 'text';
@@ -167,6 +174,11 @@ export class CardLayoutEditor extends Component {
 		owner.registerDomEvent(input, 'change', () => {
 			try {
 				const property = input.value.trim();
+				if (!property && allowEmpty) {
+					change('');
+					this.message.textContent = '';
+					return;
+				}
 				if (!property) throw new Error();
 				change(normalizeProperty(property));
 				this.message.textContent = '';
@@ -209,7 +221,26 @@ export class CardLayoutEditor extends Component {
 		this.previewCard = this.addChild(
 			new KanbanCard(card, () => undefined, {
 				app: this.app,
-				values: new Map(),
+				values: new Map(
+					card.properties.map(({ property, value }): [string, Value] => {
+						if (this.options.propertyKinds?.get(property) === 'date' && typeof value === 'string') {
+							const date = DateValue.parseFromString(value);
+							if (date) return [property, date];
+						}
+						const native = (value: DisplayValue): Value =>
+							Array.isArray(value)
+								? new ListValue(value.map(native))
+								: typeof value === 'boolean'
+									? new BooleanValue(value)
+									: typeof value === 'number'
+										? new NumberValue(value)
+										: value === null
+											? NullValue.value
+											: new StringValue(value);
+						return [property, native(value)];
+					}),
+				),
+				searchField: () => undefined,
 				noteFirst: true,
 				layout: this.value,
 				canMove: false,
@@ -230,6 +261,10 @@ export class CardLayoutEditor extends Component {
 			: null;
 		if (this.controls) this.removeChild(this.controls);
 		const owner = this.addChild(new Component());
+		let active = true;
+		owner.register(() => {
+			active = false;
+		});
 		this.controls = owner;
 		this.el.replaceChildren();
 		this.message = document.createElement('div');
@@ -361,14 +396,19 @@ export class CardLayoutEditor extends Component {
 							(property) => {
 								const next = structuredClone(this.value);
 								next.blocks.find((item) => item.id === id)!.property = property;
-								this.commit(next, false);
-								name.textContent = fieldName();
+								if (block.kind === 'auto') this.commit(next);
+								else {
+									this.commit(next, false);
+									name.textContent = fieldName();
+								}
 							},
 						),
 					);
 				const kind = document.createElement('select');
 				kind.setAttribute('aria-label', t('v2.layout.kind', { field: id }));
-				for (const value of block.kind === 'integration' ? ['integration'] : ['text', 'link', 'tags']) {
+				for (const value of block.kind === 'integration'
+					? ['integration']
+					: ['auto', 'text', 'link', 'tags', 'date']) {
 					const option = document.createElement('option');
 					option.value = value;
 					option.textContent = t(`v2.layout.kind-${value}`);
@@ -377,10 +417,142 @@ export class CardLayoutEditor extends Component {
 				kind.value = block.kind;
 				owner.registerDomEvent(kind, 'change', () => {
 					const next = structuredClone(this.value);
-					next.blocks.find((item) => item.id === id)!.kind = kind.value as typeof block.kind;
+					const changed = next.blocks.find((item) => item.id === id)!;
+					changed.kind = kind.value as typeof block.kind;
+					if (!['auto', 'tags'].includes(changed.kind)) delete changed.tagSearch;
+					if (!['auto', 'date'].includes(changed.kind)) delete changed.date;
 					this.commit(next);
 				});
 				details.append(kind);
+				const updateBlock = (
+					change: (block: (typeof this.value.blocks)[number]) => void,
+					rerender = false,
+				): void => {
+					if (!active) return;
+					const next = structuredClone(this.value);
+					change(next.blocks.find((item) => item.id === id)!);
+					this.commit(next, rerender);
+				};
+				const select = (
+					label: string,
+					values: readonly string[],
+					selected: string,
+					prefix: string,
+					change: (value: string) => void,
+				): void => {
+					const control = document.createElement('select');
+					control.setAttribute('aria-label', label);
+					for (const value of values) {
+						const option = document.createElement('option');
+						option.value = value;
+						option.textContent = t(prefix + value);
+						control.append(option);
+					}
+					control.value = selected;
+					owner.registerDomEvent(control, 'change', () => change(control.value));
+					details.append(control);
+				};
+				const nativeKind = this.options.propertyKinds?.get(block.property ?? '');
+				if (block.kind === 'tags' || (block.kind === 'auto' && (!nativeKind || nativeKind === 'tags')))
+					select(
+						t('v2.layout.tag-behavior'),
+						['none', 'board', 'vault'],
+						block.tagSearch ?? 'none',
+						'v2.layout.tag-',
+						(value) =>
+							updateBlock((changed) => {
+								changed.tagSearch = value as typeof changed.tagSearch;
+							}),
+					);
+				if (block.kind === 'date' || (block.kind === 'auto' && (!nativeKind || nativeKind === 'date'))) {
+					select(
+						t('v2.layout.date-format'),
+						['iso', 'local', 'relative'],
+						block.date?.format ?? 'iso',
+						'v2.layout.date-',
+						(value) =>
+							updateBlock((changed) => {
+								changed.date = { ...changed.date, format: value as 'iso' | 'local' | 'relative' };
+							}),
+					);
+					const label = document.createElement('label'),
+						overdue = document.createElement('input');
+					overdue.type = 'checkbox';
+					overdue.checked = block.date?.overdue === true;
+					overdue.setAttribute('aria-label', t('v2.layout.overdue-highlight'));
+					label.append(overdue, document.createTextNode(t('v2.layout.overdue-highlight')));
+					owner.registerDomEvent(overdue, 'change', () =>
+						updateBlock((changed) => {
+							changed.date = { ...changed.date, overdue: overdue.checked };
+						}),
+					);
+					details.append(label);
+					new Setting(details)
+						.setName(t('v2.layout.overdue-prefix'))
+						.setDesc(t('v2.layout.overdue-prefix-description'))
+						.addText((text) => {
+							text.inputEl.setAttribute('aria-label', t('v2.layout.overdue-prefix'));
+							text.setValue(block.date?.overduePrefix ?? t('v2.layout.overdue-prefix-default')).onChange(
+								(value) =>
+									updateBlock((changed) => {
+										changed.date = { ...changed.date, overduePrefix: value };
+									}),
+							);
+						});
+					const color = new Setting(details).setName(t('v2.layout.overdue-color'));
+					const colorDescription = (value?: string): string => {
+						if (!value) return t('v2.appearance.theme');
+						const background = cssHex(
+							getComputedStyle(document.body).getPropertyValue('--background-primary').trim(),
+						);
+						const ratio = contrastRatio(value, background);
+						return ratio !== null && ratio < 4.5
+							? t('v2.layout.overdue-contrast', { color: value })
+							: value;
+					};
+					color.setDesc(colorDescription(block.date?.overdueColor));
+					color.addColorPicker((picker) => {
+						picker.setValue(
+							block.date?.overdueColor ??
+								(cssHex(getComputedStyle(document.body).getPropertyValue('--text-error').trim()) ||
+									'#cc4444'),
+						);
+						picker.onChange((value) => {
+							updateBlock((changed) => {
+								changed.date = { ...changed.date, overdueColor: value };
+							});
+							color.setDesc(colorDescription(value));
+						});
+					});
+					color.addExtraButton((button) =>
+						button
+							.setIcon('reset')
+							.setTooltip(t('v2.appearance.reset-field', { field: t('v2.layout.overdue-color') }))
+							.onClick(() =>
+								updateBlock((changed) => {
+									if (changed.date) delete changed.date.overdueColor;
+								}, true),
+							),
+					);
+					const completion = document.createElement('div');
+					completion.className = 'setting-item-description';
+					completion.textContent = t('v2.layout.completed-property');
+					details.append(
+						completion,
+						this.propertyInput(
+							owner,
+							block.date?.completedProperty ?? '',
+							t('v2.layout.completed-property'),
+							(property) =>
+								updateBlock((changed) => {
+									changed.date = { ...changed.date };
+									if (property) changed.date.completedProperty = property;
+									else delete changed.date.completedProperty;
+								}),
+							true,
+						),
+					);
+				}
 				const labelInput = document.createElement('input');
 				labelInput.type = 'text';
 				labelInput.value = block.label ?? '';
@@ -438,35 +610,52 @@ export class CardLayoutEditor extends Component {
 		add.className = 'jira-kanban-layout-add';
 		const property = this.propertyInput(owner, '', t('v2.layout.add-property'), () => undefined);
 		property.dataset.action = 'layout-new-property';
+		const appendBlock = (block: Omit<CardLayoutBlockV2, 'id'>): void => {
+			const next = structuredClone(this.value);
+			let id: string;
+			do {
+				id = `field-${++this.sequence}`;
+			} while (next.blocks.some((block) => block.id === id));
+			const currentRows = structuredClone(layoutRows(next));
+			if (currentRows.length >= MAX_LAYOUT_EDITOR_ROWS) throw new Error();
+			let rowId = `row-${this.sequence}`;
+			while (currentRows.some((row) => row.id === rowId)) rowId += '-new';
+			next.blocks.push({ ...block, id });
+			next.rows = [...currentRows, { id: rowId, blockIds: [id] }];
+			this.commit(next);
+		};
 		const addButton = this.button(owner, t('v2.layout.add-field'), () => {
 			try {
 				const normalized = normalizeProperty(property.value.trim());
 				if (!property.value.trim()) throw new Error();
-				const next = structuredClone(this.value);
-				let id: string;
-				do {
-					id = `field-${++this.sequence}`;
-				} while (next.blocks.some((block) => block.id === id));
-				const currentRows = structuredClone(layoutRows(next));
-				if (currentRows.length >= MAX_LAYOUT_EDITOR_ROWS) throw new Error();
-				let rowId = `row-${this.sequence}`;
-				while (currentRows.some((row) => row.id === rowId)) rowId += '-new';
-				next.blocks.push({
-					id,
+				appendBlock({
 					kind: 'text',
 					property: normalized,
 					showLabel: true,
 					visible: true,
 					empty: 'omit',
 				});
-				next.rows = [...currentRows, { id: rowId, blockIds: [id] }];
-				this.commit(next);
 			} catch {
 				this.message.textContent = t('v2.layout.add-error');
 			}
 		});
 		addButton.dataset.action = 'add-layout-field';
 		add.append(property, addButton);
+		const timer = this.button(owner, t('v2.timekeep.add'), () => {
+			try {
+				appendBlock({
+					kind: 'integration',
+					provider: 'timekeep',
+					showLabel: false,
+					visible: true,
+					empty: 'indicator',
+				});
+			} catch {
+				this.message.textContent = t('v2.layout.add-error');
+			}
+		});
+		timer.dataset.action = 'add-layout-timekeep';
+		add.append(timer);
 		builder.append(add);
 		this.el.append(this.message);
 		this.renderPreview();

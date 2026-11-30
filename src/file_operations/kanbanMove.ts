@@ -80,6 +80,9 @@ export async function readKanbanFrontmatter(
 	allowAbsent = false,
 ): Promise<Record<string, unknown>> {
 	const text = await plugin.app.vault.read(file);
+	return parseKanbanFrontmatter(text, allowAbsent);
+}
+export function parseKanbanFrontmatter(text: string, allowAbsent = false): Record<string, unknown> {
 	const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
 	if (!match) {
 		if (allowAbsent && !/^\uFEFF?---(?:\r?\n|$)/.test(text)) return {};

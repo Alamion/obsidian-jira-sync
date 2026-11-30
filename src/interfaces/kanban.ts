@@ -236,13 +236,21 @@ export interface ColumnDefinitionV2 {
 }
 export interface CardLayoutBlockV2 {
 	id: string;
-	kind: 'text' | 'link' | 'tags' | 'integration';
+	kind: 'auto' | 'text' | 'link' | 'tags' | 'date' | 'integration';
 	property?: PropertyId;
 	provider?: 'jira-link' | 'timekeep';
 	label?: string;
 	showLabel: boolean;
 	visible?: boolean;
 	horizontal?: boolean;
+	tagSearch?: 'none' | 'board' | 'vault';
+	date?: {
+		format?: 'iso' | 'local' | 'relative';
+		overdue?: boolean;
+		overduePrefix?: string;
+		overdueColor?: string;
+		completedProperty?: PropertyId;
+	};
 	empty: 'omit' | 'indicator';
 }
 export interface CardLayoutV2 {

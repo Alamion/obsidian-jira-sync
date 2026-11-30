@@ -160,11 +160,23 @@ describe('column-only drag adapter', () => {
 			expect(h.source.firstElementChild).toBe(h.card);
 		}
 	});
-	it('does not use a stale Sortable destination when the actual release is on a collapsed column', () => {
+	it('drops on the real collapsed rail at the start without expanding it or using hidden geometry', () => {
 		const h = setup(true, true);
 		h.target.parentElement!.classList.add('is-collapsed');
+		h.target.hidden = true;
 		h.drag.begin(h.card);
 		h.drag.finish(h.card, h.target, h.target);
+		expect(h.move).toHaveBeenCalledExactlyOnceWith('one.md', 'b', 1, { atStart: true });
+		expect(h.target.parentElement!.classList.contains('is-collapsed')).toBe(true);
+		expect(h.target.hidden).toBe(true);
+	});
+	it('does not reorder the source through hidden geometry if its column collapses during a gesture', () => {
+		const h = setup(true, true);
+		h.drag.begin(h.card);
+		h.source.parentElement!.classList.add('is-collapsed');
+		h.source.hidden = true;
+		h.drag.finish(h.card, h.source, h.source, 999);
+		expect(h.position).not.toHaveBeenCalled();
 		expect(h.move).not.toHaveBeenCalled();
 	});
 	it('sorts within the original sibling scope without fetching remote permissions and restores DOM before rank dispatch', () => {

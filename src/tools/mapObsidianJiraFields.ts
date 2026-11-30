@@ -8,6 +8,9 @@ import type { RegularSyncEvidence, RequestContext } from '../interfaces/kanban';
 import { isSupportedMoveField } from '../kanban/movePermissions';
 import { getPropertyOwnership } from '../kanban/moves/propertyOwnership';
 import { useTranslations } from '../localization/translator';
+import { parseDocument, isMap, stringify } from 'yaml';
+import { mappingFunctionIdentity } from './convertFunctionString';
+import { resolveContextConnection } from './kanbanConnection';
 
 export type RegularSyncCompletion = (file: TFile, evidence?: RegularSyncEvidence) => Promise<void>;
 const syncObservers = new WeakMap<JiraPlugin, Set<RegularSyncCompletion>>();
@@ -59,8 +62,8 @@ export function kanbanMappingSignature(
 			return [
 				property,
 				mapping?.jiraFieldName ?? property,
-				mapping?.toJira.toString(),
-				mapping?.fromJira.toString(),
+				mappingFunctionIdentity(mapping?.toJira),
+				mappingFunctionIdentity(mapping?.fromJira),
 			];
 		}),
 	]);
@@ -168,18 +171,50 @@ export async function updateJiraToLocal(
 	file: TFile,
 	issue: JiraIssue,
 	evidence?: RegularSyncEvidence,
-): Promise<void> {
-	const apiVersion = evidence?.apiVersion ?? plugin.getCurrentConnection()?.apiVersion;
+	guard?: (content: string, projected?: Readonly<Record<string, unknown>>) => void,
+	context?: RequestContext,
+	projectionMode: 'strict' | 'ordinary' = 'strict',
+): Promise<string | undefined> {
+	const apiVersion = context?.apiVersion ?? evidence?.apiVersion ?? plugin.getCurrentConnection()?.apiVersion;
+	let committedContent: string | undefined;
 	const ownership = getPropertyOwnership(plugin);
 	ownership.state();
 	const properties = [...new Set([...Object.keys(issue.fields), ...Object.keys(kanbanMappings(plugin))])].map(
 		(key) => `note.${key}`,
 	);
 	await ownership.withSyncWrite(properties, async () => {
+		if (context) resolveContextConnection(plugin.settings.connections, context);
 		if (ownership.syncMappingConflicts().length)
 			new Notice(useTranslations('kanban').t('move-reasons.property-mapping-conflict'));
+		if (guard && projectionMode === 'strict') {
+			committedContent = await plugin.app.vault.process(file, (content) => {
+				guard(content);
+				const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/.exec(content);
+				if (!match) throw new Error('frontmatter-unavailable');
+				const document = parseDocument(match[2]);
+				if (document.errors.length || !isMap(document.contents)) throw new Error('frontmatter-unavailable');
+				const previous = document.toJS() as Record<string, unknown>;
+				const projected = structuredClone(previous);
+				applyOwnedJiraData(plugin, projected, issue, kanbanMappings(plugin), apiVersion, true);
+				const body = projectSyncedSections(plugin, content.slice(match[0].length), issue, apiVersion, true);
+				guard(content, projected);
+				for (const key of Object.keys(previous)) if (!(key in projected)) document.delete(key);
+				for (const [key, value] of Object.entries(projected))
+					if (JSON.stringify(previous[key]) !== JSON.stringify(value)) document.set(key, value);
+				const newline = match[1].endsWith('\r\n') ? '\r\n' : '\n';
+				const header = document
+					.toString({ lineWidth: 0 })
+					.replace(/\r?\n/g, newline)
+					.replace(/(?:\r?\n)$/, '');
+				return match[1] + header + match[3] + body;
+			});
+			return;
+		}
 		// First, update the frontmatter using processFrontMatter
+		if (guard) guard(await plugin.app.vault.read(file));
 		await plugin.app.fileManager.processFrontMatter(file, (frontmatter) => {
+			if (context) resolveContextConnection(plugin.settings.connections, context);
+			if (guard) guard(`---\n${stringify(frontmatter)}---\n`);
 			// Update frontmatter with Jira data
 			applyOwnedJiraData(
 				plugin,
@@ -191,43 +226,35 @@ export async function updateJiraToLocal(
 				},
 				apiVersion,
 			);
+			if (guard) guard(`---\n${stringify(frontmatter)}---\n`);
 		});
 
 		// Then, process the file content to update sync sections
 		await plugin.app.vault.process(file, (fileContent) => {
-			const protectedProperties = new Set(
-				Object.keys(ownership.state().properties).map((property) => property.slice(5)),
-			);
-			// Extract existing sync sections
-			const syncSections = extractAllJiraSyncValuesFromContent(fileContent);
-
-			// Update sync sections with Jira data
-			applyOwnedJiraData(
-				plugin,
-				syncSections,
-				issue,
-				{
-					...obsidianJiraFieldMappings,
-					...plugin.settings.fieldMapping.fieldMappings,
-				},
-				apiVersion,
-			);
-
-			// Update content sections from Jira fields
-			let updatedContent = fileContent;
-			let updatesDict: Record<string, string> = {};
-			for (const [fieldName, fieldValue] of Object.entries(syncSections)) {
-				if (protectedProperties.has(fieldName)) continue;
-				updatesDict[fieldName] = fieldValue;
-			}
-
-			debugLog(`Updating sync sections: ${JSON.stringify(updatesDict)}`);
-			updatedContent = updateJiraSyncContent(updatedContent, updatesDict);
-
-			return updatedContent;
+			if (context) resolveContextConnection(plugin.settings.connections, context);
+			guard?.(fileContent);
+			return projectSyncedSections(plugin, fileContent, issue, apiVersion);
 		});
 	});
 	for (const observer of syncObservers.get(plugin) ?? []) await observer(file, evidence);
+	return committedContent;
+}
+function projectSyncedSections(
+	plugin: JiraPlugin,
+	content: string,
+	issue: JiraIssue,
+	apiVersion?: '2' | '3',
+	strict = false,
+): string {
+	const protectedProperties = new Set(
+		Object.keys(getPropertyOwnership(plugin).state().properties).map((property) => property.slice(5)),
+	);
+	const sections = extractAllJiraSyncValuesFromContent(content);
+	applyOwnedJiraData(plugin, sections, issue, kanbanMappings(plugin), apiVersion, strict);
+	const updates: Record<string, string> = {};
+	for (const [key, value] of Object.entries(sections)) if (!protectedProperties.has(key)) updates[key] = value;
+	debugLog(`Updating sync sections: ${JSON.stringify(updates)}`);
+	return updateJiraSyncContent(content, updates);
 }
 
 /** Evaluate legacy converters on detached data, then exclude every reserved property from assignment. */
@@ -237,12 +264,13 @@ function applyOwnedJiraData(
 	issue: JiraIssue,
 	mappings: Record<string, FieldMapping>,
 	apiVersion?: '2' | '3',
+	strict = false,
 ): void {
 	const protectedProperties = new Set(
 		Object.keys(getPropertyOwnership(plugin).state().properties).map((property) => property.slice(5)),
 	);
 	const projected = structuredClone(target);
-	applyJiraDataToLocal(projected, issue, mappings, apiVersion, protectedProperties);
+	applyJiraDataToLocal(projected, issue, mappings, apiVersion, protectedProperties, strict);
 	for (const key of Object.keys(target))
 		if (!protectedProperties.has(key) && !Object.prototype.hasOwnProperty.call(projected, key)) delete target[key];
 	for (const [key, value] of Object.entries(projected)) if (!protectedProperties.has(key)) target[key] = value;
@@ -254,11 +282,12 @@ export function applyJiraDataToLocal(
 	fieldMappings: Record<string, FieldMapping>,
 	apiVersion?: '2' | '3',
 	protectedProperties: ReadonlySet<string> = new Set(),
+	strict = false,
 ): void {
 	// Process existing fields in local data
 	for (const key of Object.keys(localData)) {
 		if (protectedProperties.has(key)) continue;
-		updateFieldFromJira(key, localData, issue, fieldMappings, apiVersion);
+		updateFieldFromJira(key, localData, issue, fieldMappings, apiVersion, strict);
 	}
 
 	// Ensure required fields are always processed
@@ -276,6 +305,7 @@ function updateFieldFromJira(
 	issue: JiraIssue,
 	fieldMappings: Record<string, FieldMapping>,
 	apiVersion?: '2' | '3',
+	strict = false,
 ): void {
 	try {
 		let value = issue.fields[key];
@@ -290,6 +320,7 @@ function updateFieldFromJira(
 			targetObject[key] = value;
 		}
 	} catch (e) {
+		if (strict) throw Object.assign(new Error('mapping-failed'), { cause: e });
 		// Log available mappings for debugging
 		logMappingDebugInfo(key, e as Error, fieldMappings);
 	}

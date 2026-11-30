@@ -9,7 +9,9 @@ link: http://jira.local:8000/browse/JIR-1234
 
 # Main Task Description
 
-This is a comprehensive test file for the jira-sync parser.
+This is a fictional example of jira-sync markers. Custom properties such as sprint,
+epic and customfield\_\* require matching field mappings; they are not all built-in.
+Names in user fields illustrate display content, not valid Jira Cloud account IDs.
 
 ## Summary `jira-sync-section-summary`
 
@@ -103,4 +105,4 @@ Just one line here.
 
 Complex description: `jira-sync-inline-start-description` This is a description
 that spans multiple lines
-with various formatting `jira-sync-inline-end` and continues here.
+with various formatting `jira-sync-end` and continues here.

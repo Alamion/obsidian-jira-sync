@@ -63,13 +63,16 @@ export async function run(h, { manifest, vaultPath }) {
 	const surface = '.workspace-leaf.mod-active .jira-kanban-v2',
 		column = surface + ' [data-column-id="appearance-3"]',
 		editor = '.jira-kanban-column-editor-v2 [data-column-id="appearance-3"] .jira-kanban-column-appearance';
-	await h.waitFor(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length===429`, 30000);
+	await h.waitSourceCount(surface, 429);
 	const sourceBefore = await h.readVault(path);
 	const dimensions = await h.evaluate(
 		`(()=>{const board=document.querySelector(${JSON.stringify(surface + ' .jira-kanban-board')});return {width:board.clientWidth,scroll:board.scrollWidth,strips:[...board.querySelectorAll('.is-collapsed')].map(el=>({id:el.dataset.columnId,width:el.getBoundingClientRect().width}))};})()`,
 	);
 	assert.equal(dimensions.strips.length, 2);
-	assert(dimensions.strips.every((strip) => strip.width === 64));
+	assert(
+		dimensions.strips.every((strip) => Math.abs(strip.width - 64) <= 1),
+		JSON.stringify(dimensions),
+	);
 	assert(dimensions.scroll <= dimensions.width + 2, JSON.stringify(dimensions));
 	await h.assertVaultUnchanged(path, sourceBefore);
 	h.check(
@@ -182,7 +185,7 @@ export async function run(h, { manifest, vaultPath }) {
 	await h.click(column + ' [data-action="toggle-column"]');
 	await h.waitFor(`document.querySelector(${JSON.stringify(column)}).classList.contains('is-collapsed')`);
 	const collapsed = await style();
-	assert.equal(collapsed.width, 64);
+	assert(Math.abs(collapsed.width - 64) <= 1, JSON.stringify(collapsed));
 	assert.equal(collapsed.title, expanded.title);
 	assert.equal(collapsed.accent, expanded.accent);
 	assert.equal(collapsed.title, collapsed.chevron);

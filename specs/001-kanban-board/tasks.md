@@ -4,6 +4,16 @@ description: 'Revised implementation tasks for configurable Kanban and Jira sett
 
 # Tasks: Configurable Obsidian Kanban and Jira Settings UX
 
+**Current autonomous hardening queue (2026-11-29):**
+`specs/001-kanban-board/pre-release-hardening.md` owns H00–H10, audit remediation,
+verified source/artifact evidence and the final review boundary. The older handoff
+and task gates below are historical; later accepted follow-ups and standing safe
+dev/r-vision deployment supersede their earlier deployment/installation statements.
+**Current cleanup correction:** `specs/001-kanban-board/legacy-path-cleanup.md`
+owns path retirement and CSS ownership. Old spike/design-probe/migration tasks and
+commands below are historical; prototype review now uses
+`tests/e2e/run-prototype-review.sh`, while production checks use the board runner.
+
 **Revision**: 2026-11-12, branch `001-kanban-board`.
 
 **Current handoff / review point (2026-11-24):**

@@ -1,5 +1,5 @@
 import { Component } from 'obsidian';
-import type { BasesView, QueryController } from 'obsidian';
+import type { BasesView, QueryController, BasesEntry, TFile } from 'obsidian';
 import type { KanbanRuntime, KanbanViewSource } from './kanbanRuntime';
 import { sameCard } from './kanbanRuntime';
 import { BoardDrag } from './boardDrag';
@@ -68,6 +68,7 @@ export function createJiraKanbanViewClass(
 		private disposed = false;
 		private legacyReset = false;
 		private v2: V2BoardSurface | null = null;
+		private nativeEntries = new Map<TFile, BasesEntry>();
 
 		constructor(controller: QueryController, containerEl: HTMLElement) {
 			super(controller);
@@ -177,6 +178,7 @@ export function createJiraKanbanViewClass(
 				if (this.frame !== null) cancelAnimationFrame(this.frame);
 				this.frame = null;
 				this.latest = null;
+				this.nativeEntries.clear();
 				this.cards.clear();
 				this.sourceVersions.clear();
 				this.columns.clear();
@@ -218,6 +220,7 @@ export function createJiraKanbanViewClass(
 		}
 		onDataUpdated(): void {
 			if (this.disposed) return;
+			this.nativeEntries = new Map(this.data.data.map((entry) => [entry.file, entry]));
 			this.drag?.destroy();
 			this.drag = null;
 			this.generation++;
@@ -235,8 +238,26 @@ export function createJiraKanbanViewClass(
 						this.cards.clear();
 						this.boardEl.replaceChildren();
 						this.v2 = this.addChild(
-							new V2BoardSurface(this.app, this.config, this.sourceView, runtime, () =>
-								this.onDataUpdated(),
+							new V2BoardSurface(
+								this.app,
+								this.config,
+								this.sourceView,
+								runtime,
+								() => this.onDataUpdated(),
+								(file, properties) => {
+									if (this.disposed) return null;
+									const entry = this.nativeEntries.get(file);
+									if (!entry || entry.file.path !== file.path) return null;
+									return new Map(
+										properties.map((property) => {
+											try {
+												return [property, entry.getValue(normalizeProperty(property))] as const;
+											} catch {
+												return [property, null] as const;
+											}
+										}),
+									);
+								},
 							),
 						);
 						this.root.append(this.v2.el);

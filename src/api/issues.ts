@@ -1,6 +1,7 @@
 import JiraPlugin from '../main';
 import { JiraIssue, JiraTransitionType } from '../interfaces';
-import { baseRequest, sanitizeObject, ScopedRequestError } from './base';
+import { baseRequest, postScopedSearch, sanitizeObject, ScopedRequestError } from './base';
+import { captureRequestContext } from '../tools/kanbanConnection';
 import type { RequestContext } from '../interfaces/kanban';
 import {
 	canonicalUser,
@@ -333,14 +334,19 @@ export async function putIssueField(
  * @param issueKey The issue key to fetch
  * @returns The issue data
  */
-export async function fetchIssue(plugin: JiraPlugin, issueKey: string, context?: RequestContext): Promise<JiraIssue> {
+export async function fetchIssue(
+	plugin: JiraPlugin,
+	issueKey: string,
+	context?: RequestContext,
+	fields?: readonly string[],
+): Promise<JiraIssue> {
 	return (await baseRequest(
 		plugin,
 		'get',
 		context ? scopedIssuePath(issueKey) : `/issue/${issueKey}`,
 		undefined,
 		{
-			fields: plugin.settings.fetchIssue.fields || ['*all'],
+			fields: fields ?? (plugin.settings.fetchIssue.fields || ['*all']),
 			expand: plugin.settings.fetchIssue.expand.join(',') || '',
 		},
 		1,
@@ -357,56 +363,61 @@ export async function fetchIssuesByJQL(
 	jql: string,
 	limit?: number,
 	fields?: string[],
+	context = captureRequestContext(plugin.settings.connections, plugin.getCurrentConnection()?.connectionId ?? ''),
 ): Promise<JiraIssue[]> {
-	let totalAvailable = 0;
-	let useNextPageToken = false;
-
-	switch (plugin.getCurrentConnection()?.apiVersion) {
-		case '2': {
-			const result = await fetchIssuesByJQLRaw(plugin, jql, 1, fields);
-			totalAvailable = result.total;
-			break;
-		}
-		case '3':
-			totalAvailable = await fetchCountIssuesByJQL(plugin, jql);
-			useNextPageToken = true;
-			if (!fields) {
-				fields = ['*all'];
-			}
-			break;
-	}
-	const actualLimit = Math.min(limit || totalAvailable, totalAvailable);
-
+	if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) throw new Error('invalid-search-limit');
+	if (limit === 0) return [];
+	const actualLimit = limit ?? Infinity;
+	const useNextPageToken = context.apiVersion === '3';
+	if (useNextPageToken && !fields) fields = ['*all'];
 	let startAt = 0;
 	let nextPageToken: string | undefined = undefined;
-	let issues: JiraIssue[] = [];
-
-	while (startAt < actualLimit) {
-		const remaining = actualLimit - startAt;
+	const issues: JiraIssue[] = [];
+	const tokens = new Set<string>();
+	const keys = new Set<string>();
+	// Bounded even when Jira keeps returning unique cursors or a changing total.
+	for (let page = 0; page < 10000 && issues.length < actualLimit; page++) {
+		const remaining = actualLimit - issues.length;
 		const maxResults = Math.min(remaining, 1000);
-
-		let result;
-
+		const result = await fetchIssuesByJQLRaw(
+			plugin,
+			jql,
+			maxResults,
+			fields,
+			useNextPageToken ? undefined : startAt,
+			nextPageToken,
+			context,
+		);
+		if (!isRecord(result) || !Array.isArray(result.issues) || result.issues.length > maxResults)
+			throw new Error('invalid-search-page');
+		for (const issue of result.issues) {
+			if (!isRecord(issue) || typeof issue.key !== 'string' || !isRecord(issue.fields) || keys.has(issue.key))
+				throw new Error('invalid-search-page');
+			keys.add(issue.key);
+			issues.push(issue as unknown as JiraIssue);
+		}
+		if (issues.length >= actualLimit) return issues;
 		if (useNextPageToken) {
-			result = await fetchIssuesByJQLRaw(plugin, jql, maxResults, fields, undefined, nextPageToken);
+			if (result.isLast === true || result.nextPageToken === undefined || result.nextPageToken === null)
+				return issues;
+			if (
+				typeof result.nextPageToken !== 'string' ||
+				!result.nextPageToken ||
+				tokens.has(result.nextPageToken) ||
+				!result.issues.length
+			)
+				throw new Error('invalid-search-pagination');
 			nextPageToken = result.nextPageToken;
+			tokens.add(nextPageToken);
 		} else {
-			result = await fetchIssuesByJQLRaw(plugin, jql, maxResults, fields, startAt);
+			if (result.startAt !== startAt || !Number.isSafeInteger(result.total) || (result.total as number) < 0)
+				throw new Error('invalid-search-pagination');
 			startAt += result.issues.length;
-		}
-
-		issues = [...issues, ...result.issues];
-
-		if (useNextPageToken && !nextPageToken) {
-			break;
-		}
-
-		if (useNextPageToken) {
-			startAt = issues.length;
+			if (startAt >= (result.total as number)) return issues;
+			if (!result.issues.length) throw new Error('search-pagination-no-progress');
 		}
 	}
-
-	return issues as JiraIssue[];
+	throw new Error('search-pagination-limit');
 }
 
 // export async function fetchIssuesByJQLParallel(
@@ -443,6 +454,7 @@ export async function fetchIssuesByJQLRaw(
 	fields?: string[],
 	startAt?: number,
 	nextPageToken?: string,
+	context = captureRequestContext(plugin.settings.connections, plugin.getCurrentConnection()?.connectionId ?? ''),
 ): Promise<any> {
 	const requestBody: any = {
 		jql,
@@ -451,7 +463,7 @@ export async function fetchIssuesByJQLRaw(
 		nextPageToken,
 		fields: fields && fields.length > 0 ? fields : plugin.settings.fetchIssue.fields || [],
 	};
-	if (plugin.getCurrentConnection()?.apiVersion === '3') {
+	if (context.apiVersion === '3') {
 		requestBody.nextPageToken = nextPageToken;
 		requestBody.expand = plugin.settings.fetchIssue.expand.join(',') || '';
 	} else {
@@ -459,17 +471,16 @@ export async function fetchIssuesByJQLRaw(
 		requestBody.expand = plugin.settings.fetchIssue.expand || [];
 	}
 	const body = JSON.stringify(sanitizeObject(requestBody));
-	return await baseRequest(
-		plugin,
-		'post',
-		`/search${plugin.getCurrentConnection()?.apiVersion === '3' ? '/jql' : ''}`,
-		body,
-	);
+	return await postScopedSearch(plugin, context.apiVersion === '3' ? '/search/jql' : '/search', body, context);
 }
 
-export async function fetchCountIssuesByJQL(plugin: JiraPlugin, jql: string): Promise<number> {
+export async function fetchCountIssuesByJQL(
+	plugin: JiraPlugin,
+	jql: string,
+	context = captureRequestContext(plugin.settings.connections, plugin.getCurrentConnection()?.connectionId ?? ''),
+): Promise<number> {
 	const body = JSON.stringify(sanitizeObject({ jql }));
-	return (await baseRequest(plugin, 'post', '/search/approximate-count', body)).count;
+	return (await postScopedSearch(plugin, '/search/approximate-count', body, context)).count;
 }
 
 /**
@@ -559,10 +570,11 @@ export async function addWorkLog(
 	comment: string = '',
 	showNotice: boolean = true,
 ): Promise<any> {
+	const apiVersion = plugin.getCurrentConnection()?.apiVersion;
 	const payload = {
 		timeSpent,
 		started: startedAt,
-		comment,
+		...(comment ? { comment: apiVersion === '3' ? markdownToAdf(comment) : comment } : {}),
 	};
 	const response = await baseRequest(plugin, 'post', `/issue/${issueKey}/worklog`, JSON.stringify(payload));
 

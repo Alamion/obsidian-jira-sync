@@ -13,6 +13,12 @@ export interface JiraTransitionType {
 	status: string;
 }
 
+export interface JiraUser {
+	name?: string;
+	accountId?: string;
+	displayName?: string;
+}
+
 export interface JiraIssue {
 	key: string;
 	self: string;
@@ -31,12 +37,9 @@ export interface JiraIssue {
 		issuetype: {
 			name: string;
 		};
-		assignee: {
-			name: string;
-		};
-		reporter: {
-			name: string;
-		};
+		assignee: JiraUser | null;
+		reporter: JiraUser | null;
+		creator?: JiraUser | null;
 		[key: string]: any;
 	};
 	[key: string]: any;

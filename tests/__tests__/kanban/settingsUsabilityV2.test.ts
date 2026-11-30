@@ -4,7 +4,7 @@ import { highlightCardSearch } from '../../../src/kanban/searchHighlight';
 import { reorderById } from '../../../src/kanban/settings/editorDrag';
 
 describe('native board usability primitives', () => {
-	it('suggests only a unique configured web base from built-in URL fields without inferring from arbitrary text', () => {
+	it('suggests only a unique configured web base from whole URL property values without inferring from arbitrary prose', () => {
 		const suggest = connectionSuggester([
 			{ connectionId: 'a', jiraUrl: 'https://jira.example/jira' },
 			{ connectionId: 'b', jiraUrl: 'https://other.example' },
@@ -15,7 +15,9 @@ describe('native board usability primitives', () => {
 		expect(suggest({ link: 'https://jira.example.evil/jira/browse/ABC-1' }, 'ABC-1')).toBeUndefined();
 		expect(suggest({ link: 'https://jira.example/jira2/browse/ABC-1' }, 'ABC-1')).toBeUndefined();
 		expect(suggest({ link: 'https://jira.example/jira/browse/ABC-2' }, 'ABC-1')).toBeUndefined();
-		expect(suggest({ description: 'https://other.example/browse/ABC-1' }, 'ABC-1')).toBeUndefined();
+		expect(suggest({ jiraUrl: 'https://other.example/browse/ABC-1' }, 'ABC-1')).toBe('b');
+		expect(suggest({ links: ['https://other.example/browse/ABC-1'] }, 'ABC-1')).toBe('b');
+		expect(suggest({ description: 'See https://other.example/browse/ABC-1 for context' }, 'ABC-1')).toBeUndefined();
 		expect(
 			suggest(
 				{

@@ -235,9 +235,17 @@ export function patchBoardConfig(
 	return validated;
 }
 export function resetLegacyGroupOrder(config: Pick<ConfigAccess, 'get' | 'set'>): boolean {
-	if (config.get('groupOrder') == null) return false;
-	config.set('groupOrder', null);
-	return true;
+	// Newer hosts separate native grouping from plugin option data. Reset through
+	// the native setter so the next query restores excluded groups, not just data.
+	const native = config as {
+		groupOrder?: unknown;
+		setGroupOrder?: (order: null) => void;
+	};
+	const nativeOrder = native.groupOrder != null && typeof native.setGroupOrder === 'function';
+	const optionOrder = config.get('groupOrder') != null;
+	if (nativeOrder) native.setGroupOrder!(null);
+	if (optionOrder) config.set('groupOrder', null);
+	return nativeOrder || optionOrder;
 }
 
 /** Native grouping is stored outside plugin option data on current Bases hosts. */

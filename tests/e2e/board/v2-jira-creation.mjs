@@ -474,17 +474,23 @@ export async function run(h, { vaultPath }) {
 			),
 		);
 		await shot('v2-jira-create-server-ru-light-short');
-		await h.evaluate(`document.querySelector('[data-create-field="priority"]').scrollIntoView({block:'end'})`);
-		assert(
-			await h.evaluate(`(()=>{
+		await h.evaluate(
+			`document.querySelector('[data-create-field="priority"]').scrollIntoView({block:'end',behavior:'instant'})`,
+		);
+		await h.evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
+		const priorityBounds = await h.evaluate(`(()=>{
 			const row=document.querySelector('[data-create-field="priority"]'),list=row.closest('.jira-kanban-inspector-list');
 			const bounds=row.getBoundingClientRect(),viewport=list.getBoundingClientRect();
-			return bounds.top>=viewport.top&&bounds.bottom<=viewport.bottom
-				&&getComputedStyle(row).borderTopWidth==='0px';
-		})()`),
-			'short modal must show the whole final Priority row, not only its clipped select',
-		);
+			return {top:bounds.top,bottom:bounds.bottom,listTop:viewport.top,listBottom:viewport.bottom,
+				border:getComputedStyle(row).borderTopWidth,controlsHeight:document.querySelector('.jira-kanban-inspector-controls').clientHeight};
+		})()`);
 		await shot('v2-jira-create-priority-ru-light-short');
+		assert(
+			priorityBounds.top >= priorityBounds.listTop - 1 &&
+				priorityBounds.bottom <= priorityBounds.listBottom + 1 &&
+				priorityBounds.border === '0px',
+			'short modal must show the whole final Priority row: ' + JSON.stringify(priorityBounds),
+		);
 		await h.evaluate(`document.querySelector('.modal > :is(.modal-close-button,.modal-header-button)').click()`);
 	} finally {
 		await h.evaluate(`(()=>{

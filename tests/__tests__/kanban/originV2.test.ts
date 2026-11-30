@@ -77,6 +77,30 @@ async function setup() {
 }
 
 describe('V2 raw origin and recovery boundaries', () => {
+	it('distinguishes independently created same-name views by valid persisted IDs, not active focus', async () => {
+		const x = await setup();
+		const other = structuredClone(x.document);
+		const config = JSON.parse(other.views[0].jiraKanban);
+		config.viewId = 'independent-same-name-view';
+		other.views[0].jiraKanban = JSON.stringify(config);
+		await x.h.app.vault.create('independent.base', stringify(other));
+		await vi.advanceTimersByTimeAsync(1);
+		expect(x.runtime.captureBoardOrigin(x.view, x.raw())?.basePath).toBe('board.base');
+		expect(
+			x.runtime.resolveSource(x.note.ref, { originBasePath: 'board.base', originViewName: 'Board' })
+				?.boardConfigV2?.viewId,
+		).toBe('view-1');
+		expect(x.h.ledger).toEqual([]);
+	});
+	it('retains ambiguity for same-name opaque views instead of treating an unreadable ID as independent', async () => {
+		const x = await setup();
+		const copy = structuredClone(x.document);
+		copy.views[0].jiraKanban = JSON.stringify({ schemaVersion: 999, viewId: 'not-trusted' });
+		await x.h.app.vault.create('opaque.base', stringify(copy));
+		await vi.advanceTimersByTimeAsync(1);
+		expect(x.runtime.captureBoardOrigin(x.view, x.raw())).toBeNull();
+		expect(x.h.ledger).toEqual([]);
+	});
 	it('requires a pinned origin when multiple distinct V2 views contain the same bound note', async () => {
 		const x = await setup();
 		const other = structuredClone(x.config());

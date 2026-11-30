@@ -58,6 +58,17 @@ describe('shared settings composition boundaries', () => {
 		expect((layout.type as ts.TypeLiteralNode).members.map((member) => member.name?.getText())).toEqual([
 			'properties',
 			'sample',
+			'propertyKinds',
 		]);
+		const kinds = (layout.type as ts.TypeLiteralNode).members.find(
+			(member) => member.name?.getText() === 'propertyKinds',
+		) as ts.PropertySignature;
+		expect(kinds.type?.getText()).toBe('ReadonlyMap<string, NativeFieldKind>');
+		const primitiveKind = nodes(source('src/kanban/fieldPresentation.ts'), ts.isTypeAliasDeclaration).find(
+			(node) => node.name.text === 'NativeFieldKind',
+		)!;
+		expect(primitiveKind.type.getText()).toBe("'text' | 'tags' | 'date'");
+		expect(constructors('src/kanban/settings/CardLayoutEditor.ts', 'NullValue')).toHaveLength(0);
+		expect(readFileSync('src/kanban/settings/CardLayoutEditor.ts', 'utf8')).toContain('NullValue.value');
 	});
 });

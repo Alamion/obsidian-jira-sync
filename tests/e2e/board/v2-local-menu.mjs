@@ -101,7 +101,7 @@ export async function run(h, { vaultPath }) {
 		await h.waitFor(`!document.querySelector('.jira-kanban-local-property')`, 20000);
 	};
 	const closeMove = async () => {
-		await h.click('.modal .modal-close-button');
+		await h.click('.modal > :is(.modal-close-button,.modal-header-button)');
 		await h.waitFor(`!document.querySelector('.jira-kanban-move')`);
 	};
 	const target = async (id, keyboard = false) => {
@@ -269,7 +269,7 @@ export async function run(h, { vaultPath }) {
 	);
 	await choose('Rename note');
 	await h.waitFor(
-		`Array.from(document.querySelectorAll('.jira-kanban-warning')).some(el=>el.textContent.includes('local write is unconfirmed'))`,
+		`Array.from(document.querySelectorAll('.notice')).some(el=>el.textContent.includes('local write is unconfirmed'))`,
 	);
 	assert(!(await h.evaluate(`!!document.querySelector('.jira-kanban-note-action')`)));
 	await h.evaluate(`(()=>{
@@ -410,7 +410,7 @@ export async function run(h, { vaultPath }) {
 	await shot('local-property-release-last-ru-light-520');
 	assert(
 		await h.evaluate(
-			`(()=>{const modal=document.querySelector('.jira-kanban-local-property-modal'),title=modal.querySelector('.modal-title'),close=modal.querySelector('.modal-close-button').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(title);return [...range.getClientRects()].every(r=>r.right<=close.left-4||r.top>=close.bottom);})()`,
+			`(()=>{const modal=document.querySelector('.jira-kanban-local-property-modal'),title=modal.querySelector('.modal-title'),close=modal.querySelector(':is(.modal-close-button,.modal-header-button)').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(title);return [...range.getClientRects()].every(r=>r.right<=close.left-4||r.top>=close.bottom);})()`,
 		),
 	);
 	await confirm();

@@ -299,7 +299,9 @@ describe('property ownership guards and durable reservations', () => {
 		expect(await h.app.vault.read(note.file)).toBe(before);
 		expect(h.app.fileManager.writes).toHaveLength(0);
 		const count = h.app.vault.getMarkdownFiles().length;
-		await createOrUpdateIssueNote(h.plugin, { key: 'NEW-1', fields: { summary: 'New' } } as unknown as JiraIssue);
+		await expect(
+			createOrUpdateIssueNote(h.plugin, { key: 'NEW-1', fields: { summary: 'New' } } as unknown as JiraIssue),
+		).rejects.toThrow('local-stage-registry-unavailable');
 		expect(h.app.vault.getMarkdownFiles()).toHaveLength(count);
 	});
 	it('checks ownership again inside the actual frontmatter callback', async () => {

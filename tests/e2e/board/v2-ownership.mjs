@@ -30,6 +30,10 @@ export async function run(h, context) {
 			fields: { summary: 'Ownership remote summary', local_stage: 'Remote' },
 		});
 		await s.patchSettings({ currentConnectionIndex: 0, fetchIssue: { ...initial.fetchIssue, fields: ['*all'] } });
+		await h.waitFor(
+			`app.workspace.getActiveFile()?.path===${JSON.stringify(item.path)}&&app.metadataCache.getFileCache(app.vault.getFileByPath(${JSON.stringify(item.path)}))?.frontmatter?.key===${JSON.stringify(item.key)}&&app.commands.commands['jira-sync:get-issue-jira'].checkCallback(true)`,
+			30000,
+		);
 		assert.equal(await h.evaluate(`app.commands.executeCommandById('jira-sync:get-issue-jira')`), true);
 		await h.waitFor(
 			`(async()=>{const text=await app.vault.read(app.vault.getFileByPath(${JSON.stringify(item.path)}));return text.includes('\u0060jira-sync-line-summary\u0060Ownership remote summary');})()`,

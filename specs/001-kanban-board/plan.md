@@ -1,5 +1,11 @@
 # Implementation Plan: Configurable Obsidian Kanban and Jira Settings UX
 
+**Current revision / remediation (2026-11-29):**
+`specs/001-kanban-board/pre-release-hardening.md` records the authorized autonomous
+audit-fix plan and current implementation/evidence. The phase-specific dependency,
+installation and review statements below describe the original November 12 plan,
+not the current accepted follow-ups. Use project skills for the current reuse map.
+
 **Branch**: `001-kanban-board` (existing checkout, no branch created) | **Date**: 2026-11-12 | **Spec**: [spec.md](spec.md)
 
 **Input**: The 2026-11-12 revision of `specs/001-kanban-board/spec.md`, its five accepted clarifications, inspected current source/SDK and the historical runtime reports linked from [research.md](research.md).

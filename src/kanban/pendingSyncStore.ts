@@ -147,6 +147,10 @@ export function readPendingKanbanEntries(raw: unknown): PendingKanbanSyncV1[] {
 	return structuredClone(pending);
 }
 
+export function readOutdatedKanbanEntries(raw: unknown): OutdatedStatusDiagnosticV1[] {
+	return structuredClone(entries(raw, validDiagnostic, diagnosticKey));
+}
+
 export class PendingSyncStore {
 	private lifecycleRegistered = false;
 	constructor(
@@ -158,7 +162,7 @@ export class PendingSyncStore {
 		return readPendingKanbanEntries(this.plugin.settings.pendingKanbanSync);
 	}
 	outdated(): OutdatedStatusDiagnosticV1[] {
-		return structuredClone(entries(this.plugin.settings.outdatedKanbanStatus, validDiagnostic, diagnosticKey));
+		return readOutdatedKanbanEntries(this.plugin.settings.outdatedKanbanStatus);
 	}
 	assertWritable(): void {
 		this.pending();

@@ -1,0 +1,43 @@
+name: Verify plugin
+
+on:
+    pull_request:
+    push:
+        branches: [master, main, testing]
+
+permissions:
+    contents: read
+
+jobs:
+    checks:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: yarn
+            - run: yarn install --frozen-lockfile
+            - run: yarn compile_locale_once
+            - run: yarn validate_locale_once
+            - run: yarn lint
+            - run: yarn test --maxWorkers=2
+            - run: node --test tests/e2e/builtin-mapping-provenance.test.mjs tests/e2e/cdp-client.test.mjs
+            - run: yarn build
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: review-runtime
+                  path: |
+                      main.js
+                      manifest.json
+                      styles.css
+    dependencies:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: yarn
+            - run: yarn install --frozen-lockfile
+            - run: yarn audit

@@ -1,4 +1,4 @@
-import { Component, ListValue, NullValue, StringValue, setIcon } from 'obsidian';
+import { Component, DateValue, ListValue, NullValue, StringValue, setIcon } from 'obsidian';
 import type { App, Value } from 'obsidian';
 import type { CardLayoutV2, CardSnapshot, DisplayValue } from '../interfaces/kanban';
 import { isSuppressedDragClick } from './boardDrag';
@@ -10,6 +10,8 @@ import { projectCardLayout } from './cardLayout';
 import { useTranslations } from '../localization/translator';
 import { cardDiagnostics } from './boardDiagnostics';
 import { diagnosticMessage } from './diagnosticMessages';
+import { fieldKind, fieldSearchQuery, isTagProperty, presentDate, type FieldSearch } from './fieldPresentation';
+import type { TimekeepCardProvider } from './integrations/timekeep';
 
 const t = useTranslations('kanban').t;
 const controls = 'a,button,input,select,textarea,[role="button"],[contenteditable="true"]';
@@ -26,6 +28,8 @@ export interface CardRenderContext {
 	layout?: CardLayoutV2;
 	openNoteMenu?: (path: string, ctime: number, trigger: HTMLElement) => void;
 	inspectDiagnostics?: (path: string, ctime: number) => void;
+	searchField?: (search: FieldSearch, scope: 'board' | 'vault') => void;
+	timekeep?: TimekeepCardProvider;
 }
 
 export function safeWebUrl(raw: string): string | null {
@@ -161,6 +165,13 @@ export class KanbanCard extends Component {
 	private moveState: Component | null = null;
 	private inspectDiagnostics: CardRenderContext['inspectDiagnostics'];
 	private diagnosticHost: HTMLElement | null = null;
+	private dateFields: Array<(now: Date) => void> = [];
+	get hasDateFields(): boolean {
+		return this.dateFields.length > 0;
+	}
+	refreshDateFields(now = new Date()): void {
+		for (const refresh of this.dateFields) refresh(now);
+	}
 	constructor(
 		card: CardSnapshot,
 		private readonly openNote: (path: string) => void,
@@ -357,6 +368,7 @@ export class KanbanCard extends Component {
 
 	/** Consume fresh Values before a Bases result generation can be replaced. */
 	update(card: CardSnapshot, context?: CardRenderContext): void {
+		this.dateFields = [];
 		this.card = card;
 		this.noteFirst = !!context?.noteFirst;
 		delete this.el.dataset.canDrag;
@@ -365,6 +377,9 @@ export class KanbanCard extends Component {
 		if (this.content) this.removeChild(this.content);
 		const owner = this.addChild(new Component());
 		this.content = owner;
+		owner.register(() => {
+			this.dateFields = [];
+		});
 		this.el.dataset.path = card.filePath;
 		this.el.dataset.key = card.issueKey;
 		this.el.replaceChildren(this.childrenEl);
@@ -381,10 +396,12 @@ export class KanbanCard extends Component {
 			title.draggable = false;
 			title.textContent = projection?.title ?? card.summary;
 			title.title = title.textContent;
+			const titleWorkspace = context.app.workspace;
 			const openTitle = (event: Event): void => {
 				event.preventDefault();
 				event.stopPropagation();
-				if (!isSuppressedDragClick(this.el)) this.openNote(this.card.filePath);
+				if (!isSuppressedDragClick(this.el))
+					this.openTitleNote(event as MouseEvent | KeyboardEvent, titleWorkspace);
 			};
 			owner.registerDomEvent(title, 'keydown', (event) => {
 				if (event.key === 'Enter' || event.key === ' ') openTitle(event);
@@ -392,6 +409,15 @@ export class KanbanCard extends Component {
 			const fields = document.createElement('dl');
 			fields.className = 'jira-kanban-fields';
 			fields.setAttribute('aria-label', t('card-fields'));
+			const syncVisibility = (): void => {
+				for (const row of Array.from(fields.children) as HTMLElement[])
+					row.hidden =
+						row.children.length > 0 &&
+						Array.from(row.children).every((cell) => (cell as HTMLElement).hidden);
+				fields.hidden =
+					fields.children.length > 0 &&
+					Array.from(fields.children).every((row) => (row as HTMLElement).hidden);
+			};
 			if (projection) {
 				fields.classList.add('jira-kanban-layout');
 				for (const projectedRow of projection.rows) {
@@ -415,24 +441,102 @@ export class KanbanCard extends Component {
 							field.append(label);
 						}
 						const value = document.createElement('dd');
+						const native = block.property ? context.values.get(block.property) : null;
+						const kind = fieldKind(block, native);
 						if (block.kind === 'integration') {
-							value.textContent = t('v2.layout.integration-unavailable');
-							value.className = 'jira-kanban-layout-unavailable';
+							if (block.provider === 'timekeep' && context.timekeep)
+								context.timekeep.mount(owner, value, card.file, (visible) => {
+									field.hidden = !visible;
+									syncVisibility();
+								});
+							else {
+								value.textContent = t(
+									block.provider === 'timekeep'
+										? 'v2.timekeep.preview'
+										: 'v2.layout.integration-unavailable',
+								);
+								value.classList.add('jira-kanban-layout-unavailable');
+							}
 						} else if (cell.empty) {
 							value.textContent = '—';
 							value.className = 'jira-kanban-layout-empty';
-						} else if (block.kind === 'tags') {
+						} else if (kind === 'tags') {
 							for (const item of Array.isArray(cell.value) ? cell.value : [cell.value]) {
 								if (!hasDisplay(item)) continue;
-								const chip = document.createElement('span');
-								chip.className = 'jira-kanban-layout-tag';
-								chip.textContent = displayText(item);
+								const scope = block.tagSearch ?? 'none';
+								const clickable = scope !== 'none' && typeof item === 'string' && !!block.property;
+								const chip = document.createElement(clickable ? 'a' : 'span');
+								chip.className = clickable ? 'tag jira-kanban-tag-search' : 'jira-kanban-layout-tag';
+								chip.textContent =
+									clickable && isTagProperty(block.property!)
+										? '#' + String(item).replace(/^#/, '')
+										: displayText(item);
+								if (clickable) {
+									const anchor = chip as HTMLAnchorElement;
+									const search = { property: block.property!, value: item as string };
+									anchor.href = '#' + encodeURIComponent(String(item).replace(/^#/, ''));
+									anchor.draggable = false;
+									anchor.setAttribute('role', 'button');
+									anchor.dataset.fieldSearch = block.property;
+									anchor.dataset.searchValue = String(item);
+									anchor.dataset.searchScope = scope;
+									anchor.setAttribute(
+										'aria-label',
+										t(`v2.layout.search-${scope}`, {
+											property: block.property!,
+											value: String(item),
+										}),
+									);
+									const disabled =
+										!context.searchField || (scope === 'vault' && !fieldSearchQuery(search));
+									anchor.setAttribute('aria-disabled', String(disabled));
+									anchor.tabIndex = disabled ? -1 : 0;
+									anchor.title = disabled
+										? t('v2.layout.search-unavailable')
+										: anchor.getAttribute('aria-label')!;
+									owner.registerDomEvent(anchor, 'keydown', (event) => {
+										if (event.key !== ' ') return;
+										event.preventDefault();
+										event.stopPropagation();
+										anchor.click();
+									});
+								}
 								value.append(chip);
+							}
+						} else if (kind === 'date') {
+							const raw = native instanceof DateValue ? native.dateOnly().toString() : cell.value;
+							const complete = block.date?.completedProperty
+								? values.get(block.date.completedProperty) === true
+								: false;
+							const initial = presentDate(raw, block.date, complete);
+							if (!initial.iso) {
+								value.textContent = displayText(cell.value);
+								value.title = t('v2.layout.invalid-date');
+							} else {
+								const date = document.createElement('time');
+								date.dateTime = initial.iso;
+								if (block.date?.overdueColor)
+									date.style.setProperty('--jira-kanban-overdue-color', block.date.overdueColor);
+								const refresh = (now: Date): void => {
+									const result = presentDate(
+										raw,
+										block.date,
+										complete,
+										now,
+										localStorage.getItem('language') ?? undefined,
+									);
+									const prefix = block.date?.overduePrefix ?? t('v2.layout.overdue-prefix-default');
+									date.textContent =
+										result.overdue && prefix ? `${prefix} ${result.text}` : result.text;
+									date.classList.toggle('is-overdue', result.overdue);
+								};
+								this.dateFields.push(refresh);
+								refresh(new Date());
+								value.append(date);
 							}
 						} else if (typeof cell.value === 'boolean') {
 							value.textContent = String(cell.value);
 						} else {
-							const native = block.property ? context.values.get(block.property) : null;
 							if (native) renderValue(value, native, context);
 							else renderPrimitive(value, cell.value, context);
 						}
@@ -456,6 +560,7 @@ export class KanbanCard extends Component {
 					row.append(label, value);
 					fields.append(row);
 				}
+			syncVisibility();
 			const titleSlot = document.createElement('div');
 			titleSlot.className = 'jira-kanban-card-title-slot';
 			titleSlot.append(title);
@@ -585,6 +690,7 @@ export class KanbanCard extends Component {
 	private bindLinks(owner: Component, card: CardSnapshot, context?: CardRenderContext): void {
 		// Handle inner links before the card's body listener.
 		const workspace = context?.app.workspace;
+		const searchField = context?.searchField;
 		const sourcePath = card.filePath;
 		owner.registerDomEvent(
 			this.el,
@@ -600,8 +706,17 @@ export class KanbanCard extends Component {
 				if (!anchor || !this.el.contains(anchor)) return;
 				event.preventDefault();
 				event.stopPropagation();
+				if (anchor.dataset.fieldSearch) {
+					const scope = anchor.dataset.searchScope;
+					if (anchor.getAttribute('aria-disabled') !== 'true' && (scope === 'board' || scope === 'vault'))
+						searchField?.(
+							{ property: anchor.dataset.fieldSearch, value: anchor.dataset.searchValue ?? '' },
+							scope,
+						);
+					return;
+				}
 				if (this.noteFirst && anchor.classList.contains('jira-kanban-summary')) {
-					this.openNote(this.card.filePath);
+					this.openTitleNote(event, workspace);
 					return;
 				}
 				if (anchor.classList.contains('internal-link')) {
@@ -615,5 +730,12 @@ export class KanbanCard extends Component {
 			},
 			true,
 		);
+	}
+	private openTitleNote(
+		event: MouseEvent | KeyboardEvent,
+		workspace: CardRenderContext['app']['workspace'] | undefined,
+	): void {
+		if ((event.ctrlKey || event.metaKey) && workspace) void workspace.openLinkText(this.card.filePath, '', 'tab');
+		else this.openNote(this.card.filePath);
 	}
 }

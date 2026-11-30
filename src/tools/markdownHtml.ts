@@ -32,15 +32,15 @@ export function jiraToMarkdown(str: any): string | null {
 		// Perform Conversions
 		content = content
 			// Un-Ordered Lists
-			.replace(/^[ \t]*(\*+)\s+/gm, (match: string, stars: string) => {
+			.replace(/^[ \t]*(\*+)\s+/gm, (_match: string, stars: string) => {
 				return `${'*'.repeat(stars.length)} `;
 			})
 			// Ordered lists
-			.replace(/^[ \t]*(#+)\s+/gm, (match: string, nums: string) => {
+			.replace(/^[ \t]*(#+)\s+/gm, (_match: string, nums: string) => {
 				return `${'1.'.repeat(nums.length)} `;
 			})
 			// Headers 1-6
-			.replace(/^h([1-6])\.(.*)$/gm, (match: string, level: string, text: string) => {
+			.replace(/^h([1-6])\.(.*)$/gm, (_match: string, level: string, text: string) => {
 				return '#'.repeat(parseInt(level, 10)) + ' ' + text.trim();
 			})
 			// Bold
@@ -74,7 +74,7 @@ export function jiraToMarkdown(str: any): string | null {
 			// Panel to table
 			.replace(/\{panel:title=([^}]*)\}\n?([^]*?)\n?\{panel\}/gm, '\n| $1 |\n| --- |\n| $2 |')
 			// Tables
-			.replace(/^[ \t]*((?:\|\|.*?)+\|\|)[ \t]*$/gm, (match: string, headers: string) => {
+			.replace(/^[ \t]*((?:\|\|.*?)+\|\|)[ \t]*$/gm, (_match: string, headers: string) => {
 				const singleBarred = headers.replace(/\|\|/g, '|');
 				return `${singleBarred}\n${singleBarred.replace(/\|[^|]+/g, '| --- ')}`;
 			})
@@ -128,7 +128,7 @@ export function markdownToJira(str: string): string {
 				},
 			)
 			// Bold, Italic, and Combined (bold+italic)
-			.replace(/([*_]+)(\S.*?)\1/g, (match: string, wrapper: string, content: string) => {
+			.replace(/([*_]+)(\S.*?)\1/g, (_match: string, wrapper: string, content: string) => {
 				switch (wrapper.length) {
 					case 1:
 						return `_${content}_`;
@@ -141,21 +141,21 @@ export function markdownToJira(str: string): string {
 				}
 			})
 			// All Headers (# format)
-			.replace(/^([#]+)(.*?)$/gm, (match: string, level: string, content: string) => {
+			.replace(/^([#]+)(.*?)$/gm, (_match: string, level: string, content: string) => {
 				return `h${level.length}.${content}`;
 			})
 			// Headers (H1 and H2 underlines)
-			.replace(/^(.*?)\n([=-]+)$/gm, (match: string, content: string, level: string) => {
+			.replace(/^(.*?)\n([=-]+)$/gm, (_match: string, content: string, level: string) => {
 				return `h${level[0] === '=' ? 1 : 2}. ${content}`;
 			})
 			// Ordered lists
-			.replace(/^([ \t]*)\d+\.\s+/gm, (match: string, spaces: string) => {
+			.replace(/^([ \t]*)\d+\.\s+/gm, (_match: string, spaces: string) => {
 				return `${Array(Math.floor(spaces.length / 3) + 1)
 					.fill('#')
 					.join('')} `;
 			})
 			// Un-Ordered Lists
-			.replace(/^([ \t]*)\*\s+/gm, (match: string, spaces: string) => {
+			.replace(/^([ \t]*)\*\s+/gm, (_match: string, spaces: string) => {
 				return `${Array(Math.floor(spaces.length / 2 + 1))
 					.fill('*')
 					.join('')} `;
@@ -164,7 +164,7 @@ export function markdownToJira(str: string): string {
 			// Citations, Inserts, Subscripts, Superscripts, and Strikethroughs
 			.replace(
 				new RegExp(`<(${Object.keys(map).join('|')})>(.*?)</\\1>`, 'g'),
-				(match: string, from: string, content: string) => {
+				(_match: string, from: string, content: string) => {
 					const to = map[from];
 					return to + content + to;
 				},
@@ -172,7 +172,7 @@ export function markdownToJira(str: string): string {
 			// Other kind of strikethrough
 			.replace(/(\s+)~~(.*?)~~(\s+)/g, '$1-$2-$3')
 			// Named/Un-Named Code Block
-			.replace(/```(.+\n)?((?:.|\n)*?)```/g, (match: string, synt: string, content: string) => {
+			.replace(/```(.+\n)?((?:.|\n)*?)```/g, (_match: string, synt: string, content: string) => {
 				let code = '{code}';
 				if (synt) {
 					code = `{code:${synt.replace(/\n/g, '')}}\n`;

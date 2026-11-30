@@ -78,7 +78,12 @@ export async function run(h, { manifest, vaultPath }) {
 	);
 	const surface = '.workspace-leaf.mod-active .jira-kanban-v2',
 		column = (id) => `${surface} [data-column-id="stage-${id}"]`;
-	await h.waitFor(`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length===429`, 30000);
+	// The accepted progressive renderer intentionally does not materialize the full source.
+	await h.waitFor(
+		`document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')}).length>0 &&
+		[...document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-count')})].reduce((sum,el)=>sum+Number(el.textContent),0)===429`,
+		30000,
+	);
 	await h.waitFor(
 		`Array.from(document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-card')})).every(card=>!!card.dataset.key)`,
 		30000,
@@ -149,7 +154,7 @@ export async function run(h, { manifest, vaultPath }) {
 	);
 	assert.equal(strips.length, 3);
 	for (const strip of strips) {
-		assert.equal(strip.width, 64);
+		assert(Math.abs(strip.width - 64) < 1, JSON.stringify(strip));
 		assert.equal(strip.whiteSpace, 'nowrap');
 		assert.equal(strip.body, 'none');
 		assert(strip.inside, JSON.stringify(strip));

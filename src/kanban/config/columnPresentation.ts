@@ -3,6 +3,18 @@ import { normalizeProperty } from '../boardConfig';
 import { resolveColumnPresentation } from './resolveSettings';
 import { inferStatusColor } from './statusColorPresets';
 
+export function cssHex(color: string): string {
+	if (/^#[a-f\d]{6}$/i.test(color)) return color;
+	const rgb = color.match(/^rgba?\(\s*(\d+)[, ]+\s*(\d+)[, ]+\s*(\d+)/);
+	return rgb
+		? '#' +
+				rgb
+					.slice(1)
+					.map((value) => Number(value).toString(16).padStart(2, '0'))
+					.join('')
+		: '';
+}
+
 /** Keep display defaults separate from saved per-property/column overrides. */
 export function resolveConfiguredColumnPresentation(
 	config: BoardConfigV2,

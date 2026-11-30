@@ -95,7 +95,8 @@ describe('query generations and owned rendering', () => {
 		const old = root.querySelector('.jira-kanban-card');
 		controller.config.set('jiraKanban', '{');
 		view.onDataUpdated();
-		expect(root.querySelectorAll('.jira-kanban-card')).toHaveLength(1);
+		expect(root.querySelectorAll('.jira-kanban-card')).toHaveLength(0);
+		expect((view as any).v2.snapshot.cards.size).toBe(1);
 		expect(root.contains(old)).toBe(false);
 		expect(controller.config.get('jiraKanban')).toBe('{');
 		controller.config.set('jiraKanban', legacy);

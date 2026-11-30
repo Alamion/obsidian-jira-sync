@@ -7,22 +7,26 @@
 - **Package manager**: yarn (required)
 - **Author**: Alamion, min App Version: 1.10.1, mobile-compatible
 
-## Known bugs
+## Known risks
 
-- `src/tools/debugLogging.ts:1` — `process.env.NODE_ENV` is always `undefined` in Obsidian (no Node.js). Logging is **always on**. Uses `console.log('[DEBUG]', ...)` etc.
+- `src/api/base.ts` debug logging is now method/status-only; other dev diagnostics
+  can still contain private note/mapping data, so redact before sharing. Production
+  esbuild disables debug logging at build time. Historical audit findings:
+  `docs/testing/pre-release-audit-20261129.md`; current remediation/evidence:
+  `specs/001-kanban-board/pre-release-hardening.md`.
 
 ## Quick reference
 
-| Concern        | Location                                                                               |
-| -------------- | -------------------------------------------------------------------------------------- |
-| Commands       | `src/commands/*.ts` — 10 commands, each in `register*Command(plugin)`                  |
-| API requests   | `src/api/base.ts` — `baseRequest(plugin, method, path)`                                |
-| Settings       | `src/settings/default.ts` — `JiraSettingsInterface`, persisted via `loadData/saveData` |
-| Modals         | `src/modals/*.ts` — search, JQL, worklog, project/type/status selectors                |
-| Cache          | `Map<string, string>` in `JiraPlugin`, persisted in `settings.issueKeyToFilePathCache` |
-| i18n           | `src/localization/` — YAML sources → compiled JSON, auto-detect locale                 |
-| Field mappings | JS arrow-function strings in `fieldMappingsStrings`, validated with `acorn`            |
-| View markers   | `` `jira-sync-section-*` ``, `` `jira-sync-line-*` ``, `` `jira-sync-inline-*` ``      |
+| Concern        | Location                                                                                                       |
+| -------------- | -------------------------------------------------------------------------------------------------------------- |
+| Commands       | `src/commands/*.ts` — 11 commands, each in `register*Command(plugin)`                                          |
+| API requests   | `src/api/base.ts` — `baseRequest(plugin, method, path)`                                                        |
+| Settings       | `src/settings/default.ts` — `JiraSettingsInterface`, persisted via `loadData/saveData`                         |
+| Modals         | `src/modals/*.ts` — search, JQL, worklog, project/type/status selectors                                        |
+| Cache          | Scoped paths/file stamps in `JiraPlugin`; contracts and review status in `.opencode/skills/jira-sync/SKILL.md` |
+| i18n           | `src/localization/` — YAML sources → compiled JSON, auto-detect locale                                         |
+| Field mappings | JS arrow-function strings in `fieldMappingsStrings`, validated with `acorn`                                    |
+| View markers   | `` `jira-sync-section-*` ``, `` `jira-sync-line-*` ``, `` `jira-sync-inline-*` ``                              |
 
 ## Important patterns
 
@@ -54,6 +58,11 @@ src/
 ```
 
 For general Obsidian plugin development conventions and project-specific details, see `.opencode/skills/`.
+
+The maintainer authorizes future verified `jira-sync` updates to the existing `dev` and
+`r-vision` vaults without asking again. Follow the standing deployment safeguards in
+`.opencode/skills/jira-sync/references/kanban.md`; this does not authorize live Jira
+testing, changes to notes/settings/other plugins, or publication.
 
 Keep source checkouts outside vault `.obsidian` storage; run `yarn check:vault-layout <vault>`
 before dev deployment. Source/runtime paths and startup evidence are in

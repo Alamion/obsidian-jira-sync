@@ -55,6 +55,7 @@ const codes = new Set([
 	'note-key-or-roles-changed',
 	'mapping-changed',
 	'note-connection-changed',
+	'note-not-jira-bound',
 	'not-a-board-member',
 	'invalid-write-properties',
 	'persisted-value-mismatch',

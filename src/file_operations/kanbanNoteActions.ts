@@ -1,5 +1,6 @@
 import { isAlias, isMap, isScalar, parseDocument, visit } from 'yaml';
 import { isRecord } from '../kanban/boardConfig';
+import { validTimerData } from '../kanban/integrations/timekeepFormat';
 
 export function noteActionIssueKey(source: string, property: string): string {
 	if (!property.startsWith('note.') || !property.slice(5)) throw new Error('note-copy-unsupported');
@@ -155,7 +156,8 @@ export function localNoteCopy(
 		while (++index < lines.length && !end.test(lines[index])) data.push(lines[index]);
 		if (index === lines.length) throw new Error('note-copy-unsupported');
 		try {
-			if (!validTracker(JSON.parse(data.join('')))) throw new Error();
+			const parsed: unknown = JSON.parse(data.join(''));
+			if (!(open[2] === 'timekeep' ? validTimerData(parsed) : validTracker(parsed))) throw new Error();
 		} catch {
 			throw new Error('note-copy-unsupported');
 		}

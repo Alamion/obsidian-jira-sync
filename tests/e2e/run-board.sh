@@ -8,6 +8,56 @@ for tool in node yarn Xvfb ss setsid curl ps; do
 done
 node -e 'if (Number(process.versions.node.split(".")[0]) < 22) process.exit(1)' || { echo 'Node 22+ is required' >&2; exit 1; }
 
+# Default/all must not let destructive fixture settings or retained journals from
+# one scenario become another scenario's starting state. Explicit comma matrices
+# still share one host when a suite author intentionally needs that integration.
+case "$*" in
+	''|'--suite all'|'--suite=all')
+		ALL_DIR="${E2E_WORKDIR:-$ROOT/tmp/native-all-$(date +%s)-$$}"
+		[[ "$ALL_DIR" = /* && ! -e "$ALL_DIR" ]] || { echo 'E2E_WORKDIR must be a new absolute directory' >&2; exit 1; }
+		mkdir -m 700 -p "$ALL_DIR"
+		node --input-type=module - "$ROOT" "$ALL_DIR" <<'JS'
+import { pathToFileURL } from 'node:url';
+import { writeFile } from 'node:fs/promises';
+const { boardSuites } = await import(pathToFileURL(`${process.argv[2]}/tests/e2e/cdp-board.mjs`));
+await writeFile(`${process.argv[3]}/suites.txt`, (await boardSuites()).join('\n') + '\n');
+JS
+		if [ "${SKIP_BUILD:-0}" != 1 ]; then
+			case "$ROOT/" in */.obsidian/plugins/*) echo 'Build requires an independent checkout' >&2; exit 1 ;; esac
+			(cd "$ROOT" && yarn run build > "$ALL_DIR/build.log" 2>&1)
+		fi
+		ALL_CHILD=''
+		trap 'if [ -n "$ALL_CHILD" ]; then kill -TERM "$ALL_CHILD" 2>/dev/null || true; wait "$ALL_CHILD" 2>/dev/null || true; fi' EXIT
+		trap 'exit 130' INT
+		trap 'exit 143' TERM
+		while IFS= read -r suite; do
+			SKIP_BUILD=1 E2E_WORKDIR="$ALL_DIR/$suite" bash "$ROOT/tests/e2e/run-board.sh" --suite "$suite" > "$ALL_DIR/$suite.log" 2>&1 &
+			ALL_CHILD=$!
+			status=0
+			wait "$ALL_CHILD" || status=$?
+			ALL_CHILD=''
+			echo "$status" > "$ALL_DIR/$suite.exit"
+			echo "$suite: exit $status"
+		done < "$ALL_DIR/suites.txt"
+		node --input-type=module - "$ALL_DIR" <<'JS'
+import { readFile, writeFile } from 'node:fs/promises';
+const root = process.argv[2], names = (await readFile(`${root}/suites.txt`, 'utf8')).trim().split('\n');
+const suites = [];
+for (const name of names) {
+	try { suites.push({ name, ...JSON.parse(await readFile(`${root}/${name}/e2e-report.json`, 'utf8')),
+		exitCode: Number(await readFile(`${root}/${name}.exit`, 'utf8')) }); }
+	catch (error) { suites.push({ name, passed: false, error: error.message, checks: [] }); }
+}
+const report = { passed: suites.every(s => s.exitCode === 0 && s.passed === true && s.checks?.length > 0 && s.checks.every(c => c.ok === true)),
+	suites, checks: suites.flatMap(s => s.checks ?? []), expectedSuites: names };
+await writeFile(`${root}/e2e-report.json`, JSON.stringify(report, null, 2));
+console.log(`${report.checks.filter(c => c.ok).length}/${report.checks.length} assertions; ${suites.filter(s => s.passed).length}/${names.length} suites; ${root}/e2e-report.json`);
+if (!report.passed) process.exitCode = 1;
+JS
+		exit $?
+		;;
+esac
+
 WORKDIR="${E2E_WORKDIR:-}"
 if [ -n "$WORKDIR" ]; then
 	[[ "$WORKDIR" = /* && ! -e "$WORKDIR" ]] || { echo 'E2E_WORKDIR must be a new absolute directory' >&2; exit 1; }

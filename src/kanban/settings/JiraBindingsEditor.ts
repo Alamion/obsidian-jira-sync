@@ -1,7 +1,14 @@
-import { Component, Setting } from 'obsidian';
+import { Component, Notice, Setting } from 'obsidian';
 import type { ButtonComponent } from 'obsidian';
 import type { BoardConfigV2, CardSnapshot } from '../../interfaces/kanban';
-import { bindingKeyValid, bindingReviewRows, confirmReviewBinding, removeReviewBinding } from './bindingReview';
+import {
+	bindingKeyValid,
+	bindingReviewRows,
+	confirmReviewBinding,
+	removeReviewBinding,
+	suggestedReviewBindings,
+	acceptSuggestedReviewBindings,
+} from './bindingReview';
 import { useTranslations } from '../../localization/translator';
 
 const t = useTranslations('kanban').t;
@@ -18,11 +25,13 @@ export class JiraBindingsEditor extends Component {
 	private alive = true;
 	private selected = new Map<string, string>();
 	private pager!: Setting;
+	private acceptAll!: ButtonComponent;
 	constructor(
 		private readonly draft: BoardConfigV2,
 		private readonly cards: readonly CardSnapshot[],
 		private readonly connections: readonly { connectionId: string; name: string }[],
 		private readonly suggestions: ReadonlyMap<string, string> = new Map(),
+		private readonly currentSuggestions?: () => ReadonlyMap<string, string>,
 	) {
 		super();
 		this.el.className = 'jira-kanban-bindings-editor';
@@ -58,6 +67,27 @@ export class JiraBindingsEditor extends Component {
 				this.renderRows();
 			});
 		});
+		new Setting(this.el)
+			.setName(t('v2.bindings.accept-suggestions'))
+			.setDesc(t('v2.bindings.accept-all-help'))
+			.addButton((button) => {
+				this.acceptAll = button;
+				button.setButtonText(t('v2.bindings.accept-all'));
+				button.buttonEl.dataset.action = 'accept-all-bindings';
+				button.onClick(() => {
+					if (!this.alive) return;
+					const count = acceptSuggestedReviewBindings(
+						this.draft,
+						this.cards,
+						this.connections.map((connection) => connection.connectionId),
+						this.currentSuggestions?.() ?? this.suggestions,
+						this.selected,
+					);
+					this.message.textContent = '';
+					this.renderRows();
+					new Notice(t('v2.bindings.accepted-all', { count }));
+				});
+			});
 		this.el.append(this.status, this.list, this.message);
 		const controls = document.createElement('div');
 		this.el.append(controls);
@@ -77,6 +107,15 @@ export class JiraBindingsEditor extends Component {
 			this.cards,
 			this.draft.jira.connectionBindings,
 			this.connections.map((connection) => connection.connectionId),
+		);
+		this.acceptAll.setDisabled(
+			!suggestedReviewBindings(
+				this.draft,
+				this.cards,
+				this.connections.map((connection) => connection.connectionId),
+				this.currentSuggestions?.() ?? this.suggestions,
+				this.selected,
+			).length,
 		);
 		const query = this.query.trim().toLocaleLowerCase();
 		const filtered = rows.filter(
@@ -133,6 +172,15 @@ export class JiraBindingsEditor extends Component {
 						if (!active || !this.alive) return;
 						selected = value;
 						this.selected.set(row.path, value);
+						this.acceptAll.setDisabled(
+							!suggestedReviewBindings(
+								this.draft,
+								this.cards,
+								this.connections.map((connection) => connection.connectionId),
+								this.currentSuggestions?.() ?? this.suggestions,
+								this.selected,
+							).length,
+						);
 						update();
 					});
 				});

@@ -1,5 +1,658 @@
 # Follow-up: drop lanes, creation defaults and native row spacing
 
+## Working-vault follow-up — creation, field presentation and collapsed drops
+
+Maintainer accepts the proposed development cycle, then adds the refinements below.
+Earlier entries retain requirements/discovery history; the current ledger below
+distinguishes installed behavior from remaining work.
+
+### Execution checkpoint
+
+#### Current follow-up ledger — 2026-11-27
+
+### Latest hardening checkpoint — 2026-11-29
+
+The maintainer subsequently authorized a recorded plan and autonomous item-by-item
+remediation, waiving intermediate review. Current queue, implementation and evidence:
+`specs/001-kanban-board/pre-release-hardening.md`. Source now fixes the reproduced
+mapping/Cloud/Timekeep bugs, narrows JSON highlighting, updates audited tooling,
+bundles source CSS, scopes foreign styles and batches optional baselines without
+batching safety journals. Latest full offline run: 1070 tests. Final candidate
+acceptance/deployment is recorded in that queue; no publication is authorized.
+Review candidate completed: `docs/testing/pre-release-hardening-20261129.md`.
+Native final 48/48 per host; exact verified main/styles installed into closed
+dev/r-vision, preserving every other vault file. Next acceptance point: maintainer review.
+The audit-only checkpoint below is historical.
+
+### Audit-only checkpoint (superseded) — 2026-11-29
+
+Maintainer authorized the full post-release audit and expanded CSS scope to **all**
+CSS, not just the new diff; source split/nesting is to be assessed pragmatically.
+Audit completed in `docs/testing/pre-release-audit-20261129.md`: verified public
+baseline 1.7.5 / `c079a40996216035c468abe240271ddae0c7f303`, whole-delta runtime/
+tests/tooling inventory and complete static/generated stylesheet analysis.
+Build/1050 tests/lint/locales pass, but six audit-only checks reproduce mapping
+identity, swallowed converter errors, Cloud user, Timekeep-copy and CSS-scope
+defects and quantify baseline write amplification. Size-only JSON highlight
+experiment cuts raw bundle 2.20 MB → 1.14 MB; CSS source split does not imply the
+same performance saving. Artifacts: `tmp/pre-release-audit-20261129/`.
+Release verdict is Blocked pending the report's prioritized fixes, CSS refactor/
+acceptance, CI/docs/platform gates and reproducible snapshot. No runtime/CSS edits,
+vault deployment, publication or broad cleanup were performed. Existing pending
+journals, 180-second metadata TTL, cancelled migration and deferred scheduled-refresh
+scope are unchanged. Next implementation scenario should start with A01/A02;
+this audit-only task stops with findings, not an unreviewed rewrite.
+
+### Previous implementation checkpoint — 2026-11-27
+
+Maintainer acceptance — 2026-11-29: «Всё работает как надо». The installed
+single-entry refresh and changed-only scenario are accepted; the remaining current
+checklist items are the mandatory pre-release audit/cleanup and deferred automatic
+refresh. This acceptance does not authorize the audit, publication or scope expansion.
+
+Current checkpoint: single-entry board refresh is verified and installed into
+closed dev/r-vision. Removed only the redundant global V2 status-refresh menu entry
+in `src/kanban/V2BoardSurface.ts:openMenu`; toolbar full/incremental refresh and
+diagnostic status-only repair still use their existing shared modal/service.
+No new component/style/service or network/write-semantic change. Affected tests
+94/94, full offline suite 1050/1050, build, scoped lint, formatting and diff checks
+pass. Both native hosts (1.15.1/Minimal, 1.10.3/default) pass 12/12, including EN/RU
+menu absence, scoped diagnostic repair and full/incremental refresh after restart.
+Source-matched EN normal/dark and RU 420px/dark menu screenshots and final RU 420px/
+light switch confirmation were inspected: no blank menu gap, menu fits, toolbar
+refresh remains visible, switch first and description/footer readable. Native
+keyboard/checked-state and existing light/dark confirmation matrix still pass.
+Tested/installed SHA-256:
+`636a232b3b6276c390067f36907bc0702357dec6badae27cbd0dc9f74f5e9ab9`.
+Evidence/staged bundle: `tmp/kanban-v2/refresh-entrypoint-20261127/`;
+installation/private-backup record:
+`tmp/kanban-v2/refresh-entrypoint-20261127/dev-and-r-vision-installation.json`.
+Only `main.js` changed; other 154/1038 vault files, including notes/settings/journals,
+remain byte-identical. Working Obsidian was not launched/restarted. No live Jira
+testing, commits or publication. Stop/review point: maintainer can open either vault,
+click toolbar refresh and test **Only changed in Jira**; first pull seeds missing
+baselines. Full pre-release audit stays queued and is not part of this small fix.
+Verified test pitfall: the legacy evidence fixture must always group by `status`,
+not inherit the later independent local-stage grouping, or it cannot collect all
+status warnings. Native coverage enters repair only through genuine GET-preflight
+diagnostics; no production behavior or independent-stage assertion was weakened.
+
+Previous maintainer review (request now implemented above): the option was found, but the two nearly
+identical refresh entry points are confusing. Required next UX review: one obvious
+board refresh, without a second indistinguishable global status refresh in `…`.
+Verified reuse map: toolbar `V2BoardSurface.ts` calls `refreshStatuses(..., 'all')`;
+the global menu and filtered diagnostics call the same owner with status scope.
+`StatusRefreshModal.ts` is one shared modal, not two copied dialogs; the service
+also shares coordinator/identity/pending guards, then branches into full mapper or
+status-only writer. Those branches have deliberately different write scopes, so
+removing the duplicate menu item must not turn a diagnostic status repair into an
+all-field overwrite. Proposed simplification (not implemented): retain toolbar
+full/incremental board refresh, remove the redundant global status menu item, and
+keep narrowly targeted status repair only in diagnostics with explicit wording.
+Only this analysis/backlog update is made in this follow-up; no runtime deployment.
+
+Incremental implementation is now authorized; maintainer reports Obsidian closed.
+First complete scenario: checkbox in the existing full-refresh confirmation
+(default off, per invocation); full bootstrap seeds private per-note baselines,
+then unchanged notes use only bounded account-scoped GET searches for `updated`.
+New/dirty/unverified notes still use the existing guarded full GET/writer. Reuse
+`StatusRefreshService`, `StatusRefreshModal`, `baseRequest` with captured context,
+and `plugin.saveSettings(update)`'s serialized persistence. Add a focused baseline
+owner (validated opaque optional settings payload, SHA-256 note/contract hashes).
+No existing digest/baseline subsystem was found in `src`; no extra dependency.
+Use bounded GET queries rather than broadening POST/mutation transport semantics.
+Search failure/429 fails that account's checks without fan-out/retry; omissions
+use guarded individual full GETs, never "unchanged". Status-only repair stays intact.
+Return the exact guarded writer's committed content for baseline hashing; never
+trust a later user-edited read as the content written by refresh. Invalidate an old
+baseline before a full attempt; record only after write/readback/diagnostic success.
+Unknown future/corrupt baseline payloads are preserved and disable the optimization.
+No date windows, polling, concurrency increase, Jira mutations or note creation.
+
+Previous incremental checkpoint: the complete incremental scenario was verified and installed into
+closed `dev` and `r-vision`. Both hosts pass 11/11 native assertions (1.15.1/Minimal
+and 1.10.3/default), affected checks 92/92 and full offline tests 1050/1050. Build,
+locale validation, scoped lint (existing mapper `any` warnings only), formatting and
+`git diff --check` pass. Native fixtures cover two accounts, including the same key
+on each: full bootstrap → persisted plugin restart → 12 unchanged notes use 5
+updated-only search pages/zero full issue GETs/zero note edits; one remote change
+plus one dirty local note uses exactly 2 full GETs plus the same 5 metadata pages.
+Explicit full refresh still uses 12 full GETs. No Jira mutations or note creation.
+Final normal English/dark and 420px Russian/light screenshots on both hosts were
+inspected: option visible first, description wraps, footer reachable, expected partial
+rows at scroll edges, no new overlap/clipping. Native keyboard/checked semantics pass.
+The first pass found Obsidian's native toggle label lacked accessible checked state;
+explicit switch semantics now supplement native handling. The option was moved first
+after narrow review. Expand options/reserved-property keys participate in the contract.
+Evidence, staged bundle and installation record:
+`tmp/kanban-v2/refresh-incremental-20261127/`; bundle SHA-256
+`83bb305efa67dcc3d23de30c0ecfeb97c5c12252c96d44f84eb78c0f18158c1e`.
+Only `main.js` was replaced; every other 154/1038 vault file remains byte-identical,
+including settings/bindings/journals. Private backups are named in
+`tmp/kanban-v2/refresh-incremental-20261127/dev-and-r-vision-installation.json`.
+Working Obsidian was not launched/restarted; no live Jira testing/publication.
+Stop/review point: maintainer can open either vault and enable **Only changed in Jira**
+in full-refresh confirmation. The first run seeds missing baselines; later runs use
+change detection. Next work waits for working-vault acceptance; date windows,
+custom-domain Cloud enhanced endpoint detection, polling, concurrency and remaining
+backlog are not silently expanded. Exact 1.10.1 and physical mobile remain unverified.
+
+Previous checkpoint — superseded by the authorized incremental implementation:
+maintainer accepted the installed lazy/bulk scenario and then newest-first results;
+incremental work was initially **planning only**.
+Checkpoint: newest-first DOM results and preserved older-result scroll position
+are implemented and pass 9/9 native refresh assertions on each host (1.15.1/Minimal,
+1.10.3/default), 64/64 affected tests and 1001/1001 full offline tests. The native
+suite also rechecks status-only/full modes, exact account/file guards, no-op repeat,
+marked sections, ordinary skips and unchanged GET counts. Production build, scoped
+lint/format pass. Final dark/default-host and Russian/light 420px results screenshots
+are inspected: latest completion is first, paths/reasons wrap, summary/Close footer
+remain outside the independent list scroll region, with no new overlap/clipping.
+Normal scroll-edge partial rows are expected. Verified bundle:
+`cc36322956c09b16156f348b03b56b371947ca278561df1123bd0b03bf655f71`;
+evidence/staged `main.js`: `tmp/kanban-v2/refresh-newest-first-20261127/`.
+At that checkpoint deployment was blocked by the maintainer's open working Obsidian
+(PID 3420563, normal Flatpak profile); maintainer has since reported closure.
+Working vaults still have the previous installed lazy/bulk package; install the
+verified staged bundle under standing safeguards once the app is closed.
+Reuse `src/kanban/StatusRefreshModal.ts`, native `Setting` rows and
+`src/kanban/inspectorLayout.ts`'s independently scrolling list. Prepend completed
+rows in actual DOM order rather than CSS `column-reverse` (reading/assistive order
+must agree). Stay at the top for live results; preserve the visible older content
+when the user scrolls down. Do not change request ordering/concurrency, target scope,
+mapping semantics, pending recovery or metadata TTL for this UI change.
+Regression discovered by the full refresh native suite: a formerly short column
+remembered a 1-card prefix and could keep only that prefix when refresh moved more
+notes into an off-screen column. `ProgressiveCardColumn.mount` must restore at least
+the normal initial batch (within the existing shared new-card budget), not treat
+that historical short count as a future cap. Reproduced in a new focused test
+(expected 3, previously rendered 1); include this small fix and repeat both hosts.
+
+### Incremental board refresh — original proposal / future expansion boundaries
+
+The first scenario is now authorized and under native acceptance. Its implementation
+uses 40-key/1600-key-character batches (not the illustrative 100-key batches below),
+sequential GET pages and a captured context per account. `src/kanban/incrementalRefresh.ts`
+owns those reads; `src/kanban/refreshBaselines.ts` owns private versioned SHA-256
+baselines. Date-window queries, automatic polling, POST read transport, backoff,
+read-after-write reconciliation IDs and increased concurrency remain deferred.
+
+- Current cost: `StatusRefreshModal.ts` awaits one target at a time;
+  `src/kanban/statusRefresh.ts` captures/guards each file, calls
+  `src/api/issues.ts:fetchIssue(..., ['*all'])`, applies normal mappings and marked
+  sections through guarded `updateJiraToLocal`, then verifies diagnostics.
+  Network round trips therefore grow with N notes even if none changed remotely.
+- Recommended first scenario: optional **Only changed in Jira**, keeping explicit
+  full refresh available and the existing mode as the initial/default behavior.
+  First pull/new binding/missing baseline uses the existing full guarded pull.
+  Thereafter group exact existing bound keys by captured connection context; issue
+  bounded paginated JQL searches for just `updated` (plus returned id/key), compare
+  against the last _successfully applied_ remote version for each exact file/account/
+  issue identity, and call the existing full GET/writer only for changed/dirty notes.
+  This preserves single-issue payload/expand/converter semantics instead of assuming
+  search `*all` is equivalent. With 1000 notes, 100 keys/page and 10 changes, the
+  rough network cost is 10 metadata pages + 10 full GETs rather than 1000 GETs;
+  actual page sizes/extra requests depend on the Jira deployment.
+- Persist verified `fields.updated` and baseline identity/mapping fingerprint in
+  versioned private plugin data, not mapped note fields and not a global
+  `lastRefreshAt`. Baseline advances only after the guarded write/readback and
+  diagnostic persistence succeed. Cancel, failure, busy/pending and missing/
+  inaccessible search results must not become a fresh baseline. Existing pending/
+  uncertain journals are separate and never replayed.
+- A locally changed note or changed mappings can need a refresh even when Jira's
+  `updated` is unchanged. Conservatively invalidate on local content drift (initial
+  strong whole-note hash; a mapped-content projection could reduce false positives
+  later), mapping/template changes, rebound/recreated files and changed account/base.
+  Unknown/time-dependent/external-data converters cannot safely use only an issue
+  timestamp; keep full refresh as the correctness fallback. No note creation.
+  Jira related metadata (e.g. a user/project display name) may also change without
+  bumping an issue's `updated`; changed-only mode is not equivalent to a guaranteed
+  full reconstruction of every mapped field. Explicit full reconciliation remains.
+- Scaling beyond that first scenario: optionally add
+  `key in (...) AND updated >= <verified cursor minus overlap>` to metadata queries.
+  A global client completion time alone is unsafe: partial writes, newly bound old
+  issues, changes during the run and search-index lag can be missed. Keep an explicit
+  dirty/retry set and coverage identity, use account/JQL timezone and minute precision
+  correctly, and do not advance incomplete scans. An overlap (e.g. 5 minutes, to be
+  validated) mitigates, but cannot guarantee against unbounded indexing lag; retain
+  explicit full reconciliation. Do not enable scheduled polling under this request.
+- Cloud enhanced search documents eventual consistency and `reconcileIssues` for
+  stronger read-after-write, not universal instantaneous search visibility. API v3
+  `/search/jql` uses `nextPageToken`; API v2/Data Center needs its supported search
+  pagination. Treat missing keys as unverified, not "unchanged", deleted, or permission
+  grants. Clock skew, timezone/DST, boundary timestamps, duplicate pages and changing
+  results need tests before adding date-window mode.
+- Reuse gap: `fetchIssuesByJQLRaw` currently chooses the globally active connection;
+  it cannot be called unchanged for a multi-account board. Extend the existing API
+  owner with a captured `RequestContext` and bounded key validation. `base.ts` currently
+  treats POST as mutation transport and does not expose `Retry-After`/Date headers;
+  a read-only POST search must be designed explicitly, not routed into mutation
+  replay or silently remove desktop/mobile transport safeguards.
+- Bounded concurrency can be evaluated separately (e.g. 2–3 reads/account, preserving
+  existing per-issue coordinator locks); it only reduces the constant factor and is
+  not a substitute for batching/change detection. Respect 429/Retry-After with bounded
+  read backoff, cancellation and per-account scheduling; no unbounded `Promise.all`.
+- Acceptance before implementation expansion: unchanged large board makes only
+  metadata-page requests/no writes; one changed issue updates exactly its existing
+  note; new binding and failed previous write are retried despite old timestamps;
+  changed mapping/local drift forces repair; cancellation leaves baselines intact;
+  account isolation, same-key collisions, pagination, 429, search omissions and
+  both native hosts preserve existing journals and issue-action behavior.
+- Sources checked 2026-11-27:
+  [Cloud enhanced search](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/#api-rest-api-3-search-jql-post),
+  [JQL Updated/timezone/date formats](https://support.atlassian.com/jira-software-cloud/docs/jql-fields/#Updated).
+  The separate user-owned scheduled-refresh concept remains unchanged at
+  `specs/003-scheduled-jql-refresh/concept.md`.
+
+Previous installed increment: progressive lazy cards and Jira bindings `Accept all`.
+Checkpoint: verified and installed in dev/r-vision. Final native pipelines pass
+7/7 on 1.15.1/Minimal/Timekeep 4.0.4 and 7/7 on 1.10.3/default/Timekeep 1.16.0:
+300-note flat/nested source, no initial collapsed cards, keyboard load-more,
+complete 200-root rank persistence, fresh deferred Values/full-source search,
+bulk all-pages acceptance, stale URL rejection, Apply/Cancel, and collapsed-drop
+regressions. Full offline suite 1000/1000; final affected checks 63/63; build,
+locales, scoped lint/format pass. Visual inspection confirms dark/native controls,
+520px Russian wrapping, centered bulk-help row, native keyboard focus and visible
+primary Apply/secondary Cancel; existing narrow select/placeholder truncation and
+partial rows at scroll edges are native/scroll behavior, not overlapping new UI.
+
+Native 120-note × 32-period performance: only 40 initial reads/cards, 362ms cold
+(modern) / 384ms (minimum); warm remounts 233–411ms with no new reads; scrolling
+then reads every remaining note once. These exclude fixture creation and are not
+working-vault timings. Phase diagnostics identified the earlier pipeline RPC
+timeout in bulk fixture creation, not board loading. Setup now uses explicit
+completion/error state; performance budgets remain 8s cold/5s warm. Native enable
+also awaits real completion, and locale is restored by reload between suites.
+Additional final modern timer/hierarchy regression passed 8/8. Replaced only
+`main.js` with Obsidian confirmed closed; all other 154 dev and 1038 r-vision files
+remain byte-identical. Private backups and installation hashes:
+`tmp/kanban-v2/lazy-bindings-20261127/dev-and-r-vision-installation.json`.
+Neither working vault was launched/restarted. Stop/review point: maintainer can
+exercise the complete lazy-card/Accept all scenario in either working vault.
+Already-visited cards are retained; constant-memory window eviction is not shipped.
+Automatic refresh remains deferred. No publication or live Jira testing was done.
+Evidence: `tmp/kanban-v2/lazy-bindings-20261127/`, bundle SHA-256
+`3af8e4bd4e2e0deddcd813e40e652693b879bdc91106540a4872b5efbd41be07`.
+Reuse map/decision: keep `boardModel.ts` and `capturePosition` as the full-order/
+hierarchy owners, `BoardDrag` as gesture owner, `KanbanCard` as the only live card
+renderer, and native `Setting`/buttons/Notice for feedback. No lazy-list/observer/
+load-more component existed in `src` at discovery (targeted search). Added the small progressive
+sibling-list owner, not a second card renderer or dependency: initial bounded
+materialization, viewport-driven batches plus keyboard-accessible native load-more,
+retained loaded prefixes for scroll/focus. This first scenario is progressive lazy
+creation, not constant-memory window virtualization. Collapsed columns start empty.
+Freeze materialization during gestures and keep unloaded siblings in all rank scopes.
+Resolve Values synchronously through the current native view generation, never
+retain query entries/Values in lazy queues. Verify flat/nested large columns, full-
+model search/ranks, collapsed drops, repeated query generations and actual host UI.
+Native pipeline discovery: Bases also republishes an unchanged 300-note result
+while unrelated files are created. Extend the existing `nativeDataStamp` fast path,
+not a second snapshot cache: include grouping/order, configured layout/title/Jira
+fields, native types, metadata/file stamps, defaults and connection bases. Equal
+primitive state may reuse the full model/DOM while the native view still replaces
+its entry index; deferred cards must read the new generation. Operation marks and
+local eligibility still refresh. This avoids repeated full snapshot/card-context
+work, not merely a higher test timeout.
+
+Bindings reuse `connectionSuggestion.ts`, `bindingReview.ts` and
+`JiraBindingsEditor.ts`: URL evidence comes from whole URL/Markdown-link property
+values (including custom fields), with exact origin/context path and issue identity,
+never key-only/single-account heuristics or arbitrary prose. Conflicting URL/account
+evidence yields no recommendation. `Accept all` covers all source rows regardless
+of pager/search, adds only unbound uniquely suggested/non-duplicate scopes, preserves
+existing bindings/manual choices, edits the existing modal draft, and still requires
+Apply. Symmetric duplicate proposals are all skipped, not first-wins.
+
+Previous accepted increment (superseded installation, behavior retained): Ctrl/Cmd title navigation,
+per-file coalesced `cachedRead` with 128 inactive normal states, all-tracker rows,
+absent-layout omission and original-style h/m/s/current-period display are in source.
+Focused provider/format/title tests: 50/50; final full suite 991/991, production
+build, scoped lint/formatting and locale validation pass. First isolated
+120-card/32-period native measurements: cold 777ms (4.0.4/1.15.1) and 646.5ms
+(1.16.0/1.10.3), one cached read per note; three warm remounts 620–743ms with no
+further reads. These are controlled fixtures, not timings from the working vaults.
+Final native card suite passes 5/5 on both host/version pairs; Jira/lost-ack and
+120-card performance scenarios also pass on both (unchanged logic after CSS refinement).
+Final screenshot review refined Play from the old runtime's green to `--text-muted`
+and total weight from 500 to normal to match the user's image; both final native
+suites also assert these computed styles.
+Uncertain-state screenshot inspection confirms wrapped actionable feedback and
+icon-only refresh without card overlap/clipping; native tests confirm recovery is
+enabled and no duplicate write occurs. Minimum-host final dark screenshot confirms
+ordinary total, muted current period/Play, outlined Stop, absent omission and separate
+multiple rows. Modern final normal/narrow/focus screenshots also inspected: muted
+Play, pink/red Stop, normal totals, separate current periods, separate tracker rows,
+Russian wrapping and visible keyboard focus ring; no timer text overlap. Lower
+cards are normally clipped at the column scroll viewport, not missing model entries.
+Installation completed with Obsidian confirmed closed, replacing only `main.js`.
+All other 154 dev and 1038 r-vision files remained byte-identical; private plugin
+backups and exact hashes are recorded in
+`tmp/kanban-v2/timekeep-followup-20261127/dev-and-r-vision-installation.json`.
+The assistant did not launch/restart either working vault.
+Maintainer accepted this timer/title scenario and authorized the current lazy/bulk
+increment above. Automatic refresh remains later; no live Jira testing/publication
+was performed.
+Evidence: `tmp/kanban-v2/timekeep-followup-20261127/`; final tested bundle SHA-256
+`89be8b4d97953e6c6f2e7fee4ceb668f31d2ef45a06f20675da0992a0510a783`.
+The current installed lazy/bulk checkpoint supersedes this earlier review gate.
+
+This is the current checklist; earlier entries below are historical evidence, not
+additional approval gates or a replacement for this list.
+
+- [x] **Installed:** Ctrl/Cmd-click on the card title opens a new native tab; ordinary
+      click remains in the current tab. Preserve keyboard activation and drag suppression.
+- [x] **Installed:** remove Timekeep read/remount storms behind the reported 10–20 second
+      loading delay. Measure cold reads and warm remounts; do not merely hide loading text.
+- [x] **Installed:** match the original Kanban timer (user image 1): compact total
+      `10h 9m 24s`, running period separately in muted parentheses, no `Running` prefix;
+      ordinary total weight, muted Play and outlined pink/red Stop using theme tokens.
+- [x] **Installed:** no tracker means no timer UI or initialization button. Render every
+      fenced tracker separately, including identical ones; target its exact ordinal/raw
+      block transactionally. Replace textual Refresh with a small accessible Lucide icon.
+- [x] **Installed, working-vault review:** progressive lazy creation for large columns,
+      preserving hierarchy, full ordering scopes, scrolling/focus and collapsed drops.
+      Not constant-memory window virtualization; already-visited cards are retained.
+- [x] **Installed, working-vault review:** Jira bindings `Accept all` for all safe URL-based recommendations,
+      regardless of filters/pages; retain Apply/Cancel and preserve existing bindings.
+- [x] **Installed, working-vault review:** newest-first refresh
+      results and preservation of an older-result scroll anchor; includes small-column
+      growing-prefix regression fix.
+- [x] **Installed, working-vault review:** incremental manual board
+      refresh with batched remote-version checks and verified per-note baselines.
+- [x] **Installed, working-vault review:** consolidated refresh entry points.
+      Toolbar board refresh keeps its changed-only option; redundant global
+      `… → Refresh statuses from Jira` is removed. Diagnostic status-only repair remains
+      scoped, using the shared modal/service. Native menu/switch and full/diagnostic/
+      incremental scenarios pass on both hosts; no settings or notes changed at deployment.
+- [ ] **MANDATORY BEFORE RELEASE — full post-release audit and cleanup:** first
+      identify the actual last published release/tag/commit, then audit everything
+      changed since it, including current uncommitted work, not only the latest feature.
+      Cover architecture and functional overlap, repeated validation/request/state flows,
+      lifecycle/listener cleanup, unused/dead code, transitional/debug paths, obsolete
+      helpers/dependencies/localization/tests and documentation drift. Optimize code,
+      startup/render/read/network hot paths and bundle size using measured evidence.
+      Audit CSS in both static and TS-generated style owners: duplicate/conflicting/
+      obsolete selectors and overrides, repeated rules, specificity, native controls/
+      tokens and light/dark/responsive accessibility. Consolidate styles with their
+      existing owners rather than adding a new layer.
+      Deliver a prioritized findings/disposition list, small reviewed refactors and
+      before/after evidence; do not silently remove legacy/config/journal compatibility
+      or accepted behavior as "unused". Keep necessary duplication where contracts
+      differ and document why. Gate release on build/typecheck/lint/locales/full tests,
+      representative native user scenarios and fresh inspected screenshots after the
+      last UI/CSS edit; reconcile project skills/backlog with the shipped code.
+      Scheduling this gate does not authorize running the broad cleanup or publishing now.
+      **2026-11-29 update:** the audit itself is authorized and completed; report:
+      `docs/testing/pre-release-audit-20261129.md`. The parent gate remains open for
+      fixes/refactoring/final acceptance. Prioritized queue:
+    - [ ] A01/A02: compiled-mapping identity and explicit strict error propagation;
+          invalidate optimization baselines safely without rewriting/replaying journals.
+    - [ ] A03/A04: Cloud user contracts and shared Timekeep parsing for local copies.
+    - [ ] P01/Q02: JSON-only highlight import, patch vulnerable tooling and recheck.
+    - [ ] C01–C03: full CSS source organization, namespace isolation, scoped theme/
+          motion/responsive cleanup; one generated release stylesheet and real-host visuals.
+    - [ ] P02/Q03/Q04: baseline persistence amplification, targeted ownership/compiler
+          cleanup, verified dead-code/doc corrections; preserve supported V1/recovery paths.
+    - [ ] Q01: CI gates, platform/docs acceptance, approved reproducible version/snapshot;
+          commit/push/tag/publication still require their separate authorizations.
+- [ ] **Explicitly later:** automatic board-refresh configuration; retain the separate
+      scheduled-JQL concept in `specs/003-scheduled-jql-refresh/concept.md`.
+- [x] Installed: quick creation, configurable fields/tags/dates and overdue prefix,
+      collapsed-column first-position drops, Timekeep 1.16.0/4.0.4 compatibility, manual
+      all-synchronized-field board refresh without note creation or Jira mutations.
+- Standing invariants: metadata cache stays 180 seconds; migration remains cancelled;
+  preserve notes/settings/bindings/uncertain journals, never replay Jira mutations.
+  Deploy verified updates to dev/r-vision without another confirmation, using the
+  existing safe-deployment policy. No publication or live Jira test authorization.
+
+Reuse decision for this increment: `cardRenderer.ts` delegates modified title opens
+to native `workspace.openLinkText(..., 'tab')`, matching `noteActions.ts`. Extend
+`integrations/timekeep.ts` and its strict `timekeepFormat.ts` writer, with styles in
+`cardLayoutStyles.ts`; do not use the old add-on's unsafe read/modify writer.
+The actual installed `obsidian-kanban/main.js`/`styles.css` confirm the reference:
+`time-tracker-total/current`, `h/m/s` formatting, latest active-period duration,
+6px gaps, `--text-normal`/`--text-muted`, Play `--text-success`, Stop `--text-error`,
+transparent 4px-padded buttons at .7 opacity (1 on hover). The sibling legacy
+Timekeep-injection project's older textual Start/Stop implementation is not this UI.
+The pre-increment provider reread on every mount and dropped state on unmount,
+including reads still in flight. The shared owner now coalesces reads and retains
+bounded inactive normal states. Final presentation intentionally uses normal weight
+and muted Play instead of the reference runtime's 500 weight/green, per user image.
+
+- 2026-11-27 resumed checkpoint: Timekeep compatibility/styling scenario passed
+  23/23 focused tests and 5/5 native on each version (4.0.4/1.15.1-Minimal,
+  1.16.0/1.10.3-default); archived evidence:
+  `tmp/kanban-v2/timekeep-compatibility-20261127/`.
+  Manual all-fields board refresh is connected through the existing modal,
+  scoped repair service and guarded atomic normal-sync writer. Final native suite
+  passed 7/7 on 1.15.1/Minimal and 7/7 on 1.10.3/default, including keyboard Tab,
+  hover, cancellation, 12 mapped-note updates, an unchanged ordinary note, retained
+  independent text/stages, no new files/Jira mutations and exact diagnostic clearance.
+  Fresh dark EN/narrow-light RU/bottom-list screenshots inspected via ModLens.
+  Visual review caught misleading ordinary-note skip copy; corrected and repeated
+  both host suites. Evidence and matching tested artifacts:
+  `tmp/kanban-v2/full-refresh-20261127/final/`. Bundle:
+  `73a51bf66c6a08f8076e94dfe315010e7c8f7aee4f0f78e94c75251dcc1ce2c0`.
+  Final full offline suite 981/981. Build/locales/affected-source lint/format pass;
+  archived `tmp/` bundles
+  and generated root `main.js` are now excluded from TypeScript inputs.
+  Review point: completed compatibility/manual-refresh candidate before changing card
+  mounting/lifecycle for lazy columns. Lazy rendering remains unimplemented.
+  Maintainer subsequently requested installation and granted standing permission for
+  future verified `jira-sync` updates to the same vaults without repeated confirmation.
+  Installed into confirmed-closed `dev` and `r-vision`: only `main.js` replaced;
+  all other files byte-identical (156/1038), including notes, settings, bindings,
+  journals and Timekeep. All artifact hashes match the tested candidate.
+  Record: `tmp/kanban-v2/full-refresh-20261127/final/dev-and-r-vision-installation.json`.
+  Working runtime was not launched. No live Jira tests or publication authorized.
+
+- 2026-11-27: maintainer accepted custom overdue/collapsed drops, reported Timekeep
+  4.0.4 incompatibility and asked for updated timer styling, lazy large-column
+  rendering and a board refresh button. Clarification: refresh ALL synchronized
+  fields of existing board-bound notes from Jira via current mappings; create no
+  notes and make no Jira changes. Automatic refresh settings come later.
+  Verified reuse/discovery map is at the top of
+  `.opencode/skills/jira-sync/references/kanban.md`.
+  First scenario: 4.0.4/native timer interop + compact native styling, with 1.16.0
+  regression. Large-column rendering and inbound board refresh remain authorized
+  next units; no new working-vault deployment or live Jira testing yet.
+
+- Historical installed follow-up (2026-11-26), implemented and native-verified: configurable
+  overdue prefix (including empty/color-only), collapsed-rail first-position drops
+  without expansion, and optional Timekeep card block. Full offline suite 960/960,
+  production build, locale validation, changed-source formatting and final affected
+  lint passed. Native combined 17/17 1.15.1/Minimal and 13/13
+  1.10.3/default, followed by 5/5 on each host after Markdown boundary hardening.
+  Fresh actual editor/card/choice/uncertain/RU-light-narrow screenshots personally
+  inspected. Timekeep start/stop, native already-open tracker, two board views,
+  malformed/missing/multiple identical/nested records, lost-ack read-only Refresh,
+  disable/hide cleanup and restart were verified without timer Jira calls.
+  Frontmatter/comment examples are not writable trackers; indentation and unrelated
+  note bytes are preserved. Search now creates a new sidebar leaf instead of replacing
+  File explorer, verified together with subsequent folder-menu board creation.
+  Evidence/candidate: `tmp/kanban-v2/followups-20261126/`; all three final artifacts
+  match both final native installations byte-for-byte. Main SHA-256:
+  `b0f87cf710bc6d90d08f381f4b4c4e08cf54ac63745497e16f237a9f087067d3`.
+  Subsequently installed at maintainer request into confirmed-closed dev/r-vision:
+  only `main.js` changed; all other vault files remained byte-identical (152/1036),
+  including notes/Bases, plugin settings/lists and Timekeep. Private backups and
+  installation hashes: `tmp/kanban-v2/followups-20261126/dev-and-r-vision-installation.json`.
+  Await maintainer working-runtime review; no live Jira testing or git publication.
+  Current task stops at installed follow-ups, not bulk JQL/mapping work.
+  Exact 1.10.1 and physical mobile remain unverified. That installed build supported
+  Timekeep 1.16.0 only; the newer uninstalled compatibility candidate supersedes the gate.
+
+- Maintainer accepted installed fields with one refinement: editable overdue prefix,
+  defaulting to existing localized text, with explicit empty/color-only support.
+  Implemented through existing date block/codec/editor/renderer owners; focused
+  render/helper tests passed 23/23 before the final extra strict-prefix codec case.
+  Production build, scoped lint and locale validation passed; native prefix checks
+  pending. Initial reload checks raced saves: CDP `waitFor` wraps expressions in
+  Boolean, so an async IIFE becomes a truthy Promise instead of an awaited predicate.
+  Prefix suite now waits synchronously on the saved origin raw JSON before reopening/
+  reloading. Do not infer persistence from an optimistic rendered value.
+  Corrected native suite passed 4/4 on both 1.15.1/Minimal and 1.10.3/default;
+  custom/empty prefix and restart screenshots personally inspected. Evidence:
+  `tmp/kanban-v2/overdue-prefix-20261126/`.
+  Maintainer waived subsequent review
+  pauses and authorized continuing to collapsed-column drops, then Timekeep timer;
+  verification gates remain mandatory. No fresh working-vault deployment authorized.
+- Collapsed-drop discovery: `src/kanban/boardDrag.ts:targetZone` rejects collapsed
+  columns and computes insertion from visible geometry; `V2BoardSurface.paintLocalPermissions`
+  suppresses their preflight feedback. Reuse the existing drag resolver, permissions,
+  move coordinator and persisted ordering owner; do not expand columns or bypass
+  Jira preflight/choice/recovery. Inspect ordering for both local and Jira moves before
+  implementation; old collapsed-cancel tests must become explicit supported-target cases.
+  Collapsed candidate verified through shared drag/placement owners: 26/26 affected
+  unit tests; 12/12 native 1.15.1/Minimal including local-drag/direct-choice regressions,
+  3/3 1.10.3/default including Jira choices, Cancel, one confirmed mutation and
+  first-rank restart. Type/scoped lint passed. Native screenshot caught clipped rail
+  feedback; fixed with existing border/native tooltip and personally inspected fresh
+  dark/choice/light-narrow screenshots. Evidence:
+  `tmp/kanban-v2/collapsed-drop-20261126/`. No working-vault redeployment.
+- Timekeep is now the active authorized feature. Existing reporting parser is not a
+  mutation boundary; new `src/kanban/integrations/timekeepFormat.ts` revalidates exact
+  selected fenced data inside `vault.process`, preserves surrounding Markdown/unknown
+  fields and traverses nested running leaves. `timekeep.ts` owns native controls,
+  shared file locks/cache and a single service clock, lazy through
+  `KanbanRuntime.getTimekeepCards()`. Existing layout editor adds/hides/reorders the
+  integration block; preview has no provider/writer.
+  Native feasibility passed with already-open Timekeep 1.16.0: external start/native
+  stop/native start retain periods. Pure/service tests 17/17 passed, earlier full
+  suite 949/949; final full/build reruns pending. Native linked-Jira note timer/
+  lost-ack/Refresh/hide-clock cleanup passed on 1.10.3 with no timer Jira calls or
+  unrelated note changes. Full card/two-view/native-store/restart/native visuals on
+  both hosts are running. Work directly; no additional maintainer review pause.
+
+- Maintainer accepted installed quick creation in dev/r-vision; proceed to field
+  presentation. Reuse/implementation contract is recorded at the top of
+  `.opencode/skills/jira-sync/references/kanban.md`. Current scenario: one representative
+  configurable card with clickable tags/property-correct board/vault search and
+  date emphasis, verified in isolated hosts before expanding to collapsed drops.
+  No migration and no production-vault edits for development.
+- Field-presentation implementation checkpoint (not yet accepted/installed):
+  shared `src/kanban/fieldPresentation.ts` owns type evidence, exact tag/list
+  matching, escaped native property/tag queries and calendar-only overdue logic;
+  `src/kanban/fieldSearch.ts` uses native workspace Search view-state/readback.
+  Existing layout schema/editor/renderer/model remain the owners. Legacy layouts
+  stay unchanged; new auto/date/tag-search options are opt-in and strictly validated.
+  Only explicitly selected boolean-true completion suppresses overdue emphasis.
+  One lazy per-board minute clock refreshes date text/classes without rebuilding
+  cards, and disposes with the board. Native type evidence also participates in
+  card/data signatures, so auto presentation does not stay stale after type changes.
+  Preview carries primitive type evidence only, never live Bases Values or raw Jira.
+  Native color control/reset and contrast warning reuse the extracted existing
+  `cssHex`/`contrastRatio` owner in `src/kanban/config/columnPresentation.ts`.
+  Final full tests **938/938** passed; lint passed (0 errors, 120 existing warnings)
+  and changed source/test formatting, locale validation and production build passed.
+  Field native suite passed **4/4** on 1.15.1/Minimal and **4/4** on 1.10.3/default,
+  including strengthened positive/negative native property-search verification.
+  Fresh screenshots personally inspected. One later 1.10.3 attempt timed out waiting
+  for host indexing before assertions; unchanged retry passed.
+  Screenshots/evidence retained at `tmp/kanban-v2/field-presentation-20261126/`.
+  Real-host preview must use `NullValue.value`; quoted native tag queries failed,
+  while `tag:#alpha` correctly includes nested tags. Working vaults unchanged.
+  Stop for field-scenario maintainer acceptance before collapsed drops/Timekeep/JQL.
+  Review candidate: `tmp/kanban-v2/field-presentation-20261126/candidate/`; all three
+  artifacts match both successful native hosts byte-for-byte. Main SHA-256:
+  `fd2cb27de93188827a13ba15632e82aa0bd99a2d86e24d64f8fa81f259d6b6a5`.
+  Subsequently installed into confirmed-closed `dev` and `r-vision` at maintainer
+  request: only `main.js` replaced, all artifact hashes verified; protected notes,
+  Bases, plugin settings and enabled-plugin lists unchanged. Private backups and
+  installation evidence: `tmp/kanban-v2/field-presentation-20261126/dev-and-r-vision-installation.json`.
+  Await maintainer runtime review; agent did not open production UI or mutate Jira.
+  Nothing committed, pushed, tagged or released.
+
+- Maintainer approved sequential implementation. First representative scenario is
+  quick creation from ribbon/command/folder menu into a real native `.base`, opening
+  existing board settings and preserving existing notes, plugin settings and Jira.
+- Shared owner: `src/kanban/creation/createBoard.ts`; entry points:
+  `src/commands/createKanbanBoard.ts`. Follow native new-file folder for ribbon/
+  command; context menu uses the exact selected folder and scopes its Markdown source.
+  Leave mode unconfigured and connections unbound until explicit settings Apply.
+- Current work is under isolated verification, not installed into dev or `r-vision`.
+  Acceptance point: show the completed quick-creation flow before expanding to the
+  remaining features. Migration stays cancelled; production vault remains untouched.
+- Seven focused creation/entry-point regressions were added (six passed on the
+  first run; one assertion incorrectly expected omitted rather than explicit undefined
+  arguments and was corrected). Initial full run: 858 passed, four worker startup
+  timeouts under severe system load; not a green run. Retrying serially without
+  weakening assertions. First build exceeded 300 seconds, retrying with a longer
+  process timeout. Scoped lint found a missing cause on the open-failure wrapper;
+  corrected using the existing `Object.assign(Error, { cause })` pattern.
+- First actual-host run proved ribbon creation/automatic settings/Cancel and the
+  existing direct-choice regression, but failed automatic setup for the second board.
+  Two initial views with the same name and absent config are ambiguous to the strict
+  saved-origin resolver. Fix: persist `emptyBoardConfigV2` with `createConnectionId`
+  and `encodeBoardConfigV2` at file creation. Preserve unconfigured mode/empty bindings;
+  do not weaken saved-origin resolution or infer identity from active focus. Added
+  regression for distinct IDs and native multi-board creation. Final verification pending.
+- Follow-up native run exposed an additional cause: `relatedView` treated matching
+  names as related even for two valid distinct V2 IDs. Refined the existing resolver,
+  not a creation-only bypass: valid nonempty IDs determine relatedness; invalid/
+  unidentified same-name configs stay conservative, copied IDs still collide regardless
+  of name. Added independent-same-name and opaque-same-name origin regressions.
+  Prior **913/913** pass predates this refinement; final full/native checks are rerunning.
+- Origin refinement passed **915/915** offline and **22/22** native
+  1.15.1/Minimal (quick creation, direct choices, source/recovery, local-source
+  boundaries), plus **4/4** quick-creation assertions on 1.10.3/default.
+  Personal screenshot inspection nevertheless found narrow native Setting rows
+  compressing their labels. Extend `src/kanban/cardLayoutStyles.ts`, the existing
+  settings style owner, to stack only the modal's top-level non-footer rows at
+  <=600px. Add a native readability/containment assertion; repeat fresh visual
+  acceptance after this last UI correction. Do not report previous green assertions
+  as final visual acceptance.
+- **Final checkpoint:** after that last UI edit, **915/915** offline, build/scoped
+  lint/format/locales pass; native **22/22** 1.15.1/Minimal and **4/4** 1.10.3/default.
+  Fresh EN-dark desktop settings/folder-menu/keyboard-palette and RU-light 520px
+  settings screenshots personally inspected on both hosts: labels readable, controls
+  contained, footer visible. Final evidence and exact tested artifact hashes:
+  `tmp/kanban-v2/quick-create-20261126/candidate-artifacts.json`.
+  Main `2d74575f8bfe253a2e166a97478d2d1e0787afd158a13a67203d03a2436cb592`.
+  Subsequently installed into confirmed-closed `dev` and `r-vision` on explicit
+  maintainer request. Only `main.js` differed; all three artifacts independently
+  verified. Settings/enabled-plugin lists and 57 dev/386 r-vision Markdown/Base
+  files stayed byte-identical. Private backups:
+  `~/.cache/obsidian-jira-sync/dev-before-quick-create-JjeeJJ` and
+  `~/.cache/obsidian-jira-sync/r-vision-before-quick-create-UZqEyB`.
+  Record: `tmp/kanban-v2/quick-create-20261126/dev-and-r-vision-installation.json`.
+  No commit/push/tag/release. Await maintainer review of quick creation before
+  field presentation/collapsed drops/Timekeep/JQL/mapping.
+  Migration remains cancelled; exact 1.10.1/mobile not verified.
+
+- Migration work is cancelled: the dynamic Bases source already includes the
+  maintainer's existing notes correctly. Do not add an importer or modify old boards.
+- Add quick creation entry points (ribbon, command and folder context menu), sharing
+  one `.base` creation flow with the existing `jira-kanban` view/`columns-3` icon.
+- Extend the existing per-block card layout rather than create a second field editor.
+  Preserve the current appearance as an option; support clickable tag-style display
+  and search, using property type information where supported with explicit overrides.
+  Distinguish actual Obsidian tags from arbitrary Jira label/list values so a search
+  does not silently query the wrong field. Search target (board/vault) remains to settle.
+- Add date presentation with configurable overdue emphasis. Date-only due dates
+  should be compared as calendar dates, not UTC instants; today is not already overdue.
+  Missing/invalid values must not acquire an overdue badge. Whether completed cards
+  suppress emphasis remains to settle. Display rules do not modify note/Jira values.
+- Verified mapping owners: `src/default/obsidianJiraFieldsMapping.ts` has no built-in
+  `duedate` or end-date mapping. `applyJiraDataToLocal` in
+  `src/tools/mapObsidianJiraFields.ts` can pull an existing `duedate` property directly
+  from `issue.fields.duedate`; outbound sync requires a configured mapping.
+  `src/default/defaultIssue.ts` includes `duedate: null`, which is not a mapping.
+  Do not assume a universal end-date field/custom-field ID across Jira connections.
+- Allow dropping into collapsed columns; place the moved card first in the target
+  column's saved manual order, without expanding it during hover, completion or reopen.
+  Preserve existing Jira transition/choice/recovery validation and local-only semantics.
+  `src/kanban/boardDrag.ts:targetZone` currently explicitly rejects collapsed columns;
+  extend its shared hover/release owner and existing placement/rank persistence rather
+  than implement an unrelated drop handler or mutate collapse state for hit-testing.
+- Existing original Kanban 2.0.51 code supports tag click → board search or global
+  `tag:` search according to its `tag-action` setting. Current
+  `src/kanban/cardRenderer.ts` renders `kind: tags` as inert spans; this is a real gap.
+- Remaining agreed work: quick creation, field/collapsed-drop refinements, Timekeep
+  (US8, still unimplemented), board-scoped batch JQL addition, mapping modernization
+  and separately specified related-issue field fetching. No working-vault edits or
+  production UI changes were made for this discovery.
+
 ## 2026-11-26 — accepted nightly integration and working-vault trial
 
 - Maintainer accepts cache/direct-choice behavior and authorizes commit, integration

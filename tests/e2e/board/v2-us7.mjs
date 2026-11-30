@@ -61,10 +61,10 @@ export async function run(h, { manifest, vaultPath }) {
 		one = '.jira-kanban-v2[data-defaults-board="inherited"]',
 		two = '.jira-kanban-v2[data-defaults-board="independent"]',
 		global = '.jira-kanban-global-settings';
-	await h.waitFor(`document.querySelectorAll(${JSON.stringify(active + ' .jira-kanban-card')}).length===429`);
+	await h.waitSourceCount(active, 429);
 	await h.evaluate(`document.querySelector(${JSON.stringify(active)}).dataset.defaultsBoard='inherited'`);
 	await h.evaluate(`(async()=>{await app.workspace.openLinkText(${JSON.stringify(b)},'','split');return null;})()`);
-	await h.waitFor(`document.querySelectorAll(${JSON.stringify(active + ' .jira-kanban-card')}).length===429`);
+	await h.waitSourceCount(active, 429);
 	await h.evaluate(`document.querySelector(${JSON.stringify(active)}).dataset.defaultsBoard='independent'`);
 	// The host may expose file rows before its initial frontmatter index is ready.
 	// Start layout assertions only once the fixture's configured property is rendered.

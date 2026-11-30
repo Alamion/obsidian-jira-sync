@@ -1,0 +1,235 @@
+/* Owner: cards. See src/styles/README.md for callers and cascade. */
+
+.jira-kanban-card {
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+	padding: 10px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.jira-kanban-card:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+}
+
+.jira-kanban-children {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 8px;
+	padding-left: 8px;
+	border-left: 2px solid var(--background-modifier-border);
+	min-width: 0;
+}
+
+.jira-kanban-parent,
+.jira-kanban-status {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.jira-kanban-parent[data-reason] {
+	color: var(--text-warning);
+}
+
+.jira-kanban-key {
+	font-weight: 600;
+	font-size: var(--font-ui-small);
+}
+
+.jira-kanban-summary {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	margin: 4px 0;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+	overflow: hidden;
+}
+
+.jira-kanban-empty {
+	color: var(--text-muted);
+	padding: 16px;
+	text-align: center;
+}
+
+.jira-kanban-fields {
+	margin: 8px 0;
+	min-width: 0;
+}
+
+.jira-kanban-field {
+	min-width: 0;
+	max-width: 100%;
+	margin: 4px 0;
+}
+
+.jira-kanban-field dt {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.jira-kanban-field dd {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.jira-kanban-field ul {
+	margin: 0;
+	padding-inline-start: 18px;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+
+.jira-kanban-field li,
+.jira-kanban-card a {
+	min-width: 0;
+	max-width: 100%;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.jira-kanban-card [aria-disabled='true'] {
+	color: var(--text-muted);
+	cursor: default;
+}
+.jira-kanban-v2 .jira-kanban-card,
+.jira-kanban-card.jira-kanban-drag-ghost {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 9px;
+	padding: 12px;
+	box-shadow: 0 1px 3px rgb(0 0 0 / 5%);
+}
+.jira-kanban-v2 .jira-kanban-summary,
+.jira-kanban-layout-preview .jira-kanban-summary,
+.jira-kanban-drag-ghost .jira-kanban-summary {
+	font-weight: 600;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+	margin-bottom: 8px;
+}
+.jira-kanban-fields.jira-kanban-layout {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+	margin: 0;
+}
+.jira-kanban-layout-row {
+	display: flex;
+	gap: 10px;
+	min-width: 0;
+}
+.jira-kanban-layout-cell {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.jira-kanban-layout-cell dt {
+	font-size: var(--font-smallest);
+	color: var(--text-muted);
+	margin: 0 0 3px;
+}
+.jira-kanban-layout-cell dd {
+	margin: 0;
+	min-width: 0;
+	font-size: var(--font-smaller);
+	line-height: 1.5;
+}
+.jira-kanban-layout-cell.is-horizontal {
+	display: flex;
+	align-items: baseline;
+	gap: 7px;
+}
+.jira-kanban-layout-cell.is-horizontal dt {
+	flex: 0 1 auto;
+	margin: 0;
+}
+.jira-kanban-layout-cell.is-horizontal dd {
+	flex: 1;
+}
+.jira-kanban-search-match {
+	background: var(--text-highlight-bg);
+	color: inherit;
+}
+.jira-kanban-card-heading {
+	display: flex;
+	align-items: start;
+	gap: 4px;
+}
+.jira-kanban-card-title-slot {
+	flex: 1;
+	min-width: 0;
+	margin-bottom: 8px;
+}
+.jira-kanban-card-menu {
+	flex: 0 0 44px;
+	width: 44px;
+	height: 44px;
+	margin: -8px -8px 0 0;
+	padding: 12px;
+	color: var(--text-muted);
+	box-shadow: none;
+	background: transparent;
+	border: 0;
+}
+.jira-kanban-v2 .jira-kanban-card[data-can-drag='true'] {
+	cursor: grab;
+}
+.jira-kanban-v2 .jira-kanban-summary.internal-link {
+	display: inline;
+	color: var(--link-color);
+	cursor: var(--cursor-link);
+	text-decoration: var(--link-decoration);
+}
+.jira-kanban-v2 .jira-kanban-summary.internal-link:hover {
+	color: var(--link-color-hover);
+	text-decoration: var(--link-decoration-hover);
+}
+.jira-kanban-v2 .jira-kanban-column-body > .jira-kanban-card {
+	flex-shrink: 0;
+}
+.jira-kanban-note-path {
+	overflow-wrap: anywhere;
+}
+.jira-kanban-layout-cell :is(a, span) {
+	overflow-wrap: anywhere;
+}
+.jira-kanban-layout-cell ul {
+	margin: 0;
+	padding-inline-start: 16px;
+}
+.jira-kanban-layout-tag {
+	display: inline-block;
+	padding: 1px 7px;
+	margin: 0 4px 4px 0;
+	border-radius: 5px;
+	background: var(--background-modifier-hover);
+	color: var(--text-muted);
+	font-size: var(--font-smallest);
+}
+.jira-kanban-tag-search {
+	display: inline-block;
+	height: auto;
+	margin: 0 4px 4px 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+.jira-kanban-tag-search[aria-disabled='true'] {
+	opacity: var(--disabled-opacity, 0.5);
+	cursor: not-allowed;
+}
+.jira-kanban-layout-cell time.is-overdue {
+	color: var(--jira-kanban-overdue-color, var(--text-error));
+	font-weight: var(--font-semibold);
+}
+.jira-kanban-layout-empty,
+.jira-kanban-layout-unavailable {
+	color: var(--text-faint);
+}

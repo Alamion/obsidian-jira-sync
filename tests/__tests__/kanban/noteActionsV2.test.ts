@@ -5,13 +5,26 @@ import { localNoteCopy, noteActionPath, sourceAllowsNotePath } from '../../../sr
 describe('V2 local note action safety', () => {
 	it('strips default/configured identity and tracking without changing ordinary fields or the source', () => {
 		const source =
-			'---\nkey: DEMO-1\ncustomKey: DEMO-1\nparent: DEMO-2\nself: https://jira.test/1\nlink: https://jira.test/1\nopenLink: https://jira.test/1\nsummary: Keep me\nstatus: Done\n---\n\nText\n```timekeep\n{"entries":[{"name":"Running","startTime":"2026-11-17"}]}\n```\n\n~~~simple-time-tracker\n{"entries":[]}\n~~~\n';
+			'---\nkey: DEMO-1\ncustomKey: DEMO-1\nparent: DEMO-2\nself: https://jira.test/1\nlink: https://jira.test/1\nopenLink: https://jira.test/1\nsummary: Keep me\nstatus: Done\n---\n\nText\n```timekeep\n{"entries":[{"name":"Running","startTime":"2026-11-17T10:00:00Z","endTime":null,"subEntries":null}]}\n```\n\n~~~simple-time-tracker\n{"entries":[]}\n~~~\n';
 		const result = localNoteCopy(source, ['note.customKey', 'note.parent']);
 		const fm = parse(/^---\n([\s\S]*?)\n---/.exec(result)![1]);
 		expect(fm).toEqual({ summary: 'Keep me', status: 'Done' });
 		expect(result).toContain('Text');
 		expect(result).not.toMatch(/timekeep|simple-time-tracker|DEMO-|jira\.test/);
 		expect(source).toContain('Running');
+	});
+	it('uses the supported Timekeep leaf/group format when stripping timers from a safe copy', () => {
+		const leaf = {
+			name: 'Work',
+			startTime: '2026-11-29T10:00:00Z',
+			endTime: '2026-11-29T11:00:00Z',
+			subEntries: null,
+		};
+		const group = { name: 'Group', startTime: null, endTime: null, subEntries: [leaf] };
+		for (const entries of [[leaf], [group], []]) {
+			const source = 'Plain\n```timekeep\n' + JSON.stringify({ entries }) + '\n```\nAfter\n';
+			expect(localNoteCopy(source, [])).toBe('Plain\nAfter\n');
+		}
 	});
 	it('accepts plain notes and preserves unrelated code blocks', () => {
 		expect(localNoteCopy('Hello\n```js\nconst value = 1;\n```\n', [])).toBe(

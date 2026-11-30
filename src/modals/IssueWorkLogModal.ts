@@ -17,6 +17,7 @@ export class IssueWorkLogModal extends Modal {
 
 	constructor(app: App, onSubmit: (timeSpent: string, startDate: string, workDescription: string) => void) {
 		super(app);
+		this.contentEl.addClass('jira-sync-worklog');
 		this.onSubmit = onSubmit;
 
 		// Set default to current date
@@ -43,10 +44,9 @@ export class IssueWorkLogModal extends Modal {
 
 	private parseDisplayDate(displayDate: string): Date | null {
 		try {
-			// Parse format: 01/Jun/21 09:00 AM
-			const [datePart, timePart, ampm] = displayDate.split(' ');
-			const [day, month, year] = datePart.split('/');
-			const [hours, minutes] = timePart.split(':');
+			const match = /^(\d{2})\/([^/\s]+)\/(\d{2}) (\d{2}):(\d{2}) (AM|PM)$/i.exec(displayDate.trim());
+			if (!match) return null;
+			const [, day, month, year, hours, minutes, ampm] = match;
 
 			const months = Object.fromEntries(
 				(t('months') as any).map((month: string, index: number) => [month, index]),
@@ -55,7 +55,8 @@ export class IssueWorkLogModal extends Modal {
 			// {'Jan': 0, 'Feb': 1, 'Mar': 2, 'Apr': 3, 'May': 4, 'Jun': 5,
 			// 'Jul': 6, 'Aug': 7, 'Sep': 8, 'Oct': 9, 'Nov': 10, 'Dec': 11};
 
-			let hour = parseInt(hours);
+			let hour = Number(hours);
+			if (hour < 1 || hour > 12 || Number(minutes) > 59 || !(month in months)) return null;
 			if (ampm.toUpperCase() === 'PM' && hour < 12) hour += 12;
 			if (ampm.toUpperCase() === 'AM' && hour === 12) hour = 0;
 
@@ -69,7 +70,15 @@ export class IssueWorkLogModal extends Modal {
 				hour,
 				parseInt(minutes),
 			);
-			if (isNaN(date.getTime())) throw new Error('Invalid date');
+			if (
+				isNaN(date.getTime()) ||
+				date.getFullYear() !== fullYear ||
+				date.getMonth() !== months[month] ||
+				date.getDate() !== Number(day) ||
+				date.getHours() !== hour ||
+				date.getMinutes() !== Number(minutes)
+			)
+				return null;
 
 			return date;
 		} catch {
@@ -225,12 +234,15 @@ export class IssueWorkLogModal extends Modal {
 		}
 
 		// Validate date format by trying to parse it
-		if (!this.parseDisplayDate(this.displayDate)) {
+		const parsedDate = this.parseDisplayDate(this.displayDate);
+		if (!parsedDate) {
 			new Notice(t('warns.invalid_start'));
 			this.dateSetting.setClass('invalid');
 			return false;
 		}
-
+		this.startDate = parsedDate.toISOString().split('.')[0] + '.000+0000';
+		this.timeSpentSetting.settingEl.removeClass('invalid');
+		this.dateSetting.settingEl.removeClass('invalid');
 		return true;
 	}
 }

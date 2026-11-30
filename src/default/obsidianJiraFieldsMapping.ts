@@ -10,6 +10,13 @@ export interface FieldMapping {
 export const TO_JIRA_PARAMS = ['value', 'api_version'];
 export const FROM_JIRA_PARAMS = ['issue', 'api_version', 'data_source'];
 
+// The build substitutes a hash of authored mapping/converter sources, before minification.
+const builtinRevision = /* @builtin-source-revision */ '';
+const builtinSources = new WeakMap<object, string>();
+export function builtinMappingIdentity(fn: object): string | undefined {
+	return builtinSources.get(fn);
+}
+
 export const obsidianJiraFieldMappings: Record<string, FieldMapping> = {
 	summary: {
 		toJira: (value) => value,
@@ -45,16 +52,35 @@ export const obsidianJiraFieldMappings: Record<string, FieldMapping> = {
 		fromJira: (issue) => (issue.fields.status ? issue.fields.status.name : ''),
 	},
 	assignee: {
-		toJira: (value) => ({ name: value }),
-		fromJira: (issue) => (issue.fields.assignee ? issue.fields.assignee.name : ''),
+		toJira: (value, api_version) =>
+			value === null || value === undefined || value === ''
+				? null
+				: api_version === '3'
+					? { accountId: value }
+					: { name: value },
+		fromJira: (issue, api_version) =>
+			issue.fields.assignee
+				? ((api_version === '3' ? issue.fields.assignee.accountId : issue.fields.assignee.name) ?? '')
+				: '',
 	},
 	reporter: {
-		toJira: (value) => ({ name: value }),
-		fromJira: (issue) => (issue.fields.reporter ? issue.fields.reporter.name : ''),
+		toJira: (value, api_version) =>
+			value === null || value === undefined || value === ''
+				? null
+				: api_version === '3'
+					? { accountId: value }
+					: { name: value },
+		fromJira: (issue, api_version) =>
+			issue.fields.reporter
+				? ((api_version === '3' ? issue.fields.reporter.accountId : issue.fields.reporter.name) ?? '')
+				: '',
 	},
 	creator: {
 		toJira: () => null,
-		fromJira: (issue) => (issue.fields.creator ? issue.fields.creator.name : ''),
+		fromJira: (issue, api_version) =>
+			issue.fields.creator
+				? ((api_version === '3' ? issue.fields.creator.accountId : issue.fields.creator.name) ?? '')
+				: '',
 	},
 	lastViewed: {
 		toJira: () => null,
@@ -100,3 +126,11 @@ export const obsidianJiraFieldMappings: Record<string, FieldMapping> = {
 		},
 	},
 };
+
+if (builtinRevision)
+	for (const [field, mapping] of Object.entries(obsidianJiraFieldMappings))
+		for (const direction of ['fromJira', 'toJira'] as const)
+			builtinSources.set(
+				mapping[direction],
+				JSON.stringify(['builtin-mapping-v1', builtinRevision, field, direction]),
+			);

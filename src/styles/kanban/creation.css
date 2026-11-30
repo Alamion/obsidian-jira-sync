@@ -1,0 +1,75 @@
+/* Owner: creation. See src/styles/README.md for callers and cascade. */
+
+.jira-kanban-creation-form {
+	border: 0;
+	padding: 0;
+	margin: 0;
+	min-width: 0;
+}
+.jira-kanban-create-modal .jira-kanban-inspector-list {
+	max-height: min(440px, 50dvh);
+}
+.jira-kanban-creation-form .setting-item {
+	display: grid;
+	grid-template-columns: minmax(100px, 0.8fr) minmax(0, 1.2fr);
+	align-items: start;
+	gap: 12px;
+}
+.jira-kanban-creation-form .setting-item-info {
+	margin: 0;
+	align-self: center;
+}
+.jira-kanban-creation-form .setting-item:not(:has(.setting-item-control > *)) {
+	grid-template-columns: minmax(0, 1fr);
+}
+.jira-kanban-creation-form .setting-item-control {
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.jira-kanban-creation-recovery-actions > .setting-item-info {
+	display: none;
+}
+.jira-kanban-creation-recovery-actions > .setting-item-control {
+	flex: 1 1 100%;
+	min-width: 0;
+	max-width: 100%;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.jira-kanban-creation-recovery-actions button {
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	height: auto;
+	min-height: var(--input-height);
+}
+.jira-kanban-creation-form .setting-item-control :is(input, select, .search-input-container) {
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+}
+.jira-kanban-creation-form .setting-item-control:has(button) input {
+	flex: 1 1 140px;
+	width: 140px;
+}
+.jira-kanban-creation-form textarea {
+	width: 100%;
+	min-height: 90px;
+}
+.modal:is(.jira-kanban-create-modal, .jira-kanban-jira-create-modal) .jira-kanban-inspector-list {
+	border: 0;
+	padding-block: 12px;
+}
+.modal.jira-kanban-inspector-modal:is(.jira-kanban-create-modal, .jira-kanban-jira-create-modal)
+	.jira-kanban-creation-form
+	> .setting-item,
+.modal.jira-kanban-inspector-modal:is(.jira-kanban-create-modal, .jira-kanban-jira-create-modal)
+	.jira-kanban-creation-form
+	> .setting-item:is(:first-child, :last-child) {
+	padding: 12px 0;
+	margin: 0;
+	border: 0;
+}

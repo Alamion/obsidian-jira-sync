@@ -7,6 +7,10 @@ export const fixtures = ['v2-mixed'];
 export async function run(h, { manifest, vaultPath }) {
 	const dataset = manifest.datasets['v2-mixed'],
 		path = 'V2 diagnostics.base';
+	await h.waitFor(
+		`${JSON.stringify(dataset.paths)}.every(path=>!!app.metadataCache.getFileCache(app.vault.getFileByPath(path))?.frontmatter?.key)`,
+		30000,
+	);
 	const legacy = JSON.parse(parse(await h.readVault(dataset.base)).views[0].jiraKanban);
 	const candidates = await h.evaluate(
 		`(()=>{const seen=new Set();return ${JSON.stringify(dataset.paths)}.map(path=>{const file=app.vault.getAbstractFileByPath(path),fm=app.metadataCache.getFileCache(file)?.frontmatter??{};return {path,fileCtime:file.stat.ctime,key:fm.key,stage:fm.stage};}).filter(note=>{if(typeof note.key!=='string'||!note.key||seen.has(note.key))return false;seen.add(note.key);return true;}).slice(0,12);})()`,
@@ -107,7 +111,7 @@ export async function run(h, { manifest, vaultPath }) {
 		`document.querySelector('.jira-kanban-activity')?.textContent.includes(${JSON.stringify(extraScope.connectionId)})`,
 	);
 	await h.evaluate(
-		`document.querySelector('.jira-kanban-activity').closest('.modal').querySelector('.modal-close-button').click()`,
+		`document.querySelector('.jira-kanban-activity').closest('.modal').querySelector(':is(.modal-close-button,.modal-header-button)').click()`,
 	);
 	await h.evaluate(
 		`(()=>{app.plugins.plugins['jira-sync'].settings.pendingKanbanSync={schemaVersion:1,entries:[${JSON.stringify(pending)}]};app.workspace.activeLeaf.view.controller.view.updateMoveState();return null;})()`,
@@ -119,7 +123,7 @@ export async function run(h, { manifest, vaultPath }) {
 	};
 	const close = async () =>
 		h.evaluate(
-			`document.querySelector(${JSON.stringify(modal)}).closest('.modal').querySelector('.modal-close-button').click()`,
+			`document.querySelector(${JSON.stringify(modal)}).closest('.modal').querySelector(':is(.modal-close-button,.modal-header-button)').click()`,
 		);
 	const search = async (value) =>
 		h.evaluate(
@@ -138,7 +142,10 @@ export async function run(h, { manifest, vaultPath }) {
 	assert.equal(await h.evaluate(`app.workspace.getActiveFile().path`), path);
 	await close();
 	await open();
-	assert.equal(await h.evaluate(`document.querySelectorAll(${JSON.stringify(modal + ' select option')}).length`), 4);
+	const options = await h.evaluate(
+		`[...document.querySelectorAll(${JSON.stringify(modal + ' select:not([aria-hidden="true"]) option')})].map(o=>({value:o.value,text:o.textContent}))`,
+	);
+	assert.equal(options.length, 4, JSON.stringify(options));
 	assert.equal(
 		await h.evaluate(`document.querySelectorAll(${JSON.stringify(modal + ' [data-diagnostic-path]')}).length`),
 		8,
@@ -154,7 +161,7 @@ export async function run(h, { manifest, vaultPath }) {
 	);
 	await h.click('[data-diagnostic-blocked-rename="true"]');
 	await h.waitFor(
-		`document.querySelector(${JSON.stringify(surface + ' .jira-kanban-warning')}).textContent.includes('safely validated')`,
+		`[...document.querySelectorAll('.notice')].some(notice=>notice.textContent.includes('safely validated'))`,
 	);
 	assert.equal(await h.evaluate(`!!document.querySelector('.jira-kanban-note-action')`), false);
 	await open();
@@ -200,7 +207,12 @@ export async function run(h, { manifest, vaultPath }) {
 	await h.evaluate(
 		`(()=>{const plugin=app.plugins.plugins['jira-sync'];plugin.settings.pendingKanbanSync={schemaVersion:999,opaque:'preserve'};plugin.settings.outdatedKanbanStatus={schemaVersion:999,opaque:'preserve'};app.workspace.activeLeaf.view.controller.view.updateMoveState();return null;})()`,
 	);
-	assert.equal(await h.evaluate(`document.querySelectorAll(${JSON.stringify(modal + ' select option')}).length`), 5);
+	assert.equal(
+		await h.evaluate(
+			`document.querySelectorAll(${JSON.stringify(modal + ' select:not([aria-hidden="true"]) option')}).length`,
+		),
+		5,
+	);
 	const unknown = await h.evaluate(
 		`document.querySelector(${JSON.stringify(modal + ' [data-diagnostic-path]')}).textContent`,
 	);
@@ -208,7 +220,12 @@ export async function run(h, { manifest, vaultPath }) {
 	await h.evaluate(
 		`(()=>{const plugin=app.plugins.plugins['jira-sync'];plugin.settings.pendingKanbanSync={schemaVersion:1,entries:[${JSON.stringify(pending)}]};plugin.settings.outdatedKanbanStatus={schemaVersion:1,entries:[${JSON.stringify(outdated)}]};app.workspace.activeLeaf.view.controller.view.updateMoveState();return null;})()`,
 	);
-	assert.equal(await h.evaluate(`document.querySelectorAll(${JSON.stringify(modal + ' select option')}).length`), 4);
+	assert.equal(
+		await h.evaluate(
+			`document.querySelectorAll(${JSON.stringify(modal + ' select:not([aria-hidden="true"]) option')}).length`,
+		),
+		4,
+	);
 	await close();
 	await h.saveLayout();
 	await h.restart();
@@ -238,22 +255,27 @@ export async function run(h, { manifest, vaultPath }) {
 		`(()=>{const el=document.querySelector(${JSON.stringify(modal)});return {width:el.clientWidth,scroll:el.scrollWidth};})()`,
 	);
 	assert(bounds.scroll <= bounds.width + 2, JSON.stringify(bounds));
+	await close();
+	await h.evaluate(`localStorage.setItem('language','ru')`);
+	await open();
+	await h.waitFor(`document.querySelector(${JSON.stringify(modal)}).textContent.includes('истории активности')`);
+	await shot('diagnostics-narrow-ru-light');
 	await h.client.send('Emulation.setDeviceMetricsOverride', {
 		width: 1920,
 		height: 1080,
 		deviceScaleFactor: 1,
 		mobile: false,
 	});
-	await h.evaluate(`app.workspace.activeLeaf.view.controller.view.onDataUpdated()`);
-	await h.waitFor(`!document.querySelector(${JSON.stringify(modal)})`);
-	h.check(
-		'the native inspector stays bounded in narrow/light UI and closes on a new native result generation so old row callbacks cannot act on replacement source data',
-		true,
-	);
 	const excluded = structuredClone(document);
 	excluded.filters.and.push('file.path != ' + JSON.stringify(tracked.path));
 	await h.evaluate(
 		`(async()=>{await app.vault.modify(app.vault.getAbstractFileByPath(${JSON.stringify(path)}),${JSON.stringify(stringify(excluded))});return null;})()`,
+	);
+	await h.waitFor(`!document.querySelector(${JSON.stringify(modal)})`);
+	await h.evaluate(`localStorage.setItem('language','en')`);
+	h.check(
+		'the native inspector stays bounded in narrow/light UI and closes on a new native result generation so old row callbacks cannot act on replacement source data',
+		true,
 	);
 	await h.waitFor(
 		`!app.workspace.activeLeaf.view.controller.view.v2.snapshot.cards.has(${JSON.stringify(tracked.path)})`,
@@ -273,7 +295,7 @@ export async function run(h, { manifest, vaultPath }) {
 		),
 	);
 	await h.evaluate(
-		`document.querySelector('.jira-kanban-activity').closest('.modal').querySelector('.modal-close-button').click()`,
+		`document.querySelector('.jira-kanban-activity').closest('.modal').querySelector(':is(.modal-close-button,.modal-header-button)').click()`,
 	);
 	h.check(
 		'native-source exclusion never reintroduces a card; activity retains captured out-of-source paths and pending/outdated reasons without restoring the legacy notice stream',

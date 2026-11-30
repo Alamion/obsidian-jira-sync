@@ -3,6 +3,7 @@ import { BoardActivityStore } from './boardActivity';
 import { CreationJournal } from './creation/creationJournal';
 import { parse } from 'yaml';
 import type JiraPlugin from '../main';
+import { TimekeepCards } from './integrations/timekeep';
 import type {
 	BoardConfigV1,
 	BoardConfigV2,
@@ -86,6 +87,10 @@ export class KanbanRuntime implements KanbanEnvironment {
 	private busy = new Set<string>();
 	private readonly uncertainNoteActions = new Set<string>();
 	private disposed = false;
+	private timekeepCards: TimekeepCards | null = null;
+	getTimekeepCards(): TimekeepCards {
+		return (this.timekeepCards ??= this.plugin.addChild(new TimekeepCards(this.plugin.app)));
+	}
 	private lifecycleRegistered = false;
 	private reads = new Map<TFile, number>();
 	private unavailableDocuments = new Set<TFile>();
@@ -236,11 +241,13 @@ export class KanbanRuntime implements KanbanEnvironment {
 	}
 	private relatedView(view: SourceView, saved: Record<string, unknown>): boolean {
 		if (saved.type !== 'jira-kanban') return false;
-		if (saved.name === view.name) return true;
-		if (!view.rawConfig) return false;
-		const current = decodeBoardConfig(view.rawConfig()),
-			candidate = decodeBoardConfig(saved.jiraKanban);
-		return current.kind === 'v2' && candidate.kind === 'v2' && current.config.viewId === candidate.config.viewId;
+		if (view.rawConfig) {
+			const current = decodeBoardConfig(view.rawConfig()),
+				candidate = decodeBoardConfig(saved.jiraKanban);
+			if (current.kind === 'v2' && candidate.kind === 'v2' && current.config.viewId && candidate.config.viewId)
+				return current.config.viewId === candidate.config.viewId;
+		}
+		return saved.name === view.name;
 	}
 	private origin(view: SourceView): KanbanOrigin | null {
 		if (

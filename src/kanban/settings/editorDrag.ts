@@ -58,7 +58,7 @@ export function sortableEditor(
 	placeholder.className = 'jira-kanban-editor-placeholder';
 	placeholder.setAttribute('aria-hidden', 'true');
 	const clear = (): void => {
-		dragged?.classList.remove('is-editor-dragging');
+		dragged?.classList.remove('jira-kanban-editor-dragging');
 		dragged = null;
 		cleanup?.();
 		cleanup = undefined;
@@ -76,7 +76,7 @@ export function sortableEditor(
 		event.dataTransfer.setData('text/plain', token);
 		event.dataTransfer.effectAllowed = 'move';
 		placeholder.style.height = `${Math.min(item.getBoundingClientRect().height, 150)}px`;
-		item.classList.add('is-editor-dragging');
+		item.classList.add('jira-kanban-editor-dragging');
 	});
 	owner.registerDomEvent(root, 'dragover', (event) => {
 		if (!dragged) return;

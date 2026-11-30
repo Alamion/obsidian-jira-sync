@@ -156,7 +156,6 @@ export function checkMigrateSettings(data: any): { result: any; changed: boolean
 	for (const [key, value] of Object.entries({
 		kanbanDefaults: { schemaVersion: 1, presentation: {} },
 		localStageProperties: { schemaVersion: 1, properties: {} },
-		kanbanViewBackups: { schemaVersion: 1, entries: [] },
 	})) {
 		if (!Object.prototype.hasOwnProperty.call(result, key)) {
 			result[key] = value;

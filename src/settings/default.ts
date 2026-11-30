@@ -55,6 +55,7 @@ export interface CollapsedSections {
 }
 
 export interface JiraSettingsInterface {
+	kanbanRefreshBaselines?: unknown;
 	pendingKanbanCreation?: unknown;
 	collapsedSections: CollapsedSections;
 
@@ -66,13 +67,14 @@ export interface JiraSettingsInterface {
 	timekeep: TimekeepSettingsInterface;
 
 	sessionCookieName: string;
-	issueKeyToFilePathCache: Record<string, string>;
+	issueKeyToFilePathCache: Record<string, string | { path: string; ctime: number }>;
 	pendingKanbanSync: KanbanStore<PendingKanbanSyncV1>;
 	outdatedKanbanStatus: KanbanStore<OutdatedStatusDiagnosticV1>;
 	/** Versioned JSON payloads stay opaque until validated by their owning subsystem. */
 	kanbanDefaults: unknown;
 	localStageProperties: unknown;
-	kanbanViewBackups: unknown;
+	/** Retained opaque data from older builds; no board-migration writer remains. */
+	kanbanViewBackups?: unknown;
 }
 
 export const DEFAULT_SETTINGS: JiraSettingsInterface = {
@@ -133,5 +135,4 @@ export const DEFAULT_SETTINGS: JiraSettingsInterface = {
 	outdatedKanbanStatus: { schemaVersion: 1, entries: [] },
 	kanbanDefaults: { schemaVersion: 1, presentation: {} },
 	localStageProperties: { schemaVersion: 1, properties: {} },
-	kanbanViewBackups: { schemaVersion: 1, entries: [] },
 };

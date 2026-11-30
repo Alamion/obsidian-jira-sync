@@ -6,12 +6,14 @@ import { CollapsibleSection } from '../../settings/CollapsibleSection';
 import { CardLayoutEditor } from './CardLayoutEditor';
 import { addWidthControl } from './widthControl';
 import { useTranslations } from '../../localization/translator';
+import type { NativeFieldKind } from '../fieldPresentation';
 
 const t = useTranslations('kanban').t;
 export interface SettingsEditorOptions {
 	draft: PresentationDraftV2;
 	properties: readonly string[];
 	sample?: CardSnapshot;
+	propertyKinds?: ReadonlyMap<string, NativeFieldKind>;
 	onChange?(key: keyof KanbanPresentationV2): void;
 	commitLayout?(value: KanbanPresentationV2['cardLayout'] | undefined): Promise<boolean>;
 }
@@ -181,6 +183,7 @@ export class SettingsEditor extends Component {
 					value: draft.effective().cardLayout,
 					properties: this.options.properties,
 					sample: this.options.sample,
+					propertyKinds: this.options.propertyKinds,
 					showHeading: false,
 					onChange: (value) => {
 						draft.set('cardLayout', value);

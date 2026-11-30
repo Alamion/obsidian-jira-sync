@@ -44,7 +44,7 @@ export async function run(h, { manifest, vaultPath }) {
 		],
 	};
 	const original =
-		'---\nkey: ACTION-1\nsummary: Action original\nstage: Inbox\nself: https://jira.invalid/ACTION-1\n---\n\nBody\n```timekeep\n{"entries":[{"name":"Running","startTime":"2026-11-17T10:00:00Z"}]}\n```\n';
+		'---\nkey: ACTION-1\nsummary: Action original\nstage: Inbox\nself: https://jira.invalid/ACTION-1\n---\n\nBody\n```timekeep\n{"entries":[{"name":"Running","startTime":"2026-11-17T10:00:00Z","endTime":null,"subEntries":null}]}\n```\n';
 	const ledger = (await h.ledger()).length;
 	await h.evaluate(
 		`(async()=>{await app.vault.create(${JSON.stringify(note)},${JSON.stringify(original)});await app.vault.create(${JSON.stringify(path)},${JSON.stringify(stringify(base))});return null;})()`,
