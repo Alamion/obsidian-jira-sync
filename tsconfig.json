@@ -1,5 +1,6 @@
 {
 	"compilerOptions": {
+		"noEmit": true,
 		"inlineSourceMap": true,
 		"inlineSources": true,
 		"module": "node16",
@@ -15,5 +16,5 @@
 		"types": ["node"]
 	},
 	"include": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx"],
-	"exclude": ["tests/", "node_modules/"]
+	"exclude": ["tests/", "node_modules/", "tmp/", "main.js"]
 }

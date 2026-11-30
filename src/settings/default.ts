@@ -1,4 +1,5 @@
 import { FieldMapping } from '../default/obsidianJiraFieldsMapping';
+import type { KanbanStore, OutdatedStatusDiagnosticV1, PendingKanbanSyncV1 } from '../interfaces/kanban';
 
 export interface JQLPreset {
 	name: string;
@@ -6,6 +7,7 @@ export interface JQLPreset {
 }
 
 export interface ConnectionSettingsInterface {
+	connectionId: string;
 	name: string;
 	jiraUrl: string;
 	apiVersion: '2' | '3';
@@ -53,6 +55,8 @@ export interface CollapsedSections {
 }
 
 export interface JiraSettingsInterface {
+	kanbanRefreshBaselines?: unknown;
+	pendingKanbanCreation?: unknown;
 	collapsedSections: CollapsedSections;
 
 	connections: ConnectionSettingsInterface[];
@@ -63,7 +67,14 @@ export interface JiraSettingsInterface {
 	timekeep: TimekeepSettingsInterface;
 
 	sessionCookieName: string;
-	issueKeyToFilePathCache: Record<string, string>;
+	issueKeyToFilePathCache: Record<string, string | { path: string; ctime: number }>;
+	pendingKanbanSync: KanbanStore<PendingKanbanSyncV1>;
+	outdatedKanbanStatus: KanbanStore<OutdatedStatusDiagnosticV1>;
+	/** Versioned JSON payloads stay opaque until validated by their owning subsystem. */
+	kanbanDefaults: unknown;
+	localStageProperties: unknown;
+	/** Retained opaque data from older builds; no board-migration writer remains. */
+	kanbanViewBackups?: unknown;
 }
 
 export const DEFAULT_SETTINGS: JiraSettingsInterface = {
@@ -78,6 +89,7 @@ export const DEFAULT_SETTINGS: JiraSettingsInterface = {
 
 	connections: [
 		{
+			connectionId: '',
 			name: 'Connection 1',
 			authMethod: 'bearer',
 			apiToken: '',
@@ -119,4 +131,8 @@ export const DEFAULT_SETTINGS: JiraSettingsInterface = {
 
 	sessionCookieName: 'JSESSIONID',
 	issueKeyToFilePathCache: {},
+	pendingKanbanSync: { schemaVersion: 1, entries: [] },
+	outdatedKanbanStatus: { schemaVersion: 1, entries: [] },
+	kanbanDefaults: { schemaVersion: 1, presentation: {} },
+	localStageProperties: { schemaVersion: 1, properties: {} },
 };

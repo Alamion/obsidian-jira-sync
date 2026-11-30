@@ -1,9 +1,332 @@
 import JiraPlugin from '../main';
 import { JiraIssue, JiraTransitionType } from '../interfaces';
-import { baseRequest, sanitizeObject } from './base';
+import { baseRequest, postScopedSearch, sanitizeObject, ScopedRequestError } from './base';
+import { captureRequestContext } from '../tools/kanbanConnection';
+import type { RequestContext } from '../interfaces/kanban';
+import {
+	canonicalUser,
+	isRecord,
+	isSupportedMoveField,
+	type CanonicalUser,
+	type FieldEditMetadata,
+	type TransitionOffer,
+} from '../kanban/movePermissions';
 import { Notice } from 'obsidian';
 import { chunkArray, createLimiter } from '../tools/asyncLimiter';
 import { markdownToAdf } from '../tools/markdownToAdf';
+import { metadataCache, metadataTtl, invalidateMetadata } from '../kanban/metadataCache';
+
+function scopedIssuePath(issueKey: string): string {
+	if (!/^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(issueKey)) throw new ScopedRequestError('blocked', 'invalid-issue-key');
+	return `/issue/${encodeURIComponent(issueKey)}`;
+}
+
+function invalidMetadata(): never {
+	throw new ScopedRequestError('blocked', 'invalid-jira-metadata');
+}
+
+function fieldMetadata(value: unknown): FieldEditMetadata {
+	if (!isRecord(value)) return invalidMetadata();
+	const schema = isRecord(value.schema) ? value.schema : undefined;
+	return {
+		name: typeof value.name === 'string' ? value.name : undefined,
+		required: typeof value.required === 'boolean' ? value.required : undefined,
+		operations:
+			Array.isArray(value.operations) && value.operations.every((operation) => typeof operation === 'string')
+				? value.operations
+				: undefined,
+		allowedValues: Array.isArray(value.allowedValues) ? value.allowedValues : undefined,
+		clearable: typeof value.clearable === 'boolean' ? value.clearable : undefined,
+		hasDefaultValue: typeof value.hasDefaultValue === 'boolean' ? value.hasDefaultValue : undefined,
+		schema: schema
+			? {
+					type: typeof schema.type === 'string' ? schema.type : undefined,
+					items: typeof schema.items === 'string' ? schema.items : undefined,
+					system: typeof schema.system === 'string' ? schema.system : undefined,
+					custom: typeof schema.custom === 'string' ? schema.custom : undefined,
+				}
+			: undefined,
+	};
+}
+
+export async function fetchIssueFields(
+	plugin: JiraPlugin,
+	issueKey: string,
+	fields: readonly string[],
+	context: RequestContext,
+): Promise<{ key: string; fields: Record<string, unknown> }> {
+	if (!fields.length || fields.some((field) => !/^[A-Za-z][A-Za-z0-9_]*$/.test(field)))
+		throw new ScopedRequestError('blocked', 'invalid-read-fields');
+	const result: unknown = await baseRequest(
+		plugin,
+		'get',
+		scopedIssuePath(issueKey),
+		undefined,
+		{ fields: [...new Set(fields)].join(',') },
+		1,
+		context,
+	);
+	if (!isRecord(result) || result.key !== issueKey || !isRecord(result.fields)) return invalidMetadata();
+	return { key: issueKey, fields: result.fields };
+}
+
+export async function fetchDetailedTransitions(
+	plugin: JiraPlugin,
+	issueKey: string,
+	context: RequestContext,
+	generation: number,
+	expandFields = true,
+): Promise<TransitionOffer[]> {
+	const result: unknown = await baseRequest(
+		plugin,
+		'get',
+		`${scopedIssuePath(issueKey)}/transitions`,
+		undefined,
+		expandFields ? { expand: 'transitions.fields' } : undefined,
+		1,
+		context,
+	);
+	if (!isRecord(result) || !Array.isArray(result.transitions)) return invalidMetadata();
+	return result.transitions.map((value: unknown): TransitionOffer => {
+		if (
+			!isRecord(value) ||
+			typeof value.id !== 'string' ||
+			!value.id ||
+			typeof value.name !== 'string' ||
+			!isRecord(value.to) ||
+			typeof value.to.id !== 'string' ||
+			typeof value.to.name !== 'string'
+		)
+			return invalidMetadata();
+		if ('fields' in value && !isRecord(value.fields)) return invalidMetadata();
+		const category = isRecord(value.to.statusCategory) ? value.to.statusCategory : undefined;
+		return {
+			connectionId: context.connectionId,
+			issueKey,
+			generation,
+			actionId: value.id,
+			actionName: value.name,
+			destination: {
+				id: value.to.id,
+				name: value.to.name,
+				statusCategory: category
+					? {
+							id:
+								typeof category.id === 'number' || typeof category.id === 'string'
+									? category.id
+									: undefined,
+							key: typeof category.key === 'string' ? category.key : undefined,
+							name: typeof category.name === 'string' ? category.name : undefined,
+						}
+					: undefined,
+			},
+			hasScreen: typeof value.hasScreen === 'boolean' ? value.hasScreen : undefined,
+			fields: isRecord(value.fields)
+				? Object.fromEntries(Object.entries(value.fields).map(([key, field]) => [key, fieldMetadata(field)]))
+				: undefined,
+		};
+	});
+}
+
+/** Short-lived UI hints only; dispatch always uses fetchDetailedTransitions directly. */
+export async function fetchTransitionHints(
+	plugin: JiraPlugin,
+	issueKey: string,
+	context: RequestContext,
+	generation: number,
+	fresh = false,
+): Promise<TransitionOffer[]> {
+	const offers = await metadataCache(plugin).read(
+		context,
+		`transition-hints:${issueKey}`,
+		() => fetchDetailedTransitions(plugin, issueKey, context, 0),
+		metadataTtl,
+		fresh,
+	);
+	return offers.map((offer) => ({ ...offer, generation }));
+}
+
+/** Cache the complete read-only eligibility hint, not just half of its network reads. */
+export async function fetchStatusHints(
+	plugin: JiraPlugin,
+	issueKey: string,
+	context: RequestContext,
+	generation: number,
+	fresh = false,
+): Promise<{ issue: { key: string; fields: Record<string, unknown> }; offers: TransitionOffer[] }> {
+	const cache = metadataCache(plugin);
+	type Definition = Omit<TransitionOffer, 'connectionId' | 'issueKey' | 'generation'>;
+	const result = await cache.read(
+		context,
+		`status-hints:${issueKey}`,
+		async () => {
+			const issue = await fetchIssueFields(plugin, issueKey, ['status', 'issuetype', 'project'], context);
+			const { project, issuetype, status } = issue.fields;
+			if (!isRecord(status) || typeof status.id !== 'string' || typeof status.name !== 'string')
+				return invalidMetadata();
+			const schemaKey =
+				isRecord(project) &&
+				typeof project.id === 'string' &&
+				isRecord(issuetype) &&
+				typeof issuetype.id === 'string'
+					? `transition-schema:${JSON.stringify([project.id, issuetype.id, status.id])}`
+					: undefined;
+			let ownOffers: TransitionOffer[] | undefined;
+			const loadDefinitions = async (): Promise<Definition[]> => {
+				ownOffers = await fetchDetailedTransitions(plugin, issueKey, context, 0);
+				return ownOffers.map(({ actionId, actionName, destination, hasScreen, fields }) => ({
+					actionId,
+					actionName,
+					destination,
+					hasScreen,
+					fields,
+				}));
+			};
+			const shared = schemaKey
+				? await cache.read(context, schemaKey, loadDefinitions, metadataTtl, fresh)
+				: await loadDefinitions();
+			let offers: TransitionOffer[] | undefined = ownOffers;
+			if (!offers) {
+				const available = await fetchDetailedTransitions(plugin, issueKey, context, 0, false);
+				const matches = available.map((offer) =>
+					shared.find(
+						(known) =>
+							known.actionId === offer.actionId &&
+							known.actionName === offer.actionName &&
+							known.destination.id === offer.destination.id &&
+							known.destination.name === offer.destination.name &&
+							known.hasScreen === offer.hasScreen,
+					),
+				);
+				if (matches.every(Boolean))
+					offers = available.map((offer, index) => ({ ...offer, fields: matches[index]!.fields }));
+			}
+			if (!offers) {
+				if (schemaKey) await cache.read(context, schemaKey, loadDefinitions, metadataTtl, true);
+				else await loadDefinitions();
+				offers = ownOffers!;
+			}
+			if (fresh) {
+				const ids = [
+					...new Set(
+						offers
+							.flatMap((offer) => Object.keys(offer.fields ?? {}))
+							.filter((id) => /^customfield_\d+$/.test(id) || ['resolution', 'priority'].includes(id)),
+					),
+				];
+				if (ids.length)
+					Object.assign(issue.fields, (await fetchIssueFields(plugin, issueKey, ids, context)).fields);
+			}
+			return { issue, offers };
+		},
+		metadataTtl,
+		fresh,
+	);
+	return { issue: result.issue, offers: result.offers.map((offer) => ({ ...offer, generation })) };
+}
+
+export async function fetchIssueEditMetadata(
+	plugin: JiraPlugin,
+	issueKey: string,
+	context: RequestContext,
+): Promise<Record<string, FieldEditMetadata>> {
+	const result: unknown = await baseRequest(
+		plugin,
+		'get',
+		`${scopedIssuePath(issueKey)}/editmeta`,
+		undefined,
+		undefined,
+		1,
+		context,
+	);
+	if (!isRecord(result) || !isRecord(result.fields)) return invalidMetadata();
+	return Object.fromEntries(Object.entries(result.fields).map(([key, value]) => [key, fieldMetadata(value)]));
+}
+
+export async function fetchAssignableUsers(
+	plugin: JiraPlugin,
+	issueKey: string,
+	query: string,
+	identityKind: CanonicalUser['kind'],
+	context: RequestContext,
+): Promise<CanonicalUser[]> {
+	scopedIssuePath(issueKey);
+	if (!query.trim() || query.length > 256) throw new ScopedRequestError('blocked', 'invalid-user-query');
+	const result: unknown = await baseRequest(
+		plugin,
+		'get',
+		'/user/assignable/search',
+		undefined,
+		{
+			issueKey,
+			[identityKind === 'cloud' ? 'query' : 'username']: query,
+		},
+		1,
+		context,
+	);
+	if (!Array.isArray(result)) return invalidMetadata();
+	return result
+		.map(canonicalUser)
+		.filter((user): user is CanonicalUser => user !== null && user.kind === identityKind);
+}
+
+export async function postIssueTransition(
+	plugin: JiraPlugin,
+	issueKey: string,
+	actionId: string,
+	context: RequestContext,
+	fields?: Record<string, unknown>,
+): Promise<null> {
+	if (!actionId.trim() || actionId.length > 128 || Array.from(actionId).some((char) => char.charCodeAt(0) < 32))
+		throw new ScopedRequestError('blocked', 'invalid-transition-id');
+	invalidateMetadata(plugin, context, issueKey);
+	await baseRequest(
+		plugin,
+		'post',
+		`${scopedIssuePath(issueKey)}/transitions`,
+		JSON.stringify({ transition: { id: actionId }, ...(fields && Object.keys(fields).length ? { fields } : {}) }),
+		undefined,
+		1,
+		context,
+	);
+	return null;
+}
+
+export async function putIssueField(
+	plugin: JiraPlugin,
+	issueKey: string,
+	field: string,
+	value: unknown,
+	context: RequestContext,
+): Promise<null> {
+	const objectTarget =
+		isRecord(value) &&
+		Object.keys(value).length === 1 &&
+		Object.entries(value).every(
+			([key, entry]) =>
+				(field === 'assignee' ? ['accountId', 'name', 'key'].includes(key) : key === 'id') &&
+				typeof entry === 'string' &&
+				entry.trim().length > 0,
+		);
+	const scalarTarget =
+		/^customfield_\d+$/.test(field) &&
+		((typeof value === 'string' && value.trim().length > 0) ||
+			typeof value === 'boolean' ||
+			(typeof value === 'number' && Number.isFinite(value)));
+	if (!isSupportedMoveField(field) || !(value === null || objectTarget || scalarTarget))
+		throw new ScopedRequestError('blocked', 'invalid-field-target');
+	invalidateMetadata(plugin, context, issueKey);
+	await baseRequest(
+		plugin,
+		'put',
+		scopedIssuePath(issueKey),
+		JSON.stringify({ fields: { [field]: value } }),
+		undefined,
+		1,
+		context,
+	);
+	return null;
+}
 
 /**
  * Fetch an issue from Jira by its key
@@ -11,11 +334,24 @@ import { markdownToAdf } from '../tools/markdownToAdf';
  * @param issueKey The issue key to fetch
  * @returns The issue data
  */
-export async function fetchIssue(plugin: JiraPlugin, issueKey: string): Promise<JiraIssue> {
-	return (await baseRequest(plugin, 'get', `/issue/${issueKey}`, undefined, {
-		fields: plugin.settings.fetchIssue.fields || ['*all'],
-		expand: plugin.settings.fetchIssue.expand.join(',') || '',
-	})) as Promise<JiraIssue>;
+export async function fetchIssue(
+	plugin: JiraPlugin,
+	issueKey: string,
+	context?: RequestContext,
+	fields?: readonly string[],
+): Promise<JiraIssue> {
+	return (await baseRequest(
+		plugin,
+		'get',
+		context ? scopedIssuePath(issueKey) : `/issue/${issueKey}`,
+		undefined,
+		{
+			fields: fields ?? (plugin.settings.fetchIssue.fields || ['*all']),
+			expand: plugin.settings.fetchIssue.expand.join(',') || '',
+		},
+		1,
+		context,
+	)) as JiraIssue;
 }
 
 /**
@@ -27,56 +363,61 @@ export async function fetchIssuesByJQL(
 	jql: string,
 	limit?: number,
 	fields?: string[],
+	context = captureRequestContext(plugin.settings.connections, plugin.getCurrentConnection()?.connectionId ?? ''),
 ): Promise<JiraIssue[]> {
-	let totalAvailable = 0;
-	let useNextPageToken = false;
-
-	switch (plugin.getCurrentConnection()?.apiVersion) {
-		case '2': {
-			const result = await fetchIssuesByJQLRaw(plugin, jql, 1, fields);
-			totalAvailable = result.total;
-			break;
-		}
-		case '3':
-			totalAvailable = await fetchCountIssuesByJQL(plugin, jql);
-			useNextPageToken = true;
-			if (!fields) {
-				fields = ['*all'];
-			}
-			break;
-	}
-	const actualLimit = Math.min(limit || totalAvailable, totalAvailable);
-
+	if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) throw new Error('invalid-search-limit');
+	if (limit === 0) return [];
+	const actualLimit = limit ?? Infinity;
+	const useNextPageToken = context.apiVersion === '3';
+	if (useNextPageToken && !fields) fields = ['*all'];
 	let startAt = 0;
 	let nextPageToken: string | undefined = undefined;
-	let issues: JiraIssue[] = [];
-
-	while (startAt < actualLimit) {
-		const remaining = actualLimit - startAt;
+	const issues: JiraIssue[] = [];
+	const tokens = new Set<string>();
+	const keys = new Set<string>();
+	// Bounded even when Jira keeps returning unique cursors or a changing total.
+	for (let page = 0; page < 10000 && issues.length < actualLimit; page++) {
+		const remaining = actualLimit - issues.length;
 		const maxResults = Math.min(remaining, 1000);
-
-		let result;
-
+		const result = await fetchIssuesByJQLRaw(
+			plugin,
+			jql,
+			maxResults,
+			fields,
+			useNextPageToken ? undefined : startAt,
+			nextPageToken,
+			context,
+		);
+		if (!isRecord(result) || !Array.isArray(result.issues) || result.issues.length > maxResults)
+			throw new Error('invalid-search-page');
+		for (const issue of result.issues) {
+			if (!isRecord(issue) || typeof issue.key !== 'string' || !isRecord(issue.fields) || keys.has(issue.key))
+				throw new Error('invalid-search-page');
+			keys.add(issue.key);
+			issues.push(issue as unknown as JiraIssue);
+		}
+		if (issues.length >= actualLimit) return issues;
 		if (useNextPageToken) {
-			result = await fetchIssuesByJQLRaw(plugin, jql, maxResults, fields, undefined, nextPageToken);
+			if (result.isLast === true || result.nextPageToken === undefined || result.nextPageToken === null)
+				return issues;
+			if (
+				typeof result.nextPageToken !== 'string' ||
+				!result.nextPageToken ||
+				tokens.has(result.nextPageToken) ||
+				!result.issues.length
+			)
+				throw new Error('invalid-search-pagination');
 			nextPageToken = result.nextPageToken;
+			tokens.add(nextPageToken);
 		} else {
-			result = await fetchIssuesByJQLRaw(plugin, jql, maxResults, fields, startAt);
+			if (result.startAt !== startAt || !Number.isSafeInteger(result.total) || (result.total as number) < 0)
+				throw new Error('invalid-search-pagination');
 			startAt += result.issues.length;
-		}
-
-		issues = [...issues, ...result.issues];
-
-		if (useNextPageToken && !nextPageToken) {
-			break;
-		}
-
-		if (useNextPageToken) {
-			startAt = issues.length;
+			if (startAt >= (result.total as number)) return issues;
+			if (!result.issues.length) throw new Error('search-pagination-no-progress');
 		}
 	}
-
-	return issues as JiraIssue[];
+	throw new Error('search-pagination-limit');
 }
 
 // export async function fetchIssuesByJQLParallel(
@@ -113,6 +454,7 @@ export async function fetchIssuesByJQLRaw(
 	fields?: string[],
 	startAt?: number,
 	nextPageToken?: string,
+	context = captureRequestContext(plugin.settings.connections, plugin.getCurrentConnection()?.connectionId ?? ''),
 ): Promise<any> {
 	const requestBody: any = {
 		jql,
@@ -121,7 +463,7 @@ export async function fetchIssuesByJQLRaw(
 		nextPageToken,
 		fields: fields && fields.length > 0 ? fields : plugin.settings.fetchIssue.fields || [],
 	};
-	if (plugin.getCurrentConnection()?.apiVersion === '3') {
+	if (context.apiVersion === '3') {
 		requestBody.nextPageToken = nextPageToken;
 		requestBody.expand = plugin.settings.fetchIssue.expand.join(',') || '';
 	} else {
@@ -129,17 +471,16 @@ export async function fetchIssuesByJQLRaw(
 		requestBody.expand = plugin.settings.fetchIssue.expand || [];
 	}
 	const body = JSON.stringify(sanitizeObject(requestBody));
-	return await baseRequest(
-		plugin,
-		'post',
-		`/search${plugin.getCurrentConnection()?.apiVersion === '3' ? '/jql' : ''}`,
-		body,
-	);
+	return await postScopedSearch(plugin, context.apiVersion === '3' ? '/search/jql' : '/search', body, context);
 }
 
-export async function fetchCountIssuesByJQL(plugin: JiraPlugin, jql: string): Promise<number> {
+export async function fetchCountIssuesByJQL(
+	plugin: JiraPlugin,
+	jql: string,
+	context = captureRequestContext(plugin.settings.connections, plugin.getCurrentConnection()?.connectionId ?? ''),
+): Promise<number> {
 	const body = JSON.stringify(sanitizeObject({ jql }));
-	return (await baseRequest(plugin, 'post', '/search/approximate-count', body)).count;
+	return (await postScopedSearch(plugin, '/search/approximate-count', body, context)).count;
 }
 
 /**
@@ -229,10 +570,11 @@ export async function addWorkLog(
 	comment: string = '',
 	showNotice: boolean = true,
 ): Promise<any> {
+	const apiVersion = plugin.getCurrentConnection()?.apiVersion;
 	const payload = {
 		timeSpent,
 		started: startedAt,
-		comment,
+		...(comment ? { comment: apiVersion === '3' ? markdownToAdf(comment) : comment } : {}),
 	};
 	const response = await baseRequest(plugin, 'post', `/issue/${issueKey}/worklog`, JSON.stringify(payload));
 

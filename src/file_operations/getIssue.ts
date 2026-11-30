@@ -2,10 +2,16 @@ import JiraPlugin from '../main';
 import { JiraIssue } from '../interfaces';
 import { ensureIssuesFolder } from '../tools/filesUtils';
 import { sanitizeFileName } from '../tools/sanitizers';
-import { updateJiraToLocal } from '../tools/mapObsidianJiraFields';
+import { regularSyncFile, updateJiraToLocal } from '../tools/mapObsidianJiraFields';
 import { Notice, TFile, TFolder } from 'obsidian';
 import { defaultTemplate } from '../default/defaultTemplate';
 import { debugLog } from '../tools/debugLogging';
+import type { RegularSyncEvidence } from '../interfaces/kanban';
+import { getPropertyOwnership } from '../kanban/moves/propertyOwnership';
+import type { RequestContext } from '../interfaces/kanban';
+import { assertIssueNoteScope, currentIssueContext, noteIssueResolution } from '../tools/cacheUtils';
+import { resolveContextConnection, resolveKanbanConnection } from '../tools/kanbanConnection';
+import { parseDocument } from 'yaml';
 
 export function generateFilenameFromTemplate(
 	template: string,
@@ -31,7 +37,8 @@ export function generateFilenameFromTemplate(
 }
 
 export async function renameExistingIssueFiles(plugin: JiraPlugin): Promise<{ renamed: number; errors: string[] }> {
-	const cacheMap = plugin.getAllIssueKeysMap();
+	const context = currentIssueContext(plugin);
+	const cacheMap = plugin.getAllIssueKeysMap(context);
 	const template = plugin.settings.fetchIssue.filenameTemplate || '{summary} ({key})';
 	const issuesFolder = plugin.settings.global.issuesFolder;
 	let renamed = 0;
@@ -48,6 +55,7 @@ export async function renameExistingIssueFiles(plugin: JiraPlugin): Promise<{ re
 			let summary = '';
 			const metadata = plugin.app.metadataCache.getFileCache(file);
 			const cachedSummary = metadata?.frontmatter?.summary;
+			assertIssueNoteScope(plugin, file, issueKey, context, metadata?.frontmatter ?? {});
 			if (cachedSummary && typeof cachedSummary === 'string') {
 				summary = cachedSummary;
 			}
@@ -64,7 +72,7 @@ export async function renameExistingIssueFiles(plugin: JiraPlugin): Promise<{ re
 			}
 
 			await plugin.app.vault.rename(file, newPath);
-			await plugin.setFilePathForIssueKey(issueKey, newPath);
+			await plugin.setFilePathForIssueKey(issueKey, newPath, context);
 			renamed++;
 		} catch (error) {
 			errors.push(`${issueKey}: ${(error as Error).message}`);
@@ -74,61 +82,88 @@ export async function renameExistingIssueFiles(plugin: JiraPlugin): Promise<{ re
 	return { renamed, errors };
 }
 
-export async function createOrUpdateIssueNote(plugin: JiraPlugin, issue: JiraIssue, filePath?: string): Promise<void> {
-	try {
-		await ensureIssuesFolder(plugin);
-
-		let targetFile: TFile | null = null;
-		let targetPath: string = '';
-
-		if (filePath) {
-			targetPath = filePath;
-			targetFile = plugin.app.vault.getFileByPath(filePath);
-		} else {
-			const cachedPath = plugin.getFilePathForIssueKey(issue.key);
-			if (cachedPath) {
-				targetFile = plugin.app.vault.getFileByPath(cachedPath);
-				if (targetFile) {
-					targetPath = cachedPath;
-					debugLog(`Found issue ${issue.key} in cache: ${cachedPath}`);
-				} else {
-					debugLog(`Cached path for ${issue.key} no longer exists: ${cachedPath}`);
-				}
-			}
-
-			if (!targetFile) {
-				debugLog(`Issue ${issue.key} not in cache, searching filesystem...`);
-				targetFile = await findFileByIssueKey(plugin, issue.key);
-				if (targetFile) {
-					targetPath = targetFile.path;
-					await plugin.setFilePathForIssueKey(issue.key, targetPath);
-					debugLog(`Found issue ${issue.key} via search, added to cache: ${targetPath}`);
-				}
-			}
-
-			if (!targetFile) {
-				const template = plugin.settings.fetchIssue.filenameTemplate || '{summary} ({key})';
-				const filename = generateFilenameFromTemplate(template, issue);
-				targetPath = `${plugin.settings.global.issuesFolder}/${filename}.md`;
-				debugLog(`Issue ${issue.key} not found in cache or filesystem, creating new file: ${targetPath}`);
-			}
-		}
-
-		if (targetFile) {
-			await updateJiraToLocal(plugin, targetFile, issue);
-			await plugin.app.workspace.openLinkText(targetFile.path, '');
-			await plugin.setFilePathForIssueKey(issue.key, targetFile.path);
-		} else {
-			const newFile = await createNewIssueFile(plugin, targetPath);
-			await updateJiraToLocal(plugin, newFile, issue);
-			await plugin.app.workspace.openLinkText(newFile.path, '');
-			await plugin.setFilePathForIssueKey(issue.key, newFile.path);
-		}
-		new Notice(`Issue ${issue.key} imported successfully`);
-	} catch (error: unknown) {
-		new Notice('Error creating issue note: ' + ((error as Error).message || 'Unknown error'));
-		console.error(error);
+export async function createOrUpdateIssueNote(
+	plugin: JiraPlugin,
+	issue: JiraIssue,
+	filePath?: string,
+	evidence?: RegularSyncEvidence,
+	context: RequestContext = currentIssueContext(plugin),
+	notify = true,
+): Promise<void> {
+	resolveContextConnection(plugin.settings.connections, context);
+	if (issue.self) {
+		const responseScope = resolveKanbanConnection(
+			{ filePath: filePath || issue.key, issueKey: issue.key, urls: [issue.self] },
+			[resolveContextConnection(plugin.settings.connections, context)],
+			[],
+		);
+		if (responseScope.kind !== 'resolved') throw new Error('issue-response-scope-mismatch');
 	}
+	getPropertyOwnership(plugin).state();
+	await ensureIssuesFolder(plugin);
+
+	let targetFile: TFile | null;
+	let targetPath: string = '';
+
+	if (filePath) {
+		targetPath = filePath;
+		targetFile = plugin.app.vault.getFileByPath(filePath);
+		if (!targetFile) throw new Error('issue-note-unavailable');
+		if (evidence && (regularSyncFile(evidence) !== targetFile || evidence.fileCtime !== targetFile.stat.ctime))
+			throw new Error('issue-note-unavailable');
+		assertIssueNoteScope(
+			plugin,
+			targetFile,
+			issue.key,
+			context,
+			plugin.app.metadataCache.getFileCache(targetFile)?.frontmatter ?? {},
+			true,
+		);
+	} else {
+		targetFile = await findFileByIssueKey(plugin, issue.key, context);
+		if (targetFile) targetPath = targetFile.path;
+
+		if (!targetFile) {
+			const template = plugin.settings.fetchIssue.filenameTemplate || '{summary} ({key})';
+			const filename = generateFilenameFromTemplate(template, issue);
+			targetPath = `${plugin.settings.global.issuesFolder}/${filename}.md`;
+			debugLog(`Issue ${issue.key} not found in cache or filesystem, creating new file: ${targetPath}`);
+		}
+	}
+
+	if (targetFile) {
+		const capturedFile = targetFile,
+			ctime = targetFile.stat.ctime;
+		await updateJiraToLocal(
+			plugin,
+			targetFile,
+			issue,
+			evidence,
+			(content) => {
+				if (
+					plugin.app.vault.getFileByPath(capturedFile.path) !== capturedFile ||
+					capturedFile.stat.ctime !== ctime
+				)
+					throw new Error('issue-note-unavailable');
+				const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content);
+				if (!match) throw new Error('frontmatter-unavailable');
+				const document = parseDocument(match[1]);
+				if (document.errors.length) throw new Error('frontmatter-unavailable');
+				assertIssueNoteScope(plugin, capturedFile, issue.key, context, document.toJS(), !!filePath);
+			},
+			context,
+			'ordinary',
+		);
+		await plugin.app.workspace.openLinkText(targetFile.path, '');
+		await plugin.setFilePathForIssueKey(issue.key, targetFile.path, context);
+	} else {
+		resolveContextConnection(plugin.settings.connections, context);
+		const newFile = await createNewIssueFile(plugin, targetPath);
+		await updateJiraToLocal(plugin, newFile, issue, evidence, undefined, context);
+		await plugin.app.workspace.openLinkText(newFile.path, '');
+		await plugin.setFilePathForIssueKey(issue.key, newFile.path, context);
+	}
+	if (notify) new Notice(`Issue ${issue.key} imported successfully`);
 }
 
 async function createNewIssueFile(plugin: JiraPlugin, filePath: string): Promise<TFile> {
@@ -148,6 +183,7 @@ async function createNewIssueFile(plugin: JiraPlugin, filePath: string): Promise
 	}
 	if (initialContent === '') initialContent = defaultTemplate;
 
+	getPropertyOwnership(plugin).state();
 	await plugin.app.vault.create(filePath, initialContent);
 
 	const newFile = plugin.app.vault.getFileByPath(filePath);
@@ -157,28 +193,32 @@ async function createNewIssueFile(plugin: JiraPlugin, filePath: string): Promise
 	return newFile;
 }
 
-async function findFileByIssueKey(plugin: JiraPlugin, issueKey: string): Promise<TFile | null> {
+async function findFileByIssueKey(
+	plugin: JiraPlugin,
+	issueKey: string,
+	context: RequestContext,
+): Promise<TFile | null> {
+	const candidates = new Map<string, TFile>();
+	const inspect = (file: TFile): void => {
+		const fm = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+		if (fm?.key !== issueKey) return;
+		const resolution = noteIssueResolution(plugin, file, fm);
+		if (resolution.kind !== 'resolved') throw new Error('issue-note-scope-ambiguous');
+		if (resolution.issueRef.connectionId === context.connectionId) candidates.set(file.path, file);
+	};
+	const cached = plugin.getFilePathForIssueKey(issueKey, context);
+	const cachedFile = cached ? plugin.app.vault.getFileByPath(cached) : null;
+	if (cachedFile) inspect(cachedFile);
 	const issuesFolder = plugin.app.vault.getAbstractFileByPath(plugin.settings.global.issuesFolder);
-	if (!issuesFolder || !(issuesFolder instanceof TFolder)) {
-		return null;
-	}
-	return await searchFolderForIssueKey(plugin, issuesFolder, issueKey);
-}
-
-async function searchFolderForIssueKey(plugin: JiraPlugin, folder: TFolder, issueKey: string): Promise<TFile | null> {
-	for (const child of folder.children) {
-		if (child instanceof TFile && child.extension === 'md') {
-			const metadata = plugin.app.metadataCache.getFileCache(child);
-			const foundIssueKey = metadata?.frontmatter?.key;
-			if (foundIssueKey === issueKey) {
-				return child;
+	if (issuesFolder instanceof TFolder) {
+		const scan = (folder: TFolder): void => {
+			for (const child of folder.children) {
+				if (child instanceof TFile && child.extension === 'md') inspect(child);
+				else if (child instanceof TFolder) scan(child);
 			}
-		} else if (child instanceof TFolder) {
-			const found = await searchFolderForIssueKey(plugin, child, issueKey);
-			if (found) {
-				return found;
-			}
-		}
+		};
+		scan(issuesFolder);
 	}
-	return null;
+	if (candidates.size > 1) throw new Error('issue-note-scope-ambiguous');
+	return candidates.values().next().value ?? null;
 }

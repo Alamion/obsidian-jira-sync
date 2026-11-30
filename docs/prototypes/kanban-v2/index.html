@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'"
+		/>
+		<title>Kanban V2 · UX-прототип</title>
+		<link rel="stylesheet" href="prototype.css" />
+	</head>
+	<body>
+		<div class="prototype-label">UX-ПРОТОТИП · Все действия в памяти · Нет записей в Obsidian или Jira</div>
+		<header>
+			<span class="brand">◈</span>
+			<div>
+				<small>Рабочее пространство / Планирование</small>
+				<h1>Командная работа</h1>
+			</div>
+			<button id="theme" aria-label="Сменить тему">◐ Тема</button>
+		</header>
+		<nav aria-label="Виды">
+			<button id="local-view" class="active">Мои этапы</button><button id="jira-view">Процесс Jira</button
+			><span class="native">Источник · Фильтр · Сортировка · Формулы — управляются Bases</span>
+		</nav>
+		<main>
+			<div class="toolbar">
+				<div>
+					<strong id="mode-label">Локальные этапы</strong
+					><small id="mode-help">Свойство stage · Jira-статусы не изменяются</small>
+				</div>
+				<input id="search" type="search" placeholder="Найти карточку…" aria-label="Найти карточку" /><button
+					id="hidden"
+				>
+					Скрытые (1)</button
+				><button id="settings">⚙ Настроить вид</button>
+			</div>
+			<div id="notice" role="status" aria-live="polite"></div>
+			<section id="board" aria-label="Доска задач"></section>
+			<footer>
+				<span id="count"></span><span>Каждая карточка — отдельная заметка · DEMO-ссылки не открывают Jira</span>
+			</footer>
+			<details class="lab">
+				<summary>Проверить состояния прототипа</summary>
+				<div>
+					<button data-fault="ownership">Недоступный реестр</button
+					><button data-fault="local">Локальная запись не подтверждена</button
+					><button data-fault="pending">Jira: неизвестный результат</button
+					><button id="reread">Повторно прочитать (имитация)</button><button id="reset">Сбросить всё</button>
+				</div>
+			</details>
+		</main>
+		<dialog id="settings-dialog" aria-labelledby="settings-title">
+			<div class="dialog-head">
+				<div>
+					<small>Jira Issue Manager</small>
+					<h2 id="settings-title">Настройки доски</h2>
+				</div>
+				<button data-close aria-label="Закрыть">×</button>
+			</div>
+			<div class="scope">
+				<label
+					>Область
+					<select id="scope">
+						<option value="view">Только этот вид</option>
+						<option value="global">Общие настройки карточек</option>
+					</select></label
+				><span id="inheritance">Наследуются общие настройки</span>
+			</div>
+			<div class="tabs" role="tablist">
+				<button data-tab="columns" role="tab">Колонки</button
+				><button data-tab="cards" role="tab">Карточки</button
+				><button data-tab="tools" role="tab">Данные и маппинг</button>
+			</div>
+			<div id="settings-body"></div>
+			<div class="dialog-foot">
+				<button id="inherit">Наследовать общие</button><span></span><button data-close>Отмена</button
+				><button id="apply" class="primary">Применить</button>
+			</div>
+		</dialog>
+		<dialog id="detail-dialog" aria-labelledby="detail-title">
+			<div class="dialog-head">
+				<h2 id="detail-title"></h2>
+				<button data-close aria-label="Закрыть">×</button>
+			</div>
+			<div id="detail-body"></div>
+			<div class="dialog-foot"><button data-close>Закрыть</button></div>
+		</dialog>
+		<script type="module" src="prototype.mjs"></script>
+	</body>
+</html>

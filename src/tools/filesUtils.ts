@@ -1,14 +1,28 @@
 import JiraPlugin from '../main';
+import type { Vault } from 'obsidian';
+
+/** Create missing vault parents, accepting folder races but never replacing a file. */
+export async function ensureVaultFolder(vault: Vault, folderPath: string): Promise<void> {
+	let current = '';
+	for (const part of folderPath.split('/').filter(Boolean)) {
+		if (part === '.' || part === '..' || part.includes('\\')) throw new Error('creation-folder-missing');
+		current = current ? `${current}/${part}` : part;
+		if (vault.getFolderByPath(current)) continue;
+		if (vault.getAbstractFileByPath(current)) throw new Error('creation-path-exists');
+		try {
+			await vault.createFolder(current);
+		} catch (error) {
+			if (!vault.getFolderByPath(current)) throw error;
+		}
+	}
+}
 
 /**
  * Ensure the issues folder exists
  */
 export async function ensureIssuesFolder(plugin: JiraPlugin): Promise<void> {
 	const folderPath = plugin.settings.global.issuesFolder;
-	const folder = plugin.app.vault.getFolderByPath(folderPath);
-	if (!folder && folderPath) {
-		await plugin.app.vault.createFolder(folderPath);
-	}
+	await ensureVaultFolder(plugin.app.vault, folderPath);
 }
 
 /**

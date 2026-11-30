@@ -1,0 +1,22 @@
+# Native column appearance increment
+
+2026-11-17. Bounded US6 width/color implementation, not full compact-actions/accessibility acceptance.
+
+## Implemented
+
+- `Unlisted` and `No value` now start collapsed when their optional view-local state is absent. Explicit saved `false` remains expanded, including after restart. Resolution is read-only and does not save/materialize defaults. Search-only collapse remains transient.
+- `src/kanban/config/statusColorPresets.ts` ports the reviewed RU/EN alias catalog into the production source tree without importing or changing pinned prototype assets. Label/value normalization, qualifiers, explicit negation and contradictory known families produce deterministic automatic/neutral accents. No network or per-card status fetches are involved. Category fallback is pure optional input, not a claim of a new Jira metadata provider.
+- `src/kanban/config/columnPresentation.ts` layers validated property/column overrides over inherited width and automatic accents. Header contrast calculations accept bounded literal colors, never arbitrary CSS execution.
+- `src/kanban/settings/ColumnAppearanceEditor.ts` uses native `Setting`, text/color controls and reset icons. It provides width validation (160–640 px), three independent accent/background/header colors, per-field source descriptions, reset and a non-writing column preview with a low-contrast warning. Its callback interface owns no board identity, Jira account or persistence, so the same component can be used by the future global defaults editor.
+- `ColumnEditor` reuses these controls inside existing child sections. The surface renders all three colors consistently in expanded/collapsed states. Saving/resetting appearance preserves manual collapse, represented values, native grouping/sort/filters, other properties with reused IDs and other views. The global defaults UI itself remains T050–T054, not completed here.
+
+## Verification
+
+- Authored regression tests before implementation. The first run failed the default-collapse assertion and could not import the not-yet-created appearance modules; this is red evidence, not a claim that four appearance assertions ran at that point. Focused tests subsequently passed; complete units **490/490**, 47 files. TypeScript and focused source ESLint passed (existing module-type/TLS-test warnings remain).
+- `tests/e2e/board/v2-us6.mjs` exercises the full 429-note source, five 240px columns plus two 64px strips in a measured 1920px viewport, actual native controls, bounds/contrast, Apply/Cancel, independent resets, color parity, saved scope and physical restart. The other native suites retain entry/layout/binding/recovery regression coverage.
+- Intermediate `/tmp/obsidian-board-e2e.3UomqQ` passed appearance editing/Apply/color parity and exposed a test race: opening the settings menu while the previous collapse save was still verifying captures a disabled menu item. The harness now waits for the actual surface save-settled state, not just the immediate collapsed CSS class. It does not remove the save guard or fabricate persistence success.
+- Final actual Obsidian 1.10.3 run `/tmp/obsidian-board-e2e.w4i9wO/e2e-report.json`: **63/63** — appearance 5, settings/collapse 11, native entry 13, layout/search 9, retained V1 19 and origin/recovery 6. The appearance journey confirms source-note bytes unchanged and zero Jira requests. The separate origin suite includes its explicit fake fixture move and GET-only recovery; it is not claimed to be a zero-request journey.
+- Directly inspected final dark/narrow-light editor and collapsed-light board screenshots. Controls reuse existing native rows, previews stay within the modal, and custom header/count/chevron colors remain equal. Evidence and report are copied under `tmp/kanban-v2/column-appearance-evidence/`, including `appearance-draft-dark.png`, `appearance-draft-narrow-light.png` and `appearance-board-collapsed-light.png`.
+- Approved prototype hashes and protected-artifact baseline checks passed. No loaded plugin bundle/settings/credentials or HEAD change occurred. A separate fresh offline review build is prepared at `tmp/kanban-v2/column-appearance-preview/vault`; existing desktop profiles are not restarted or overwritten.
+
+Full US6 acceptance still needs compact note actions, broader diagnostics and physical keyboard/mobile coverage. This increment does not enable V2 movements, Jira writes, timers, releases or working-vault deployment.

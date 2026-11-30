@@ -20,7 +20,39 @@ A two-way Jira synchronization plugin for Obsidian. Templates, custom field mapp
 
 ![field_mapping_demo.png](docs/images/field_mapping_demo.png)
 
+## Kanban boards
+
+> Requires Jira Issue Manager 1.8.0 or later; unavailable in 1.7.5.
+
+Turn your issue notes into a working board inside **Obsidian Bases**, alongside a
+table view of the same notes.
+
+![Jira Kanban in Obsidian: custom columns and card fields, nested subtask, due dates and Timekeep timers](docs/images/kanban-cloud.png)
+
+_Real Obsidian screenshot with fictional Jira Cloud-mode notes; no live Jira data._
+
+- **Your workflow, your columns** — group by a note property, combine several statuses in one column, reorder, collapse and color columns.
+- **Cards that show what matters** — choose a title property or formula; arrange fields in rows with text, links, clickable labels, formatted dates and overdue highlighting.
+- **Plan locally or act in Jira** — mix ordinary and linked notes, keep board-only placement separate from local-property edits and explicit Jira transitions.
+- **More than flat cards** — nested subtasks, manual ordering, search and filters, plus Start/Stop controls for existing Timekeep trackers.
+- **Multiple Jira connections, explicit control** — reviewed note/account bindings, workflow-aware actions and creation forms, manual refresh with an optional changed-only mode.
+
+Detailed setup, examples and safety limits: **[English](docs/kanban_en.md)** ·
+**[Русский](docs/kanban_ru.md)**.
+
 ## Quick start
+
+### Development vault layout
+
+Keep source checkouts outside the vault's `.obsidian` directory. On Linux, Obsidian
+recursively watches real directories there, including dependency trees and Git metadata.
+Use installed plugin artifacts or an explicitly configured plugin-directory symlink,
+not a full checkout copied into `.obsidian/plugins`.
+
+Run `yarn check:vault-layout /path/to/dev-vault` before deployment to detect large
+hidden directory trees. This read-only development check does not change vault settings.
+
+### Installation
 
 1. Install from Community Plugins → search "Jira Issue Manager"
 2. Open Settings → configure Jira URL and authentication
@@ -32,6 +64,15 @@ A two-way Jira synchronization plugin for Obsidian. Templates, custom field mapp
 - [English guide](docs/how_to_en.md)
 - [Russian guide](docs/how_to_ru.md)
 - [Template examples](docs/template_example.md)
+- Kanban boards: [English](docs/kanban_en.md) · [Русский](docs/kanban_ru.md)
+
+### Building review artifacts
+
+Use Node 22+ and Yarn 1.22.22: `yarn install --frozen-lockfile`, then `yarn build`.
+Edit CSS by its [component owner](src/styles/README.md); the build emits one generated root `styles.css`.
+Ship `main.js`, `manifest.json` and `styles.css` together, not the source checkout.
+`yarn lint`, `yarn validate_locale_once`, `yarn test --maxWorkers=2` and `yarn audit`
+are the automated checks; real Obsidian visual/platform acceptance is separate.
 
 ## Why this one?
 
@@ -40,7 +81,7 @@ Most Jira plugins for Obsidian treat issues as read-only. This one is built for 
 - True two-way synchronization (not just display)
 - Support for arbitrary custom fields with programmable mapping
 - Integrated time tracking and batch work log submission
-- No external dependencies for statistics or time tracking
+- Statistics and batch worklogs from supported tracker data; optional Timekeep controls on cards
 - Markers are hidden in both Live Preview and Reading mode
 
 ![Obsidian Downloads](https://img.shields.io/badge/dynamic/json?logo=obsidian&label=downloads&query=$[%27jira-sync%27].downloads&url=https://raw.githubusercontent.com/obsidianmd/obsidian-releases/refs/heads/master/community-plugin-stats.json)

@@ -1,0 +1,36 @@
+/* Owner: json. See src/styles/README.md for callers and cascade. */
+
+:where(.jira-raw-issue-container) {
+	pre code.hljs {
+		display: block;
+		overflow-x: auto;
+		padding: 1em;
+	}
+	code.hljs {
+		padding: 3px 5px;
+	}
+	.hljs {
+		color: var(--text-normal);
+		background: var(--background-secondary);
+	}
+}
+.jira-raw-issue-container {
+	.hljs-attr {
+		color: var(--text-accent);
+		font-weight: 600;
+	}
+	.hljs-string {
+		color: var(--text-normal);
+	}
+	.hljs-number,
+	.hljs-literal {
+		color: var(--text-normal);
+	}
+	.hljs-literal .hljs-keyword {
+		color: inherit;
+		font-weight: 600;
+	}
+	.hljs-punctuation {
+		color: var(--text-muted);
+	}
+}

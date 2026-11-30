@@ -1,4 +1,4 @@
-import { setIcon } from 'obsidian';
+import { Component, setIcon } from 'obsidian';
 import JiraPlugin from '../main';
 import { SettingsComponent } from '../interfaces/settingsTypes';
 import { debugLog } from '../tools/debugLogging';
@@ -11,15 +11,20 @@ export class CollapsibleSection {
 	private isOpen = false;
 	private headerText: string;
 	private saveStateKey?: string;
-	private plugin: JiraPlugin;
+	private plugin: JiraPlugin | null;
+	private headerEl: HTMLElement;
+	private rendered = false;
+	private titleEl: HTMLElement;
 
 	constructor(
-		plugin: JiraPlugin,
+		plugin: JiraPlugin | null,
 		parentEl: HTMLElement,
 		child: SettingsComponent,
 		headerText: string,
 		isOpenByDefault = false,
 		saveStateKey?: string,
+		owner?: Component,
+		lazy = false,
 	) {
 		this.plugin = plugin;
 		this.child = child;
@@ -28,35 +33,57 @@ export class CollapsibleSection {
 		this.saveStateKey = saveStateKey;
 
 		// Create the container div for the entire collapsible section
-		this.containerEl = parentEl.createDiv({
-			cls: 'jira-collapsible-section',
-		});
+		this.containerEl = document.createElement('div');
+		this.containerEl.className = 'jira-collapsible-section';
+		parentEl.append(this.containerEl);
 
 		// Create the header element
-		const headerEl = this.containerEl.createDiv({
-			cls: 'jira-collapsible-header',
-			text: headerText,
-		});
+		const headerEl = document.createElement('div');
+		this.headerEl = headerEl;
+		headerEl.className = 'jira-collapsible-header';
+		this.titleEl = document.createElement('span');
+		this.titleEl.className = 'jira-collapsible-title';
+		this.titleEl.textContent = headerText;
+		headerEl.append(this.titleEl);
+		this.containerEl.append(headerEl);
 		headerEl.style.cursor = 'pointer';
-		headerEl.addEventListener('click', async () => {
-			await this.toggle();
-		});
+		headerEl.tabIndex = 0;
+		headerEl.setAttribute('role', 'button');
+		headerEl.setAttribute('aria-expanded', String(this.isOpen));
+		const click = (): void => {
+			void this.toggle();
+		};
+		const keydown = (event: KeyboardEvent): void => {
+			if (event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault();
+				click();
+			}
+		};
+		if (owner) {
+			owner.registerDomEvent(headerEl, 'click', click);
+			owner.registerDomEvent(headerEl, 'keydown', keydown);
+			owner.register(() => this.containerEl.remove());
+		} else {
+			headerEl.addEventListener('click', click);
+			headerEl.addEventListener('keydown', keydown);
+		}
 
-		const chevron = headerEl.createEl('span', {
-			cls: 'jira-collapse-icon',
-		});
+		const chevron = document.createElement('span');
+		chevron.className = 'jira-collapse-icon';
+		chevron.setAttribute('aria-hidden', 'true');
+		headerEl.append(chevron);
 		setIcon(chevron, 'chevron-down');
 
 		// Content wrapper
-		this.contentEl = this.containerEl.createDiv({
-			cls: 'jira-collapsible-content',
-		});
+		this.contentEl = document.createElement('div');
+		this.contentEl.className = 'jira-collapsible-content';
+		this.containerEl.append(this.contentEl);
 
-		this.child.render(this.contentEl);
+		if (!lazy || this.isOpen) this.renderChild();
 
 		if (!this.isOpen) {
-			this.contentEl.hide();
-			this.containerEl.addClass('collapsed');
+			this.contentEl.style.display = 'none';
+			this.containerEl.classList.add('collapsed');
 		}
 
 		debugLog('Rendered', this.saveStateKey || this.headerText, 'as', this.isOpen);
@@ -64,6 +91,21 @@ export class CollapsibleSection {
 
 	public getContentContainer(): HTMLElement {
 		return this.contentEl;
+	}
+	public getContainer(): HTMLElement {
+		return this.containerEl;
+	}
+	public setTitle(title: string): void {
+		this.headerText = title;
+		this.titleEl.textContent = title;
+	}
+	public getHeader(): HTMLElement {
+		return this.headerEl;
+	}
+	private renderChild(): void {
+		if (this.rendered) return;
+		this.child.render(this.contentEl);
+		this.rendered = true;
 	}
 
 	private async toggle() {
@@ -74,12 +116,14 @@ export class CollapsibleSection {
 		// Or store a reference to the button and just update its properties
 
 		if (this.isOpen) {
-			this.contentEl.show();
-			this.containerEl.removeClass('collapsed');
+			this.renderChild();
+			this.contentEl.style.display = '';
+			this.containerEl.classList.remove('collapsed');
 		} else {
-			this.contentEl.hide();
-			this.containerEl.addClass('collapsed');
+			this.contentEl.style.display = 'none';
+			this.containerEl.classList.add('collapsed');
 		}
+		this.headerEl.setAttribute('aria-expanded', String(this.isOpen));
 
 		if (this.saveStateKey && this.plugin) {
 			this.plugin.settings.collapsedSections[this.saveStateKey as keyof CollapsedSections] = this.isOpen;

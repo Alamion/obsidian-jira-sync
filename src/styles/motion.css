@@ -1,0 +1,22 @@
+/* Owner: motion. See src/styles/README.md for callers and cascade. */
+
+@media (prefers-reduced-motion: reduce) {
+	:where(
+			.jira-sync-settings,
+			.jira-sync-worklog,
+			.jql-preview-container,
+			.jira-kanban,
+			.jira-kanban-v2,
+			.jira-kanban-drag-ghost,
+			.jira-kanban-settings-modal,
+			.jira-kanban-activity-modal,
+			.jira-kanban-status-refresh-modal
+		)
+		*,
+	:where(.jira-sync-settings, .jira-sync-worklog, .jql-preview-container, .jira-kanban, .jira-kanban-v2) *::before,
+	:where(.jira-sync-settings, .jira-sync-worklog, .jql-preview-container, .jira-kanban, .jira-kanban-v2) *::after {
+		animation: none !important;
+		transition: none !important;
+		scroll-behavior: auto !important;
+	}
+}

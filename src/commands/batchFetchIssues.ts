@@ -4,6 +4,7 @@ import { fetchIssuesByJQL, validateSettings } from '../api';
 import { createOrUpdateIssueNote } from '../file_operations/getIssue';
 import { useTranslations } from '../localization/translator';
 import { Notice } from 'obsidian';
+import { currentIssueContext } from '../tools/cacheUtils';
 
 const t = useTranslations('commands.batch_fetch_issues').t;
 
@@ -33,9 +34,10 @@ function openJQLModal(plugin: JiraPlugin): void {
 
 export async function batchFetchAndCreateIssues(plugin: JiraPlugin, jql: string): Promise<void> {
 	try {
+		const context = currentIssueContext(plugin);
 		new Notice(t('fetching_started'));
 
-		const issues = await fetchIssuesByJQL(plugin, jql);
+		const issues = await fetchIssuesByJQL(plugin, jql, undefined, undefined, context);
 
 		if (issues.length === 0) {
 			new Notice(t('no_issues_found'));
@@ -51,7 +53,7 @@ export async function batchFetchAndCreateIssues(plugin: JiraPlugin, jql: string)
 
 		for (const issue of issues) {
 			try {
-				await createOrUpdateIssueNote(plugin, issue);
+				await createOrUpdateIssueNote(plugin, issue, undefined, undefined, context, false);
 				successCount++;
 			} catch (error: unknown) {
 				errorCount++;

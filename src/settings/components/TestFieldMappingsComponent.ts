@@ -7,14 +7,12 @@ import { setIcon } from 'obsidian';
 const t = useTranslations('settings.tfm').t;
 
 export class TestFieldMappingsComponent implements SettingsComponent {
-	private props: SettingsComponentProps;
 	private testMappingsContainer: HTMLElement | null = null;
 	private currentIssueData: any = null;
 	private getCurrentIssue: (() => any) | null = null;
 	private _testMappingItemsContainer: HTMLElement | null = null;
 
 	constructor(props: SettingsComponentProps & { getCurrentIssue?: () => any }) {
-		this.props = props;
 		if (props.getCurrentIssue) {
 			this.getCurrentIssue = props.getCurrentIssue;
 		}

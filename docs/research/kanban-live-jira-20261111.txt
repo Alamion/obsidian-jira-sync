@@ -1,0 +1,136 @@
+Kanban US3: real Jira v2/v3 acceptance, 2026-11-11
+
+Result
+------
+The final live desktop matrix passed 27/27 checks. The final physical-restart,
+pending-recovery, explicit-clear and concurrency run passed 11/11 checks.
+The repeated deterministic GUI suite passed 271/271 checks. Current unit tests
+passed 334/334 in 27 files. No production changes were required by this run.
+This accepts the exercised US3 desktop scope, not unimplemented US4-US6.
+
+Scope and authorization
+-----------------------
+The owner explicitly authorized creating test issues and changing their status,
+priority and assignee on both fully disposable Jira stands. Credentials were
+read only from ignored tests/test-config.local.json; no credentials were put in
+CLI arguments or this report. Dedicated private artifacts/profile/vault are in
+/tmp/jira-live-us3-iiqdyS (directory mode 0700; secret settings mode 0600).
+The user's active Obsidian profile, bundle and vault were not rebuilt/replaced.
+Only the separately extracted official Obsidian 1.10.3 runtime was launched.
+
+Self-hosted: Jira Server 8.20.9, REST v2, Bearer, HTTP as supplied by the owner.
+Cloud: official Atlassian Cloud, REST v3, Basic token, HTTPS with strict TLS.
+Obsidian: 1.10.3, plugin 1.7.5, production bundle SHA-256:
+978b0443b60a09010144b15ace81ba07d3421663721f3c7429107f11a4123a8a
+
+Created issues retained for review, no automatic deletion:
+- TEST-34 through TEST-37: negative workflow case, including parent/child.
+- TEAMTEST-5 through TEAMTEST-8: positive Server workflow, including parent/child.
+- SCRUM-5 through SCRUM-8: positive Cloud workflow, including parent/child.
+All have this run's jira-kanban-smoke label/summary marker. Existing issues were
+not selected or changed. TEST offered no transitions, so positive Server cases
+used TEAMTEST without altering project/workflow administration.
+
+Executed behavior
+-----------------
+- Real native Bases queries contain precisely each project's four allowlisted
+  notes, with explicit stable connection bindings and actual Jira status IDs.
+- A current-column operation is byte-preserving and sends no Node mutation.
+- Impossible destinations, and TEST's workflow without offered actions, display
+  blocked controls and textual explanations.
+- Physical CDP mouse and touch drags execute actual production scoped POSTs,
+  followed by canonical Jira reads, exact-note writes and native column updates.
+- Real priority and assignee PUTs affect one field and preserve other local
+  properties/body. Assignees use explicit Server name / Cloud accountId targets
+  and a configured displayName mapping, not the legacy default Cloud name mapping.
+- Optional assignee clearing sends {fields:{assignee:null}}; Jira returns null,
+  the local property is removed, and the card moves to No value.
+- Summary grouping remains visibly read-only.
+- A controlled exact-file Obsidian write outage after a real confirmed transition
+  produces a durable local-sync-failed journal. The final restart test keeps that
+  outage active until actual process death, preventing a scheduled repair from
+  winning a race with the test's setup.
+- A new process PID restores the saved active Kanban without reopening it.
+  Explicit refresh reconciles both real Jira issues with their exact notes.
+- The closed Cloud source uses native key predicates outside the supported
+  closed-source grammar. Its pending remains until the originating Base reopens,
+  confirming the accepted limitation; no filter was broadened for recovery.
+- Recovery leaves independently read Jira changelogs unchanged and observes no
+  production Node mutation after restart.
+- Simultaneous production MoveService calls for two distinct issues succeed on
+  each stand. This concurrency portion invokes the existing service directly;
+  the ordinary gesture/dialog portions above use actual UI input.
+- At the end, all 12 canonical Jira statuses, priorities, assignees and parents
+  agree with local notes and displayed status columns. Note bodies and keep
+  sentinels remain intact; persisted pending/outdated stores are empty.
+
+Final observed drop-through-agreement timings, including independent audit GET:
+Cloud mouse 1979 ms, touch 1774 ms; Server mouse 503 ms, touch 692 ms.
+These are observations under uncontrolled stand/network latency. The separate
+deterministic 300-ms-per-request suite enforces the actual SC-003 <3 s assertion.
+
+Evidence and commands
+---------------------
+Final command, exit 0 (27/27 then 11/11):
+node --check /tmp/jira-live-run.mjs && node --check /tmp/jira-live-followup.mjs && node /tmp/jira-live-run.mjs --resume && node /tmp/jira-live-followup.mjs
+
+Raw final reports:
+/tmp/jira-live-us3-iiqdyS/live-report.json
+/tmp/jira-live-us3-iiqdyS/followup-report.json
+/tmp/jira-live-us3-iiqdyS/live-final.png
+Private setup/snapshots:
+/tmp/jira-live-us3-iiqdyS/private-manifest.json
+/tmp/jira-live-us3-iiqdyS/setup-request-ledger.json
+Read-only inventory: node /tmp/jira-live-inventory.mjs, exit 0.
+Create metadata: node /tmp/jira-live-prepare.mjs, exit 0.
+Fixture issue creation: node /tmp/jira-live-create.mjs, exit 0;
+node /tmp/jira-live-create.mjs --extend-v2, exit 0.
+Dedicated vault: node /tmp/jira-live-vault.mjs, exit 0.
+
+Deterministic real-host GUI command, exit 0, 271/271:
+OBSIDIAN_BIN=/home/JRCD/apps/obsidian/test-runtimes/1.10.3/runtime/obsidian OBSIDIAN_EXPECTED_VERSION=1.10.3 CDP_PORT=9238 JIRA_PORT=19108 E2E_DISPLAY=118 bash tests/e2e/run-isolated.sh --suite us1,us2,us3,us3-transport,us3-restart,us3-source,us3-pending
+Raw report: /tmp/obsidian-board-e2e.E3PmRt/e2e-report.json
+
+Static/unit checker: python3 /tmp/kanban-device-final-checks.py, exit 0.
+Exact subcommands and exit codes: /tmp/kanban-device-final-checks/results.json.
+Includes RUN_INTEGRATION_TESTS=false yarn test (334/334),
+yarn tsc --noEmit -p ., targeted eslint/prettier, yarn validate_locale_once,
+shell/node syntax and git diff --check, all exit 0. ESLint retains six existing
+any warnings in src/api/base.ts. No legacy live issues.test.ts was executed:
+it bypasses the production scoped transport and selects arbitrary found issues.
+
+Harness corrections and limits
+------------------------------
+Earlier live attempts exited 1 for harness expectations: TLS was incorrectly
+required for the supplied HTTP Server URL; occupied-card drop coordinates were
+used instead of the free column gap; a cleared property was expected as explicit
+local null rather than absent; a one-shot local outage allowed scheduled repair
+before restart; a direct-service assertion read a column before asynchronous
+Bases paint completed. Final checks preserve the product contracts and wait for
+the actual native update. Earlier reports remain beside the final reports.
+
+The outgoing Node observer delegates to the real transport, enforces exact issue
+allowlists and records sanitized method/path/payload/status with no headers.
+One outgoing request per successful tested action is asserted. Server canonical
+readbacks and changelogs are independent corroboration; raw Jira/proxy access-log
+request counts were unavailable. The changelog collection check captures all
+12 issues; exact before/after equality is asserted specifically for recovery.
+
+Live unknown-outcome network resets, artificial auth expiry and rejected-write
+faults were not injected into the real servers; their deterministic transport and
+journal contracts remain covered by the 271-check suite and actual socket tests.
+Neither positive project exposes a supported editable scalar/option customfield;
+positive real customfield mutation remains unverified (unsupported Sprint/Epic/
+Team/date/story-points schemas were not enabled or administratively changed).
+Exact Obsidian 1.10.1 and iOS remain unverified. Previously completed Android
+viewing/touch/disabled-mutation checks were not rerun against Jira: desktop-only
+Kanban mutation support remains the agreed product scope.
+No commits, remote writes, version bumps or changelog changes were made.
+
+Subsequent owner-authorized customfield follow-up (same date):
+The missing positive scalar/option fixture above has now been supplied by creating
+text, number and single-select fields on both stands. The separate 38/38 check run
+corroborates 18 real one-field PUTs with 18 independent history events and verifies
+typed zero, no-op and explicit clearing. Cloud uses a new company-managed KBSMOKE
+project; SCRUM was not converted. See kanban-live-customfields-20261111.txt for
+IDs, provisioning details, exact commands and remaining coverage boundaries.

@@ -1,0 +1,81 @@
+/* Owner: settings. See src/styles/README.md for callers and cascade. */
+
+.jira-row {
+	display: flex;
+	flex-direction: row;
+	gap: 10px;
+}
+
+.jira-collapsible-section {
+	padding: 8px;
+	border-left: 2px solid var(--background-modifier-border);
+	margin-bottom: 4px;
+}
+
+.jira-collapsible-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	cursor: pointer;
+	font-weight: bold;
+	padding: 4px 0;
+}
+
+.jira-collapsible-content {
+	margin-top: 20px;
+	padding-left: 20px;
+}
+
+:where(.jira-sync-settings) {
+	.mod-warning {
+		color: var(--text-warning);
+		font-style: italic;
+		margin-top: 4px;
+	}
+}
+
+:where(.jira-sync-settings) {
+	.jira-copyable {
+		margin-top: 1.5rem;
+		user-select: text;
+		-webkit-user-select: text;
+		-moz-user-select: text;
+		-ms-user-select: text;
+	}
+}
+
+:where(.jira-sync-settings) {
+	.break-line {
+		white-space: pre-line;
+	}
+}
+.jira-sync-settings {
+	container-type: inline-size;
+	container-name: jira-sync-settings;
+}
+@container jira-sync-settings (max-width: 600px) {
+	.jira-sync-settings .setting-item {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 8px;
+	}
+	.jira-sync-settings .setting-item-info {
+		width: 100%;
+		min-width: 0;
+		margin: 0;
+	}
+	.jira-sync-settings .setting-item-control {
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+		flex-wrap: wrap;
+		justify-content: flex-start;
+	}
+	.jira-sync-settings .setting-item-control :is(input, select, textarea) {
+		max-width: 100%;
+		min-width: 0;
+	}
+	.jira-sync-settings .jira-collapsible-content {
+		padding-left: 8px;
+	}
+}

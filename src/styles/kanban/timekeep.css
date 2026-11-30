@@ -1,0 +1,73 @@
+/* Owner: timer. See src/styles/README.md for callers and cascade. */
+
+.jira-kanban-timekeep,
+.jira-kanban-timekeep-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+.jira-kanban-timekeep-row,
+.jira-kanban-timekeep-feedback {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+.jira-kanban-timekeep :is(.jira-kanban-timekeep-total, .jira-kanban-timekeep-current) {
+	font-variant-numeric: tabular-nums;
+	min-width: 0;
+}
+.jira-kanban-timekeep-total {
+	font-weight: normal;
+	color: var(--text-normal);
+}
+.jira-kanban-timekeep-current {
+	color: var(--text-muted);
+	font-size: 0.9em;
+}
+.jira-kanban-timekeep-status {
+	overflow-wrap: anywhere;
+	color: var(--text-muted);
+	line-height: 1.4;
+}
+.jira-kanban-timekeep :is(.jira-kanban-timekeep-toggle, .jira-kanban-timekeep-refresh).clickable-icon {
+	flex-shrink: 0;
+	padding: 4px;
+	border: 0;
+	border-radius: 4px;
+	box-shadow: none;
+	background: transparent;
+	opacity: 0.7;
+	cursor: pointer;
+	transition:
+		opacity 0.2s,
+		color 0.2s;
+}
+.jira-kanban-timekeep
+	:is(.jira-kanban-timekeep-toggle, .jira-kanban-timekeep-refresh).clickable-icon:not(:disabled):hover {
+	opacity: 1;
+}
+.jira-kanban-timekeep-row[data-timekeep-state='stopped'] .jira-kanban-timekeep-toggle {
+	color: var(--text-muted);
+}
+.jira-kanban-timekeep-row[data-timekeep-state='running'] .jira-kanban-timekeep-toggle {
+	color: var(--text-error);
+}
+.jira-kanban-timekeep-toggle.clickable-icon svg {
+	width: 24px;
+	height: 24px;
+}
+.jira-kanban-timekeep-refresh.clickable-icon svg {
+	width: 16px;
+	height: 16px;
+}
+@media (pointer: coarse) {
+	.jira-kanban-timekeep-toggle.clickable-icon {
+		min-width: 44px;
+		min-height: 44px;
+	}
+}
+.jira-kanban-timekeep :is(select, button) {
+	max-width: 100%;
+}

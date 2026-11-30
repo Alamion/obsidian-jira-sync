@@ -1,0 +1,165 @@
+/* Owner: kanbanSettings. See src/styles/README.md for callers and cascade. */
+
+.jira-kanban-column-editor {
+	border-top: 1px solid var(--background-modifier-border);
+	padding: 8px 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.jira-kanban-column-editor label {
+	flex: 1 1 140px;
+	min-width: 0;
+}
+.modal.jira-kanban-settings-modal {
+	width: min(960px, calc(100vw - 40px));
+}
+@media (max-width: 600px) {
+	.jira-kanban-settings-v2 > .setting-item:not(.jira-kanban-settings-actions) {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 8px;
+	}
+	.jira-kanban-settings-v2 > .setting-item:not(.jira-kanban-settings-actions) > .setting-item-info {
+		width: 100%;
+		min-width: 0;
+		margin: 0;
+	}
+	.jira-kanban-settings-v2
+		> .setting-item:not(.jira-kanban-settings-actions)
+		:is(.setting-item-name, .setting-item-description) {
+		white-space: normal;
+		overflow: visible;
+		text-overflow: clip;
+	}
+	.jira-kanban-settings-v2 > .setting-item:not(.jira-kanban-settings-actions) > .setting-item-control {
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+		justify-content: flex-start;
+	}
+	.jira-kanban-settings-v2 > .setting-item:not(.jira-kanban-settings-actions) > .setting-item-control select {
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+	}
+}
+.jira-kanban-bindings-list,
+.jira-kanban-column-values {
+	max-height: 380px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+}
+.jira-kanban-bindings-editor .setting-item-name,
+.jira-kanban-bindings-editor .setting-item-description {
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+}
+:is(.jira-kanban-settings-v2, .jira-kanban-global-settings) .setting-item-control {
+	flex-wrap: wrap;
+}
+.jira-kanban-global-settings {
+	min-width: 0;
+}
+.jira-kanban-global-settings .jira-kanban-layout-actions {
+	margin-block-start: var(--size-4-4, 16px);
+}
+.jira-kanban-defaults-controls {
+	padding: 0;
+	margin: 0;
+	border: 0;
+	min-width: 0;
+}
+:is(.jira-kanban-global-settings, .jira-kanban-settings-v2) [data-presentation-width] {
+	width: 90px;
+}
+.jira-kanban-settings-v2 .jira-kanban-child-section {
+	border-left: 0;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	background: var(--background-secondary);
+	padding: 8px 12px;
+	margin-bottom: 10px;
+}
+.jira-kanban-settings-v2 .jira-kanban-child-section > .jira-collapsible-content {
+	padding-left: 8px;
+	margin-top: 10px;
+}
+.jira-kanban-child-section .jira-collapsible-title {
+	flex: 1;
+}
+.jira-kanban-child-section .jira-collapsible-header {
+	gap: 8px;
+}
+.jira-kanban-child-section .jira-collapsible-header > .setting-item-control {
+	flex: 0 0 auto;
+}
+.jira-kanban-column-preview {
+	max-width: 100%;
+	min-height: 44px;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-top: 3px solid;
+	border-radius: 7px;
+	padding: 10px;
+	margin: 8px 0 12px;
+	overflow-wrap: anywhere;
+}
+.jira-kanban-column-preview-title {
+	min-width: 0;
+	font-weight: 600;
+}
+.jira-kanban-column-appearance input[type='number'] {
+	width: 90px;
+}
+.jira-kanban-routing-editor .setting-item {
+	flex-wrap: wrap;
+}
+.jira-kanban-routing-editor .setting-item > .setting-item-info {
+	flex: 1 1 180px;
+	min-width: 0;
+}
+.jira-kanban-routing-editor .setting-item > .setting-item-control {
+	flex: 1 1 220px;
+	min-width: 0;
+	max-width: 100%;
+}
+.jira-kanban-routing-editor :is(input, select) {
+	max-width: 100%;
+	min-width: 0;
+}
+.jira-kanban-routing-editor :is(.setting-item-name, .setting-item-description, .jira-collapsible-title) {
+	overflow-wrap: anywhere;
+}
+.jira-kanban-layout-editor .jira-kanban-layout-title-row,
+:is(.jira-kanban-global-settings, .jira-kanban-settings-v2) .jira-kanban-creation-setting {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+}
+:is(.jira-kanban-layout-title-row, .jira-kanban-creation-setting) > .setting-item-info {
+	width: 100%;
+	margin: 0;
+}
+:is(.jira-kanban-layout-title-row, .jira-kanban-creation-setting) :is(.setting-item-name, .setting-item-description) {
+	white-space: normal;
+	overflow: visible;
+	text-overflow: clip;
+}
+:is(.jira-kanban-layout-title-row, .jira-kanban-creation-setting) > .setting-item-control {
+	width: 100%;
+	min-width: 0;
+}
+:is(.jira-kanban-layout-title-row, .jira-kanban-creation-setting) .setting-item-control :is(input, button) {
+	max-width: 100%;
+	min-width: 0;
+}
+:is(.jira-kanban-layout-title-row, .jira-kanban-creation-setting) .setting-item-control button {
+	white-space: normal;
+	height: auto;
+	min-height: var(--input-height);
+}

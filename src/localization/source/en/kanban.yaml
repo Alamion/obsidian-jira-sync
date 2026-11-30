@@ -1,0 +1,710 @@
+view-name: Jira Kanban
+v2:
+    load-more-cards: 'Show more cards ({count} remaining)'
+    transition-fields:
+        required: Fill in all required transition fields.
+        help: Fill in the transition screen fields. These values are sent to Jira together with this transition, not saved as note properties.
+        submit: Confirm transition
+    creation:
+        name-from-summary: Optional — use the Jira summary
+        jira-initial-auto: Jira assigns the initial status. The card will appear in its actual status column; no transition will be made.
+        invalid-default: The Jira default cannot be safely represented here. Choose an explicit current value; omitted optional fields may use Jira's server-side default.
+        recovery-title: Unresolved creation
+        recovery-help: This check will not create another Jira issue. It reads the original issue and finishes its local note and board binding.
+        recovery-key: Original created issue key
+        recovery-confirm: I verified this is the issue created by this operation, not an unrelated existing issue
+        recovery-required: Enter the original key and confirm its association with this creation.
+        recover: Check and finish local binding
+        jira-instead: Create in Jira…
+        jira-title: Create a Jira issue
+        jira-help: Select the connection, project and issue type explicitly. Creation is initial-status only; no transition follows the POST.
+        connection: Connection
+        project: Project
+        issue-type: Issue type
+        choose: Choose…
+        loading: Loading current Jira metadata…
+        review-help: Jira create metadata does not identify the workflow initial status. Verify it in Jira workflow administration, then save a reviewed project/type policy. No status is inferred from names, categories or list order. Reopen the form after saving.
+        initial-status: Verified workflow initial status
+        review-confirm: I verified this initial status in the Jira workflow
+        review-save: Save reviewed initial status
+        review-required: Select a status and confirm you verified the workflow.
+        not-initial-column: This column does not contain the reviewed initial Jira status. Create a local card here, or use the matching initial-status column. No create-then-transition is offered.
+        field-search: Find a field
+        unsupported-field: This field type is not supported. Required fields block submission; use Open in Jira.
+        find-user: Find user
+        user-search-failed: User lookup failed. Choose a verified result before submitting.
+        create-jira: Create Jira issue
+        jira-confirmed: 'Created and bound: {key}. No transition was sent.'
+        jira-created-unbound: 'Created in Jira: {key}. The local note is not ready yet. Fix the problem below, then use “Check and finish local binding”. Do not create the issue again.'
+        jira-unknown: 'Creation outcome is unknown. A durable record remains. Check Jira before any new creation; no automatic retry will be sent.'
+        settings: Card creation
+        template-help: Inherits the template and Issues folder from the main plugin settings unless overridden here. Reset restores inheritance; an explicitly empty template creates a blank card. Template code is not executed.
+        source-plugin: Inherited from the main plugin settings
+        templatePath: Creation template path
+        folder: Destination folder
+        invalid-path: Use a vault-relative path without empty, dot or parent segments. Templates must be Markdown files.
+        local-title: Create a local card
+        destination: 'Column: {column}. This creates an ordinary note without contacting Jira.'
+        folder-effective: 'Destination: {folder} (from creation settings).'
+        name: Note name
+        blank-template: Blank card
+        value: Column value
+        choose-value: Choose a value
+        create-local: Create local card
+        required: Enter a note name.
+        created: 'Created: {path}.'
+        created-unplaced: 'Created: {path}. Board placement was not confirmed. Do not create another copy; open the existing note and inspect the board.'
+        open-note: Open note
+        add: Add a card
+    activity:
+        result: Outcome
+        title: Activity history
+        level: Level
+        kind: Action
+        period: Date
+        search: Search history
+        all: All
+        scope: '{count} of {total} events · last 500 events across the vault'
+        empty: No board activity yet.
+        no-matches: No events match these filters.
+        duration: '{ms} ms'
+        diagnostics: Diagnostics
+        refresh-pending: Refresh pending
+        pending: 'Unresolved records across the vault: {count}. Refresh reads pending Jira state without replaying operations.'
+        global-unresolved: Unresolved state across the vault
+        unavailable: Some recovery records are unavailable. They were not cleared.
+        unreadable: Saved history is unreadable or from a newer version. The file was preserved; new events remain available in this session.
+        save-failed: History could not be saved. Events remain available in this session.
+        note-unavailable: The original note is missing or has been replaced.
+        levels:
+            debug: Debug
+            info: Info
+            warning: Warning
+            error: Error
+        kinds:
+            jira-move: Jira move
+            local-move: Local property move
+            ordinary-placement: Board-only placement
+            order: Card order
+            refresh: Status refresh
+            create: Card creation
+            settings: Board settings
+        results:
+            success: Confirmed
+            noop: No change
+            blocked: Blocked
+            unconfirmed: Unconfirmed
+            failed: Failed
+            cancelled: Cancelled
+            observed: Observed
+        periods:
+            all: All dates
+            hour: Last hour
+            today: Today
+            week: Last 7 days
+    position:
+        up: Move up
+        down: Move down
+        top: Move to top
+        bottom: Move to bottom
+        reset: Reset manual order
+    jira-moves:
+        drop-choice: Choose the action after dropping
+        picker-title: Move through Jira
+        move: Move through Jira…
+        candidate-ids: 'Status {status} · action {action}'
+        changed: Available actions changed. Review the updated choices; nothing was sent.
+        banner: Drag within a column to reorder without changing status. Between columns, Jira-linked notes use Jira transitions; ordinary notes move on this board only, without changing note properties.
+    local-property:
+        title-reserve: Reserve a local property
+        title-release: Release a local reservation
+        action-reserve: Reserve property
+        action-release: Release reservation
+        reserve: Reserve grouping property for local moves
+        release: Release this view's local-property reservation
+        scope-title: Effect on synchronization
+        scope-reserve: After confirmation, normal Jira-to-note synchronization will stop changing this property in all notes, including body markers. Other properties and Jira are unchanged.
+        scope-release-last: This is the last reservation. Removing it ends plugin-wide protection for this property. Future Jira-to-note synchronization may overwrite it.
+        scope-release-shared: Other views still reserve this property, so synchronization protection remains in all notes. Only this view's reservation is removed.
+        effect-title: What changes
+        reserve-effect: This saved view will be allowed to change the property locally, provided it has no conflicting Jira mapping or pending repair. No note is edited now.
+        release-effect: This view loses permission to move notes locally by this property. Existing note values are not changed or rolled back.
+        owner-title: Other views
+        owner-reserve: 'Other reservations: {count}. They do not grant permission to this view; it needs its own reservation.'
+        owner-release: 'Other reservations remaining: {count}. They are not removed by this action.'
+    local-moves:
+        unconfirmed-title: Local save unconfirmed
+        refresh-short: Read local value
+        picker-title: Move note
+        banner: Drag within a column to reorder without changing note properties. Moves between columns change only the reserved grouping property; reserve it from the board menu.
+        drag-help: Drag to a permitted column. Use the note menu for keyboard moves.
+        move: Move locally…
+        refresh: Refresh local value
+        writing: 'Saving {property}…'
+        unconfirmed: 'Local save unconfirmed · {property}'
+        uncertain-help: May have saved. Refresh only reads; no retry or rollback.
+        result-confirmed: '{path}: local value saved.'
+        result-noop: '{path}: already in the selected column.'
+        result-blocked: '{path}: local move blocked.'
+        result-local-unconfirmed: '{path}: local save could not be confirmed.'
+        refresh-failed: '{path}: the local value could not be safely read.'
+        observed-source: '{path}: current value matches the original source: {value}. No write was replayed.'
+        observed-target: '{path}: current value matches the selected target: {value}. No write was replayed.'
+        observed-external: '{path}: a later value was observed: {value}. It is not attributed to this move.'
+        observed-event: '{path}: local verification is resolved. Use the current note value; no write was replayed.'
+        value-missing: Property absent
+        value-null: Explicit null
+        value-empty-string: Empty string
+        no-targets: Define destination columns for this grouping in Board settings before moving a note.
+    routing:
+        title: Jira status routing
+        help: View-local routing configuration. Saving these settings does not change notes or Jira; moves are validated separately.
+        connection: Jira connection
+        unavailable: Unavailable connection
+        search: Find a status or rule
+        bindings: 'Status bindings ({count})'
+        rules: 'Transition rules ({count})'
+        local-value: Local status value
+        choose-value: Choose a local value
+        status-id: Canonical Jira status ID
+        add-binding: Add status binding
+        column: Destination column
+        choose-column: Choose a status column
+        no-columns: 'No columns are configured for {property}. Select that grouping in Bases and define its columns before adding transition rules.'
+        issue-type-id: Issue type ID (optional)
+        destination-id: Jira status ID (optional)
+        transition-id: Jira transition ID (optional)
+        any-type: All issue types
+        type-scope: 'Type ID {id}'
+        new-rule: New transition rule
+        precedence: Specify a status or transition ID. An exact issue-type rule takes precedence over a general rule.
+        add-rule: Add rule
+        empty-bindings: No saved status bindings match this search.
+        empty-rules: No saved rules match this search.
+        column-shortcut: Edit transition rules for this column
+        sample: Reference Jira issue
+        sample-help: Only already saved exact-note bindings can load metadata. Offers describe this issue, not permission for other issues.
+        choose-note: Choose a bound note
+        load: Load available transitions
+        loading: Loading…
+        loaded: 'Reference: {key} · {count} offered transitions. IDs are suggestions, not saved permissions.'
+        metadata-failed: Metadata could not be safely loaded. The note, source or connection may have changed. Your draft is unchanged.
+        errors:
+            invalid-binding: Choose a local value and enter an explicit Jira status ID.
+            duplicate-binding: This connection and local value already have a binding. Edit its existing ID instead.
+            duplicate-membership: A local status value belongs to more than one column. Resolve the duplicate in Columns.
+            invalid-rule: Choose an existing status column and specify a status or transition ID. Optional IDs cannot be blank.
+            duplicate-rule: Only one rule is allowed for each connection, column and issue-type scope.
+            unbound-target: Bind a represented value of this column to a Jira status for this connection first. A target status must belong to that binding.
+    board-refresh:
+        only-changed: Only changed in Jira
+        only-changed-description: Check Jira update dates in batches. Notes without a verified baseline, with local edits or changed mappings are refreshed fully. Search may lag behind Jira; leave this off for a full reconciliation.
+        title: Refresh board from Jira
+        changes-title: Synchronized fields will be replaced
+        changes: Updates existing Jira-bound notes using all current field mappings, including synchronized text sections. Jira is not changed and no notes are created.
+        preserved-title: Independent content stays unchanged
+        preserved: Unmarked note text and independent local stages are preserved.
+        caution: Closing stops remaining work. Completed note updates are not rolled back.
+        start: Refresh notes
+        updated: Note updated
+        current: Note already current
+        failed: Could not complete note refresh
+    result-list:
+        preparing: Checking changes in Jira…
+        preparing-description: Comparing Jira update dates and local note state. Only notes needing a full refresh will enter synchronization; notes without a verified baseline are included.
+        filter: Synchronization result
+        search: Find results
+        search-placeholder: Note path, issue key or reason
+        all: All results
+        failed: Failed
+        updated: Updated
+        current: Already current
+        skipped: Skipped
+        shown: 'Showing {shown} of {total} completed results'
+        empty: No completed results match these filters.
+        no-changes: No note changes or synchronization problems were found.
+    status-refresh:
+        title: Refresh statuses from Jira
+        filtered: Refresh matching statuses
+        confirm: 'Selected notes: {count}'
+        changes-title: Local statuses will be replaced
+        changes: Uses the current Jira status and your configured mapping. Jira itself is not changed.
+        preserved-title: Other content stays unchanged
+        preserved: Note text, other properties and independent local stages are preserved.
+        skips-title: Unsafe notes are skipped
+        skips: Notes without a valid confirmed binding or with unfinished Jira work are not updated.
+        caution: Closing stops remaining work. Statuses already updated are not rolled back.
+        help: Reads Jira status and writes only its mapped frontmatter property. Other fields, text and local stages are not synchronized. Unbound, stale, ambiguous or pending notes are skipped. Closing stops remaining work; completed writes are not rolled back.
+        start: Refresh statuses
+        close: Close
+        stop: Stop
+        progress: 'Processed {done} of {count}'
+        done: 'Updated {updated} · already current {current} · skipped {skipped} · failed {failed}'
+        updated: Status updated
+        current: Status already current
+        skipped: Skipped
+        failed: Could not verify status repair
+    diagnostics:
+        title: Board diagnostics
+        button: 'Diagnostics · {groups}'
+        card: '{count} note diagnostics'
+        captured: 'Recovery evidence captured {key} on connection {connection}.'
+        summary: '{groups} diagnostic groups · {count} affected notes · {hidden} filtered or hidden'
+        scope: Current native source only, including notes hidden by board filters or Unlisted policy. Collapsed columns still belong to the board result. Recovery evidence outside this result remains in Activity history. Viewing diagnostics never binds notes, expands the source or sends Jira requests.
+        filter: Diagnostic group
+        all: All diagnostics
+        search: Search affected notes
+        group-count: '{count} notes, {hidden} hidden'
+        on-board: In the current board result (possibly collapsed)
+        hidden: Filtered or hidden from the board result
+        outside: Recovery outside this board's diagnostic scope
+        empty: No affected notes match this filter.
+        page: '{count} matches · page {page}/{pages}'
+        previous: Previous
+        next: Next
+        duplicate-note-binding: This note has conflicting confirmed Jira bindings.
+        note-identity-changed: The saved Jira binding no longer matches this exact note or key.
+        binding-help: Review confirmed note bindings in Board settings. Matching keys or links never grant a binding automatically.
+        configuration-help: Review the saved configuration or update the plugin. Unsupported data remains unchanged; do not replace it with guessed defaults.
+        refresh-help: Refresh uses existing recovery checks and may repair verified local note properties. It never resends a Jira mutation.
+        refresh-failed: Recovery could not be refreshed. Existing pending/outdated evidence is retained.
+        stale: This exact note is no longer available in the current source. Reopen diagnostics from the updated board.
+    defaults:
+        title: Kanban defaults
+        appearance: Board appearance
+        native-layout: Without a default layout, each board uses its selected properties. Adding fields here creates a default card layout.
+        global-help: Default appearance and card creation settings for your Kanban boards. Changes save automatically. Card layout has its own Apply and Discard buttons. Individual boards can override these defaults.
+        view-help: These overrides belong only to this view. Reset removes an override and restores the global or built-in value.
+        width: Default column width (px)
+        subtasks: Subtask presentation
+        nested: Nested cards
+        flat: Flat cards
+        fallback-colors: Fallback accent colors
+        atomic-colors: The pair is one override; reset restores the whole inherited pair.
+        use-color: 'Use a custom accent for {column}'
+        color-for: '{column} accent color'
+        source-built-in: Built-in default
+        source-global: Global default
+        source-view: This view overrides the default
+        reset-field: 'Reset {field}'
+        sample: 'Preview using {path}. Editing this layout does not change the note.'
+        saved: Default card layout saved.
+        discard: Discard draft
+        unavailable: Saved defaults have an unsupported version or invalid content. They are preserved unchanged; this editor is read-only.
+        unconfirmed: Saving could not be verified. Settings writes are paused to avoid overwriting uncertain data. Refresh only rereads storage; it does not retry or roll back the write.
+        not-applied: The change was not saved. The previous settings are unchanged.
+        conflict: The settings changed or could not be saved. Reopen settings before trying again.
+    hierarchy:
+        child-separate: Show separately on this board
+        child-nest: Show under parent on this board
+        children-separate: Show subtasks separately on this board
+        children-nest: Group subtasks under this card on this board
+    note-actions:
+        menu: Note actions
+        open: Open note
+        open-tab: Open in new tab
+        copy-link: Copy note link
+        rename: Rename note
+        duplicate: Duplicate as local note
+        trash: Move to trash
+        trash-confirm: 'Move “{path}” to trash? This does not delete a Jira issue.'
+        name: Note name
+        copy-suffix: copy
+        errors:
+            note-name-invalid: Enter a valid Markdown note name, without a folder or another extension.
+            note-copy-unsupported: This note contains protected markers, ambiguous YAML or unsupported tracking data. No copy was created.
+            note-source-unsupported: The current source filters cannot safely admit this path. Folder-only sources are supported; the source was not expanded.
+            note-action-busy: Unfinished Jira work or recovery prevents this note action. Finish recovery and try again.
+            note-action-stale: The note, board or source changed. Reopen the action from the current card.
+            note-path-exists: A file already exists at this path. Choose another name.
+            note-action-uncertain: The file operation outcome is uncertain. Inspect the vault before doing anything else; no retry or rollback was performed.
+            note-trash-refused: Obsidian could not move the note to the trash. The note is unchanged. If the system trash is unavailable, choose “Move to Obsidian trash” in Settings → Files and links → Deleted files.
+            note-action-blocked: This action could not be safely validated. Check the saved board configuration and recovery state.
+    appearance:
+        width: Column width (px)
+        color: Accent color
+        backgroundColor: Background color
+        titleColor: Header text color
+        preview: Column preview · draft only
+        custom: Custom value for this column
+        inherited-width: Inherited board width · 160–640 px
+        automatic: Automatic from the column name and represented values
+        theme: Inherited from the current theme
+        reset: Reset to inherited value
+        reset-field: 'Reset {field}'
+        low-contrast: Header text has low contrast. Choose another text/background color or reset the override.
+        invalid-width: Enter a width from 160 to 640 px. The invalid value has not been applied.
+    editor:
+        drag-value: Drag value (arrow keys to reorder)
+        drag-column: Drag column (arrow keys to reorder)
+        drag-row: Drag row (arrow keys to reorder)
+        enabled: Show field
+    columns:
+        available: Available source values
+        order: Column order
+        values-help: Drag to reorder, or remove a value from this column with the trash icon. This never deletes a note or its property. Values assigned to another column must be released there first.
+        value-used: In another column
+    bindings:
+        accept-suggestions: Suggested bindings
+        accept-all: Accept all
+        accept-all-help: Accept all unambiguous URL-based suggestions across every page. Existing bindings and manual choices stay unchanged; duplicate issues are skipped. Save with Apply.
+        accepted-all: 'Accepted {count} suggested bindings. Use Apply to save.'
+        suggested: Suggested from the note URL; confirm to bind
+        search: Find a note
+        search-placeholder: Title, Jira key or note path
+        filter: Show
+        filter-all: All candidates
+        filter-confirmed: Confirmed bindings
+        filter-unbound: Not bound
+        filter-review: Needs review
+        counts: '{total} entries · {confirmed} confirmed · {review} need review'
+        page: '{from}–{to} of {total}'
+        previous: Previous
+        next: Next
+        confirm: Confirm
+        confirmed: Confirmed
+        remove: Remove this Jira binding
+        state-unbound: Not bound
+        state-confirmed: Confirmed note and account
+        state-review: The note identity, account or duplicate binding needs review. Confirm only after checking this note.
+        state-outside: Outside the current source. Cannot confirm here; you can remove the saved binding.
+        selection-pending: The selected account is not applied until Confirm. The existing binding is unchanged.
+        duplicate: This key is already bound to another note on this account. Remove or correct that binding first.
+        unavailable: The note or account is unavailable. Reopen settings after checking the source and connections.
+        empty: No matching notes
+        empty-help: Review shows current notes with Jira keys and saved bindings. No identity is inferred from a key or link.
+    timekeep:
+        add: Add Timekeep timer
+        preview: Preview only. Live timer controls appear on the board.
+        tracker: Timekeep tracker
+        tracker-number: 'Tracker {number}'
+        select: Select a tracker
+        start: Start
+        stop: Stop
+        initialize: Create tracker
+        refresh: Refresh
+        loading: Loading Timekeep…
+        read-failed: Could not read Timekeep data.
+        file-changed: The underlying note changed. Reopen this board.
+        unavailable: Enable Timekeep to use this timer.
+        absent: This note has no Timekeep tracker.
+        malformed: Invalid Timekeep data. Repair it in the note before using the timer.
+        uncertain: Could not confirm the timer save. Refresh before another action; do not retry blindly.
+        running: 'Running · {duration}'
+        duration: '{duration}'
+    layout:
+        horizontal: Label and value on one line
+        row-up: 'Move row {number} up'
+        row-down: 'Move row {number} down'
+        columns: 'Columns ({count})'
+        title: Card layout
+        hint: 'Drag ⠿ next to another field or onto a new row. Up to three independent fields per row. Hiding a field preserves its position.'
+        title-property: Title property or formula
+        property: note.property or formula.name
+        basename: Use note name
+        inherit: Reset to inherited layout
+        preview: Preview · no writes or actions
+        no-sample: No current note to preview. Source membership is unchanged.
+        visible: 'Show {field}'
+        row: 'Row {number}'
+        drag: 'Drag {field}'
+        field-settings: Field settings
+        field-property: 'Property for {field}'
+        kind: 'Display type for {field}'
+        kind-text: Text
+        kind-link: Link
+        kind-tags: Tags
+        kind-auto: Automatic (property type)
+        kind-date: Date
+        tag-behavior: Tag appearance and action
+        tag-none: Current plain chips
+        tag-board: Clickable — search this board
+        tag-vault: Clickable — search the vault
+        search-board: 'Search {property}: {value} on this board'
+        search-vault: 'Search {property}: {value} in the vault'
+        search-active: 'Filtering {property}: {value}. Clear or edit to search all fields.'
+        search-unavailable: This field cannot be searched here, or native Search is unavailable.
+        date-format: Date display
+        date-iso: ISO date
+        date-local: Localized date
+        date-relative: Relative date
+        overdue-highlight: Highlight overdue dates
+        overdue-color: Overdue color
+        overdue-prefix: Text before overdue date
+        overdue-prefix-description: Leave empty to highlight overdue dates with color only.
+        overdue-prefix-default: 'Overdue ·'
+        overdue-contrast: '{color} has low contrast in this theme. Choose another color or reset to the theme default.'
+        overdue-date: 'Overdue · {date}'
+        invalid-date: Not a valid calendar date; shown unchanged.
+        completed-property: 'Completion property (optional): only boolean true suppresses overdue highlighting.'
+        kind-integration: Integration
+        field-label: 'Label for {field}'
+        label: Custom label
+        showLabel: Show label
+        empty: Show an indicator when empty
+        new-row: New row
+        without-drag: Position without dragging
+        field: Field to move
+        target-row: Target row
+        position: Position in row
+        row-end: End of row
+        before: 'Before {field}'
+        place: Place field
+        add-property: New field property
+        add-field: Add field
+        add-error: Choose a valid property. The editor supports up to eight rows.
+        invalid-property: Enter a note, file or formula property.
+        move-error: Cannot place this field here. A row holds up to three fields; the destination must still exist.
+        integration-unavailable: Integration not enabled
+    values: Current grouping values
+    settings: Board settings
+    board-menu: Board menu
+    search: Search notes
+    unconfigured: Choose a workflow mode in Board settings. Notes remain readable; nothing is saved automatically.
+    readonly: Preview · note and Jira moves are not enabled yet.
+    invalid-defaults: Global board defaults are unreadable or unsupported; built-in presentation is used without replacing the saved data.
+    origin-unavailable: The saved view is not uniquely identified or is still being saved. Check copied views and reopen settings after saving.
+    save-conflict: Could not apply this draft. Check its values and whether the view, source or note identity changed; reopen settings before retrying.
+    save-unconfirmed: The settings write may have persisted, but could not be verified. Refresh to read the saved view; Apply will not be replayed.
+    native-grouping: 'Grouping: {property}. Change grouping through native Bases controls. These settings do not rewrite native sources, filters or sort.'
+    mode: Workflow mode
+    mode-unconfigured: Not configured
+    mode-local: Local property stages
+    mode-jira: Jira workflow with confirmed bindings
+    unlisted-policy: Unlisted notes
+    unlisted-column: Show in one Unlisted column
+    unlisted-hidden: Hide with an inspectable count
+    review-bindings: Review Jira bindings
+    binding-help: Find a note, choose its connection, then Confirm. Changes are saved only with Apply. Matching keys and links never bind notes automatically.
+    bind-note: 'Confirm Jira binding for {path}'
+    connection-for-note: 'Jira connection for {path}'
+    choose-connection: Choose connection
+    hidden-notes: 'Hidden notes ({count})'
+    column-name: Column name
+    represented-values: Represented values
+    new-value: New value
+    value-type: Value type
+    type-string: Text
+    type-number: Number
+    type-boolean: Boolean (true/false)
+    add-value: Add value
+    invalid-value: Enter a non-empty unique value of the selected type. Empty grouping belongs to No value.
+    add-column: Add column
+    new-column: New column
+    up: Move up
+    down: Move down
+    remove: Remove
+    apply: Apply
+    cancel: Cancel
+columns: Columns
+missing-key: Missing issue key — read-only
+read-only: Read-only board
+unlisted: Unlisted
+no-value: No value
+empty-column: No cards
+collapse: Collapse
+expand: Expand
+invalid-config: Invalid board configuration. Cards remain visible; editing is disabled. Fix jiraKanban in the Base file to continue.
+future-schema: This board uses a newer configuration version. Upgrade Jira Issue Manager; editing is disabled.
+legacy-group-order: Legacy groupOrder was reset to prevent hidden cards. Waiting for complete query results.
+save-error: Could not save or read the board configuration. Check the Base file and try again.
+column-error: Could not save columns. Use unique values and IDs, a nonempty value, and a valid property. Check that the Base file is writable.
+fallback-explanation: Unlisted and No value always remain accessible. Collapsing a column keeps its header and card count.
+group-property: Group by property
+apply-group: Apply grouping
+column-value: Value
+column-label: Label
+value-type: Value type
+types:
+    string: Text
+    number: Number
+    boolean: Boolean
+save: Save
+up: Move up
+down: Move down
+remove: Remove column
+add-column: Add empty column
+close: Close
+create-title: Create Jira Kanban board
+base-name: Base name
+base-folder: Base location (existing folder; blank for vault root)
+source-folder: Source folder (blank for all notes)
+default-name: Jira board
+initial-columns: Initial columns (one text value per line)
+initial-columns-help: Leave blank to discover local values. Add empty workflow columns here or edit typed values using Columns after creation.
+connection: Bind source notes to a connection (optional)
+unbound: Leave connection ownership unresolved
+use-tags: Use tags for labels
+create: Create board
+create-error: Could not create the board. Check the name, existing folders, unique columns, property roles and vault write access.
+roles:
+    key: Issue key property
+    summary: Summary property
+    status: Status property
+    parent: Parent key property
+    assignee: Assignee property
+    type: Issue type property
+    labels: Labels property (labels or tags)
+capability:
+    waiting: Board creation is unavailable until the workspace is ready.
+    unsupported: Board creation is unavailable. Upgrade Obsidian to a version with the Bases API, enable Bases, then reload Jira Issue Manager.
+    disabled: Board creation is unavailable because Bases did not accept the view. Enable Bases in core plugins, then reload Jira Issue Manager.
+    failed: Board creation is unavailable because view registration failed. Enable Bases, check your Obsidian version, then reload Jira Issue Manager.
+card-fields: Card properties
+parent-indicator: 'Parent: {key}'
+child-status: 'Status: {value}'
+parent-warnings:
+    missing-parent: Parent is outside this board
+    ambiguous-parent: Multiple notes match this parent
+    unresolved-parent: Parent account is unresolved
+    self-parent: An issue cannot be its own parent
+    cyclic-parent: Parent relation contains a cycle
+open-web-link: 'Open web link: {value}'
+open-note-link: 'Open note: {value}'
+move-to: Move to…
+move-unavailable: Moving cards is not available yet.
+auth:
+    missing-credentials: Configure credentials for this board's Jira connection.
+    session-expired: The Jira session expired. Sign in to this board's connection again.
+    authentication-failed: Authentication failed for this board's Jira connection.
+pending-sync: Pending synchronization
+refresh: Refresh
+checking: … Checking targets
+allowed: ✓ Allowed target
+blocked: ⊘ Unavailable target
+local-status-outdated: Local status is outdated. Sync this note from Jira or complete a verified status move to repair it.
+drag-handle: Drag issue to another column. Use Move to for keyboard access.
+move-title: Move {key} to…
+choose-action: Choose an action for {key} → {target}
+transition-action: Transition action {id}
+open-in-jira: Open in Jira
+move-success: Move synchronized with the note.
+move-no-op: The issue is already in this column.
+bindings-title: Connection and canonical field targets
+binding-file: Issue note
+binding-connection: Jira connection/account
+bind-note: Bind this note to the selected account
+binding-error: Could not save the binding. Check the current key, note, property and account.
+target-column: Column to bind
+assignee-query: Assignee search (for assignee grouping)
+assignee-identity: Assignee identity format
+cloud-identity: Cloud account ID
+server-identity: Server username/key
+load-targets: Load supported Jira targets for this note
+no-targets: No supported targets. Check the field mapping, Jira metadata or assignee search.
+move-http: Jira returned HTTP {status}. {detail}
+move-reasons:
+    transition-input-changed: The transition fields changed. Reopen the transition and review the current fields before sending.
+    creation-readback-mismatch: The supplied issue does not match the recorded project/type. The record was retained and no local binding was made.
+    creation-journal-unavailable: The creation journal could not be safely read or persisted. No new creation is authorized.
+    creation-already-pending: This board has an unresolved creation. Check the existing issue before creating another.
+    creation-metadata-changed: Jira creation metadata changed. Reopen the form and review the current fields.
+    creation-required-field: Fill in every required Jira field, including required fields hidden by the search.
+    creation-invalid-field: A Jira field value is invalid or no longer offered by the current metadata.
+    creation-unsupported-field: A required field type is unsupported. Create the issue in Jira instead.
+    creation-initial-status-required: A reviewed project/type initial-status policy and matching column are required.
+    creation-initial-status-mismatch: Jira created the issue in a different status. It was not transitioned or placed in the requested column.
+    creation-binding-unconfirmed: The Jira issue exists, but local creation or binding is not fully confirmed. Do not repeat the POST.
+    creation-source-unsupported: This Base's filters do not allow adding cards here. If the source lists only existing files, new notes cannot appear in it. Choose a folder-based source in the Base filters to include new notes. No filters were changed.
+    creation-folder-outside-source: The destination folder is outside this Base's source. Choose a compatible creation folder in Board settings, or explicitly change the Base filters. Nothing was created; the filters were not changed.
+    creation-source-changed: The board, source, defaults or permissions changed. Reopen the creation form.
+    creation-folder-missing: The destination folder does not exist. Choose an existing folder inside the source.
+    creation-path-exists: A note already exists at this path. Choose another name; nothing was overwritten.
+    creation-template-missing: The creation template is missing or is not a Markdown file.
+    creation-template-unsupported: The creation template cannot be used safely. Check its frontmatter, Jira markers and time-tracker blocks, or choose a different template in the creation settings. No existing note was overwritten.
+    creation-open-failed: Could not open Jira in the browser. Check that the same Jira connection is still available and try again.
+    creation-title-required: Enter a note name.
+    creation-value-required: Choose one of the values represented by this column.
+    creation-failed: The note could not be created. Check the destination before retrying.
+    board-save-unconfirmed: Board placement was not confirmed. Refresh the saved board before another placement change.
+    property-ownership-changed: Reservations changed while this dialog was open. Reopen it to review the current effect before confirming.
+    local-operation-failed: The local operation failed. No Jira request was sent.
+    local-origin-changed: The saved Base or its native source changed. Reopen the view before trying again.
+    local-source-changed: The view, source or local value changed after capture. Start a new move from the current card.
+    local-target-read-only: This destination must represent exactly one nonempty scalar value. Clearing to No value is not supported.
+    local-target-ambiguous: The target value belongs to more than one column. Resolve the duplicate membership first.
+    local-value-unsupported: This local property is not a supported scalar.
+    local-verification-required: A local write is unconfirmed. Refresh the local value before moving, renaming, duplicating or deleting this note.
+    local-verification-capacity: Resolve existing unconfirmed local writes before starting another move.
+    local-operation-busy: A local write is already running. Wait for its result.
+    local-service-disposed: The plugin or originating view is no longer active.
+    board-mode-required: Choose and save an explicit board mode first.
+    local-status-changed: The local status changed during the request. It was not overwritten.
+    status-repair-unconfirmed: The local status may have been updated, but clearing its warning could not be verified. Inspect the note before retrying.
+    v2-moves-not-ready: Moving cards is not available on this board.
+    local-stage-registry-unavailable: Local-only property ownership data is unreadable or unsupported. Writes are blocked; preserve and repair the saved registry before continuing.
+    property-reserved-local: This property is reserved for local stages. Release its reservation explicitly before using it for Jira writes or repairs.
+    property-mapping-conflict: This property has a Jira mapping or a local-stage reservation. Resolve the conflict before applying changes.
+    property-pending-conflict: A pending Jira operation may repair this property. Complete its recovery before reserving or changing it locally.
+    local-property-not-owned: This saved view does not own a durable reservation for the local-stage property.
+    ownership-disposed: The plugin is unloading. Reopen it before writing.
+    mutation-transport-unavailable: Moving issues from this board is available in desktop Obsidian. You can still view the board and refresh notes on this device.
+    field-read-only: This grouping field is read-only. Use a supported bidirectional frontmatter mapping.
+    field-not-clearable: Jira does not allow clearing this field.
+    invalid-local-value: This local value cannot be sent to Jira.
+    mapping-failed: Field conversion failed. Check the field mapping.
+    mapping-unavailable: Configure a supported field mapping first.
+    note-missing-or-reused: The original note is missing or has been replaced. Restore the original note.
+    source-membership-changed: The original Base/view membership could not be verified. Open the originating board and check its source filters.
+    note-key-or-roles-changed: The note key or field roles changed. Check the original note and board configuration.
+    mapping-changed: The mapping changed. Restore the original mapping before refreshing.
+    note-connection-changed: The note connection changed. Check its explicit binding.
+    note-not-jira-bound: This note has no confirmed Jira binding and was not synchronized.
+    not-a-board-member: This note is not a verified member of the board.
+    invalid-write-properties: The requested note properties cannot be safely written.
+    persisted-value-mismatch: The saved note does not match Jira. Check write access and refresh.
+    frontmatter-unavailable: Could not read note properties. Check the note frontmatter.
+    unsupported-kanban-store: Saved board recovery data is invalid or from a newer version. Moves are disabled.
+    invalid-pending-entry: Recovery data could not be validated. The move was blocked.
+    issue-already-pending: This issue is pending synchronization. Refresh it before moving again.
+    invalid-status-diagnostic: Could not validate the saved status warning.
+    pending-identity-changed: The original issue identity changed. Check the note, account and binding.
+    canonical-status-unavailable: Jira did not return a usable current status. Refresh when Jira is available.
+    kanban-persistence-failed: Could not save recovery state. Check plugin data write access.
+    stale-source: The board changed during the move. Choose the target again.
+    invalid-move-request: The move request could not be validated.
+    invalid-target-column: This column cannot be used as a move target.
+    issue-busy: An operation for this issue is still running. Wait for it to finish.
+    transition-unavailable: Jira does not currently offer a transition to this status.
+    ambiguous-status: Several Jira statuses match. Bind a canonical status ID in Columns.
+    action-choice-required: Choose the Jira transition action explicitly.
+    invalid-field-target: This target is not valid for the current Jira field. Check its canonical binding.
+    ambiguous-field-target: Several field targets match. Keep one canonical binding.
+    outdated-status-persistence-failed: Could not save the outdated-status warning. The move was blocked.
+    connection-unavailable: The bound Jira connection is unavailable. Restore or explicitly rebind it.
+    connection-changed: The Jira connection changed during this operation. Check the account and URL.
+    invalid-connection-url: The configured Jira URL is invalid.
+    invalid-issue-identity: The issue key is invalid or missing.
+    invalid-binding: The note binding no longer matches its key. Bind it again in Columns.
+    ambiguous-connection: Choose this note’s Jira account explicitly in Columns.
+    conflicting-provenance: The note links identify conflicting Jira sources. Check them or bind an account explicitly.
+    duplicate-scoped-issue: Multiple notes share this issue key and connection. Resolve the duplicate before moving.
+    unknown-transition-input: Jira did not describe the required transition inputs. Open the issue in Jira.
+    ambiguous-action: The transition actions are ambiguous. Open the issue in Jira.
+    kanban-operation-failed: The operation could not be completed. Check the connection and note, then refresh.
+    dispatching: The move was saved before sending; its outcome is not yet verified. Refresh to read Jira’s current state.
+    outcome-unknown: Jira may have applied the move. Refresh to read its current state; the move will not be replayed.
+    local-sync-failed: Jira confirmed the move, but local synchronization is incomplete. Check note write access and refresh.
+    required-input: 'This transition requires input in Jira: {detail}. Open the issue in Jira.'
+    request-rejected: 'Jira rejected the request: {detail}'
+    request-failed: The Jira request failed. Refresh to check its current state.
+    transport-failed: Jira could not be reached. If the move was sent, its outcome remains unknown. Refresh when the connection is restored.
+    transport-uncertain: Jira could not be reached. If the move was sent, its outcome remains unknown. Refresh when the connection is restored.
+    jira-unavailable: Jira could not be reached. If the move was sent, its outcome remains unknown. Refresh when the connection is restored.
+    jira-rejected: 'Jira rejected the request: {detail}'
+    invalid-request-path: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-request-origin: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-issue-key: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-jira-metadata: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-read-fields: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-user-query: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+    invalid-transition-id: The Jira request or metadata could not be safely validated. Check the connection and configuration.
+move-updating: The note is synchronized. Waiting for the board to display the saved value…
+quick-create:
+    action: Create Jira Kanban
+    unavailable: Jira Kanban requires the Bases core plugin and a supported Obsidian version.
+    busy: A board is already being created.
+    folder-unavailable: The selected folder is no longer available.
+    open-failed: 'The board was created at {path}, but could not be opened. Open that file instead of creating it again.'
+    failed: 'Could not finish creating the board: {reason}'
+    unknown-error: Unknown error

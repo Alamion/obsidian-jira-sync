@@ -1,0 +1,288 @@
+/* Owner: dialogs. See src/styles/README.md for callers and cascade. */
+
+.jira-kanban-columns label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 8px 0;
+}
+
+.jira-kanban-columns input {
+	width: 100%;
+	min-height: 36px;
+}
+
+.jira-kanban-create-modal {
+	width: min(720px, 90vw);
+}
+.jira-kanban-move button,
+.jira-kanban-move a,
+.jira-kanban-columns select {
+	min-width: 44px;
+	min-height: 44px;
+}
+.jira-kanban-move a {
+	display: inline-flex;
+	align-items: center;
+}
+.jira-kanban-move-target {
+	padding: 8px 0;
+}
+.jira-kanban-move-target[data-permission='checking'] {
+	border-bottom: 1px dashed var(--text-muted);
+}
+.jira-kanban-move-target[data-permission='blocked'] {
+	border-bottom: 1px dotted var(--text-muted);
+}
+.jira-kanban-inspector-footer .setting-item:not(:has(.setting-item-info > *)) .setting-item-info {
+	display: none;
+}
+.jira-kanban-inspector-footer .setting-item-control {
+	gap: 8px;
+}
+.modal.jira-kanban-inspector-modal {
+	width: min(720px, calc(100vw - 32px));
+	height: min(760px, calc(100dvh - 48px));
+	max-height: calc(100dvh - 48px);
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+.modal.jira-kanban-inspector-modal.is-compact {
+	width: min(560px, calc(100vw - 32px));
+	height: auto;
+}
+.jira-kanban-local-move-modal .jira-kanban-inspector-list {
+	max-height: min(440px, 50dvh);
+}
+.jira-kanban-local-move-modal .jira-kanban-move .jira-kanban-move-target {
+	padding: 0;
+	border: 0;
+}
+.jira-kanban-local-move-modal .jira-kanban-move-note-title {
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+	margin-bottom: 2px;
+}
+.jira-kanban-local-move-modal .jira-kanban-move-note-path {
+	font-size: var(--font-smallest);
+	margin-bottom: 12px;
+}
+.jira-kanban-local-move-modal button.jira-kanban-inspector-note.jira-kanban-move-choice {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 18px;
+	column-gap: 12px;
+	padding: 12px 8px;
+}
+.jira-kanban-move-choice > .jira-kanban-inspector-note-title,
+.jira-kanban-move-choice > .jira-kanban-inspector-note-detail {
+	grid-column: 1;
+}
+.jira-kanban-move-choice-icon {
+	grid-column: 2;
+	grid-row: 1 / span 2;
+	align-self: center;
+	display: flex;
+	color: var(--text-muted);
+}
+.jira-kanban-move-choice-icon svg {
+	width: 16px;
+	height: 16px;
+}
+.jira-kanban-local-move-modal button.jira-kanban-move-choice:disabled {
+	opacity: 1;
+	cursor: default;
+	color: var(--text-muted);
+	background: transparent;
+}
+.jira-kanban-local-property-modal .modal-title,
+.jira-kanban-jira-move-modal .modal-title {
+	padding-inline-end: 28px;
+	overflow-wrap: anywhere;
+}
+.jira-kanban-inspector-modal .modal-header {
+	flex: 0 0 auto;
+}
+.jira-kanban-inspector-modal .modal-content {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+}
+.jira-kanban-inspector-controls,
+.jira-kanban-inspector-footer {
+	flex: 0 0 auto;
+	min-width: 0;
+}
+.jira-kanban-inspector-controls > p {
+	margin: 0 0 8px;
+	color: var(--text-muted);
+	font-size: var(--font-small);
+	overflow-wrap: anywhere;
+}
+.jira-kanban-inspector-list {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+	border-block: 1px solid var(--background-modifier-border);
+}
+.jira-kanban-inspector .setting-item {
+	gap: 8px;
+	padding-block: 10px;
+}
+.jira-kanban-inspector [hidden] {
+	display: none !important;
+}
+.jira-kanban-inspector .setting-item-info {
+	min-width: 0;
+}
+.jira-kanban-inspector :is(.setting-item-name, .setting-item-description) {
+	overflow-wrap: anywhere;
+}
+.jira-kanban-inspector .setting-item-control {
+	min-width: 0;
+	flex-shrink: 0;
+}
+.jira-kanban-inspector-controls :is(select, input) {
+	max-width: 100%;
+	min-width: 0;
+}
+.jira-kanban-inspector-footer {
+	padding-top: 10px;
+}
+.jira-kanban-inspector-footer .setting-item {
+	border: 0;
+	padding-bottom: 0;
+}
+.jira-kanban-inspector-footer .setting-item-control {
+	max-width: 100%;
+	flex-wrap: wrap;
+}
+.jira-kanban-inspector-footer .jira-kanban-layout-message:empty {
+	display: none;
+}
+.jira-kanban-jira-move-modal .jira-kanban-inspector-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.jira-kanban-jira-move-modal .jira-kanban-inspector-footer .setting-item {
+	order: 1;
+	padding: 0;
+	margin: 0;
+}
+.jira-kanban-jira-move-modal .jira-kanban-inspector-footer a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+.modal.jira-kanban-status-refresh-modal {
+	width: min(560px, calc(100vw - 32px));
+	height: min(640px, calc(100dvh - 48px));
+}
+.modal.jira-kanban-status-refresh-modal.is-confirming {
+	height: auto;
+}
+.jira-kanban-status-refresh .jira-kanban-inspector-controls > p {
+	color: var(--text-normal);
+	font-size: var(--font-text-size);
+	margin-bottom: 12px;
+}
+.jira-kanban-status-refresh .setting-item-description {
+	line-height: 1.5;
+}
+.jira-kanban-status-refresh .jira-kanban-inspector-list {
+	padding-block: var(--size-4-3);
+}
+.jira-kanban-status-refresh .jira-kanban-inspector-controls {
+	padding-bottom: var(--size-4-3);
+}
+.modal.jira-kanban-status-refresh-modal .jira-kanban-status-refresh .jira-kanban-inspector-list > .setting-item {
+	border-top: 0;
+}
+.modal.jira-kanban-status-refresh-modal
+	.jira-kanban-status-refresh
+	.jira-kanban-inspector-list
+	> .setting-item:not([hidden])
+	~ .setting-item {
+	border-top: 1px solid var(--background-modifier-border);
+}
+.jira-kanban-status-refresh .setting-item:not(:has(.setting-item-control > *)) .setting-item-control {
+	display: none;
+}
+.jira-kanban-status-refresh-caution {
+	color: var(--text-muted);
+	font-size: var(--font-smallest);
+	line-height: 1.5;
+	padding: 10px 12px;
+	margin: 12px 0;
+	border-left: 2px solid var(--text-warning);
+	background: var(--background-secondary);
+}
+.jira-kanban-inspector button.jira-kanban-inspector-note {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 3px;
+	width: 100%;
+	height: auto;
+	min-height: 44px;
+	margin: 0;
+	padding: 12px 8px;
+	text-align: start;
+	white-space: normal;
+	color: var(--text-normal);
+	background: transparent;
+	box-shadow: none;
+	border: 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+	border-radius: 0;
+	font-size: var(--font-text-size);
+	line-height: 1.4;
+	cursor: pointer;
+}
+.jira-kanban-inspector button.jira-kanban-inspector-note:not(:disabled):hover {
+	background: var(--background-modifier-hover);
+}
+.jira-kanban-inspector button.jira-kanban-inspector-note:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: -2px;
+	background: var(--background-modifier-hover);
+}
+.jira-kanban-inspector-note > span {
+	overflow-wrap: anywhere;
+}
+.jira-kanban-inspector-note-title {
+	font-weight: var(--font-medium);
+}
+.jira-kanban-inspector-note-path,
+.jira-kanban-inspector-note-meta,
+.jira-kanban-inspector-note-detail {
+	color: var(--text-muted);
+	font-size: var(--font-smallest);
+}
+@media (max-width: 600px) {
+	.jira-kanban-creation-form .setting-item {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 6px;
+	}
+	.jira-kanban-inspector-controls .setting-item {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 6px;
+	}
+	.jira-kanban-inspector-controls :is(.setting-item-info, .setting-item-control, .search-input-container) {
+		width: 100%;
+		margin: 0;
+	}
+	.jira-kanban-inspector-controls :is(input, select) {
+		width: 100%;
+	}
+}

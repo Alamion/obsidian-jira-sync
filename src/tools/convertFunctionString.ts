@@ -2,7 +2,12 @@ import { Notice } from 'obsidian';
 import { JiraIssue } from '../interfaces';
 import { parse } from 'acorn';
 import { debugLog } from './debugLogging';
-import { FieldMapping, FROM_JIRA_PARAMS, TO_JIRA_PARAMS } from '../default/obsidianJiraFieldsMapping';
+import {
+	builtinMappingIdentity,
+	FieldMapping,
+	FROM_JIRA_PARAMS,
+	TO_JIRA_PARAMS,
+} from '../default/obsidianJiraFieldsMapping';
 import { defaultIssue } from '../default/defaultIssue';
 import { jiraToMarkdown, markdownToJira } from './markdownHtml';
 import { markdownToAdf, adfToMarkdown } from './markdownToAdf';
@@ -27,6 +32,16 @@ const SAFE_GLOBALS = {
 	Array: Array,
 	Object: Object,
 };
+const compiledSources = new WeakMap<object, { expression: string; type: 'toJira' | 'fromJira' }>();
+
+/** The executable body is closed over by wrappers; wrapper.toString() cannot identify it. */
+export function mappingFunctionIdentity(fn: ((...args: never[]) => unknown) | undefined): string | undefined {
+	if (!fn) return undefined;
+	const source = compiledSources.get(fn);
+	return source
+		? JSON.stringify(['compiled-mapping-v2', source.type, source.expression])
+		: (builtinMappingIdentity(fn) ?? fn.toString());
+}
 
 export function validateFunctionStringBrowser(
 	fnString: string,
@@ -41,11 +56,6 @@ export function validateFunctionStringBrowser(
 				errorMessage: `Syntax error: ${(error as Error).message}`,
 			});
 		}
-
-		const iframe = document.createElement('iframe');
-		iframe.style.display = 'none';
-		document.body.appendChild(iframe);
-		const iframeWindow = iframe.contentWindow as Window;
 
 		try {
 			let testFnString = fnString;
@@ -87,7 +97,7 @@ export function validateFunctionStringBrowser(
 				'encodeURIComponent',
 			];
 			safeBuiltIns.forEach((key) => {
-				context[key] = (iframeWindow as any)[key];
+				context[key] = (globalThis as any)[key];
 			});
 
 			const testArgs = approved_vars.map((varName) => {
@@ -111,8 +121,6 @@ export function validateFunctionStringBrowser(
 				isValid: false,
 				errorMessage: `Runtime error: ${(error as Error).message}`,
 			});
-		} finally {
-			document.body.removeChild(iframe);
 		}
 	});
 }
@@ -177,7 +185,9 @@ export async function safeStringToFunction(
 ): Promise<((...args: any[]) => any) | null> {
 	try {
 		if (exprString.trim().length === 0) {
-			return () => null;
+			const empty = () => null;
+			compiledSources.set(empty, { expression: '', type });
+			return empty;
 		}
 		if (extraValidate) {
 			const validation = await validateFunctionString(
@@ -217,46 +227,22 @@ export async function safeStringToFunction(
 			Object,
 		};
 
-		if (type === 'toJira') {
-			return function (value: any, api_version?: '2' | '3') {
-				const fn = new Function(
-					...TO_JIRA_PARAMS,
-					'context',
-					`
-                    with (context) {
-						try {
-						    ${body}
-						} catch (e) {
-						    console.error("Error in toJira function:", e);
-						    return null;
-						}
+		const fn = new Function(
+			...(type === 'toJira' ? TO_JIRA_PARAMS : FROM_JIRA_PARAMS),
+			'context',
+			`with (context) { ${body} }`,
+		);
+		// Trusted configured JS, compiled once. Callers decide strict vs legacy error handling.
+		const callable =
+			type === 'toJira'
+				? function (value: any, api_version?: '2' | '3') {
+						return fn.call(context, value, api_version, context);
 					}
-                `,
-				);
-
-				return fn.call(context, value, api_version, context);
-			};
-		} else {
-			// fromJira
-			return function (issue: JiraIssue, api_version?: '2' | '3', data_source?: Record<string, any>) {
-				const fn = new Function(
-					...FROM_JIRA_PARAMS,
-					'context',
-					`
-                    with (context) {
-						try {
-							${body}
-						} catch (e) {
-							console.error("Error in fromJira function:", e);
-							return null;
-						}
-                    }
-                `,
-				);
-
-				return fn.call(context, issue, api_version, data_source, context);
-			};
-		}
+				: function (issue: JiraIssue, api_version?: '2' | '3', data_source?: Record<string, any>) {
+						return fn.call(context, issue, api_version, data_source, context);
+					};
+		compiledSources.set(callable, { expression: exprString, type });
+		return callable;
 	} catch (error) {
 		console.error('Failed to parse function:', error);
 		new Notice(`Failed to create function: ${(error as Error).message}`);
@@ -265,6 +251,8 @@ export async function safeStringToFunction(
 }
 
 export function jiraFunctionToString(fn: (...args: any[]) => any, isFromJira: boolean = false): string {
+	const compiled = compiledSources.get(fn);
+	if (compiled?.type === (isFromJira ? 'fromJira' : 'toJira')) return compiled.expression;
 	const baseStr = functionToExpressionString(fn);
 
 	if (!baseStr) return baseStr;
@@ -297,7 +285,7 @@ export function jiraFunctionToString(fn: (...args: any[]) => any, isFromJira: bo
 export function functionToExpressionString(fn: (...args: any[]) => any): string {
 	try {
 		const fnStr = fn.toString().trim();
-		if (fnStr.contains('\n')) {
+		if (fnStr.includes('\n')) {
 			// return everything for multiline funcs
 			return fnStr
 				.split('\n')

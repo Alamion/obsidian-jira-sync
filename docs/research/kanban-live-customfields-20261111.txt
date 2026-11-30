@@ -1,0 +1,126 @@
+Kanban US3: created real custom fields and positive acceptance, 2026-11-11
+
+Result
+------
+38/38 checks passed through the real production plugin in isolated Obsidian
+1.10.3. Six real fields were created and configured, three on each test stand.
+18 real one-field PUTs were independently corroborated by exactly 18 field-change
+history items. No production code or bundle changes were required.
+This supersedes the missing positive-live-customfield fixture limitation in
+kanban-live-jira-20261111.txt; it does not expand mobile mutation support.
+
+Created configuration retained for reuse
+---------------------------------------
+Owner explicitly authorized creating the needed custom fields on both fully
+disposable test stands. Field names are:
+- Kanban Smoke text 20261111 (single-line text / textfield)
+- Kanban Smoke number 20261111 (number / float)
+- Kanban Smoke option 20261111 (single choice / select), Alpha and Beta options
+
+Jira Server 8.20.9 REST v2, project TEAMTEST (11000), Task (10100):
+- text: customfield_11309
+- number: customfield_11310
+- option: customfield_11311; Alpha 10301, Beta 10302
+- existing Task screen 11100 / tab 11200; only the new fields were added
+- the creation request restricts these fields to TEAMTEST / Task
+- exercised existing disposable issue TEAMTEST-5
+
+Atlassian Cloud REST v3, new company-managed project KBSMOKE (10001), Task (10006):
+- text: customfield_10046; scoped context 10152
+- number: customfield_10047; scoped context 10153
+- option: customfield_10048; scoped context 10154; Alpha 10022, Beta 10023
+- project Task screen 10005 / tab 10008; only the new fields were added
+- exercised newly created disposable issue KBSMOKE-1
+- scoped contexts restrict positive acceptance to KBSMOKE / Task
+
+SCRUM is team-managed. Its synthetic screen was listed by GET /screens but
+GET /screens/10003/tabs returned 400, and creation of a project-scoped field
+context for SCRUM returned 404. A field-association request returned 204 but did
+not expose the fields in SCRUM-5 editmeta. SCRUM was not converted or migrated.
+Instead a separate company-managed Kanban-template project was created for
+reliable screen/context configuration. Its original tasks/workflow were untouched
+in this follow-up. The new fields retain their automatically created global
+contexts as well as the dedicated KBSMOKE contexts; unused initial global select
+options Alpha/Beta (10020/10021) were not the IDs used by the tested scoped field.
+
+Server select configuration required the administrative endpoint
+POST /rest/globalconfig/1/customfieldoptions/customfield_11311/setOptions
+with options and issueContext {projectId:11000,issueTypeId:"10100"}.
+The older unscoped endpoint returned 400 without creating options. The scoped
+call returned 204; subsequent real issue editmeta confirmed exactly Alpha/Beta.
+Only this newly created, verified-empty select field was configured. This private
+administrative API is used only to provision the test stand; production Kanban
+does not depend on it. No existing field options or workflow schemas were replaced.
+
+Actual checks
+-------------
+One environment/bundle check, six cases per field, one final consistency check:
+1. Real editmeta exposes set, optional/clearable behavior and the expected schema.
+2. Canonical initial null agrees with the exact note and No value column.
+3. First value is sent through the native Kanban Move to dialog and scoped
+   production transport; payload contains only that customfield.
+4. Repeating the current column preserves note bytes, emits zero PUTs and adds
+   zero history items.
+5. Second value retains scalar type or uses the configured stable option ID.
+6. Explicit clear sends {fields:{customfield_ID:null}}, Jira returns null, the
+   local alias is removed, the card reaches No value, other properties/body remain.
+
+Text values: Alpha then Beta. Number values: numeric 0 then numeric 2.5 (never
+stringified). Select values: labels Alpha/Beta bound to current editmeta option
+IDs. Configured local aliases smoke_v2_text/number/option and
+smoke_v3_text/number/option use explicit field mappings and separate view configs.
+These mappings are needed because actual customfield IDs differ by connection.
+
+Every actual modification asserts one outgoing real production Node PUT with
+agent:false and status 204, strict TLS for Cloud HTTPS (not applicable to the
+owner-supplied HTTP Server URL), exact payload, canonical readback, matching note
+type/value/column, preserved unrelated note/Jira properties, preserved note body,
+and exactly one additional independently read Jira history item for that field.
+Final counts: 18 PUTs, 18 independent history events; six no-ops with no PUT/event.
+All six fields are null at the end, local aliases absent and persisted
+pendingKanbanSync/outdatedKanbanStatus entries empty. Fields/project/issue remain
+for review and future reuse; no automatic deletion was requested or performed.
+
+Evidence and exact checks
+-------------------------
+Final live command, exit 0, 38/38:
+node --check /tmp/jira-customfield-run.mjs && node /tmp/jira-customfield-run.mjs
+Report: /tmp/jira-live-us3-iiqdyS/customfield-report.json
+Screenshot: /tmp/jira-live-us3-iiqdyS/customfield-final.png
+Private provisioning/mapping IDs: /tmp/jira-customfields.json
+Private Cloud project provisioning ledger:
+/tmp/jira-customfield-cloud-project-requests.json
+Test scripts: /tmp/jira-customfield-{inventory,create,cloud-project,vault,run}.mjs
+The provisioning create script initially stopped on the team-managed tab API;
+cloud-project.mjs completes the separate company-managed setup. Its first attempt
+also exposed issueTypes rather than values in classic create metadata; both shapes
+are now handled. An intermediate local regexp edit failed node --check before any
+request; the syntax was corrected before administrative dispatch. Final live
+checks above passed without changing the plugin.
+
+Same tested production bundle SHA-256 as the preceding live run:
+978b0443b60a09010144b15ace81ba07d3421663721f3c7429107f11a4123a8a
+Secrets remain in ignored test-config.local.json and the private temporary vault;
+neither headers nor credentials appear in published reports. /tmp artifact root
+is mode 0700; settings/provisioning/report files are mode 0600. The separate
+Obsidian process/display are stopped after checks; the main instance is untouched.
+
+Limits
+------
+The Node observer delegates to the actual transport. Raw server/proxy access-log
+request counts remain unavailable, but per-field independent history deltas are
+asserted here. This follow-up covers normal customfield moves/no-op/clear; the
+preceding 27+11 live checks and 271 deterministic GUI checks retain their own
+restart/pending/transport scope. Team-managed custom-field layout remains outside
+this positive fixture; exact Obsidian 1.10.1 and iOS remain unverified.
+
+Official API references consulted for provisioning (not product-test evidence):
+https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-fields/
+https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-custom-field-contexts/
+https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-custom-field-options/
+https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/
+https://docs.atlassian.com/software/jira/docs/api/8.19.0/com/atlassian/jira/projectconfig/rest/global/CustomFieldOptionsResource.OptionsSettings.html
+https://developer.atlassian.com/server/jira/platform/jsw-10-jsm-6-all-breaking-changes/
+
+Repository changes in this follow-up are evidence documentation only. No version
+bumps, changelog edits, commits or Git remote writes were performed.

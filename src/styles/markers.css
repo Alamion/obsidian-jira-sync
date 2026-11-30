@@ -1,0 +1,9 @@
+/* Owner: markers. See src/styles/README.md for callers and cascade. */
+
+.jira-sync-hidden:not(.jira-sync-active) {
+	display: none;
+}
+
+.cm-inline-code:has(> .jira-sync-hidden) {
+	padding: 0 !important;
+}

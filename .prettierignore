@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+coverage/
+tmp/
+main.js
+src/localization/compiled/
+data.json
+tests/test-config.local.json
+*.log
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+docs/prototypes/kanban-v2/approved.sha256

@@ -1,10 +1,14 @@
-import { TFile } from 'obsidian';
+import { Notice, TFile } from 'obsidian';
 import JiraPlugin from '../main';
 import { IssueSearchModal } from '../modals';
 import { fetchIssue, validateSettings } from '../api';
 import { createOrUpdateIssueNote } from '../file_operations/getIssue';
 import { checkCommandCallback } from '../tools/checkCommandCallback';
 import { useTranslations } from '../localization/translator';
+import { captureRequestContext } from '../tools/kanbanConnection';
+import { captureRegularSyncFile, kanbanMappings, kanbanMappingSignature } from '../tools/mapObsidianJiraFields';
+import { canonicalStatus } from '../file_operations/kanbanMove';
+import type { RegularSyncEvidence } from '../interfaces/kanban';
 
 const t = useTranslations('commands.get_issue').t;
 
@@ -35,11 +39,46 @@ export function registerGetCurrentIssueCommand(plugin: JiraPlugin): void {
 
 function openIssueModal(plugin: JiraPlugin): void {
 	new IssueSearchModal(plugin.app, plugin, async (issueKey: string) => {
-		await fetchAndOpenIssue(plugin, null, issueKey);
+		try {
+			await fetchAndOpenIssue(plugin, null, issueKey);
+		} catch (error) {
+			new Notice('Error creating issue note: ' + (error instanceof Error ? error.message : 'Unknown error'));
+		}
 	}).open();
 }
 
 export async function fetchAndOpenIssue(plugin: JiraPlugin, file: TFile | null, issueKey: string): Promise<void> {
-	const issue = await fetchIssue(plugin, issueKey);
-	await createOrUpdateIssueNote(plugin, issue, file?.path);
+	const connection = plugin.getCurrentConnection();
+	const context = connection?.connectionId
+		? captureRequestContext(plugin.settings.connections, connection.connectionId)
+		: undefined;
+	let evidence: RegularSyncEvidence | undefined;
+	const statusProperties = Object.entries(kanbanMappings(plugin))
+		.filter(([property, mapping]) => (mapping.jiraFieldName ?? property) === 'status')
+		.map(([property]) => property);
+	if (
+		context &&
+		file &&
+		plugin.app.vault.getFileByPath(file.path) === file &&
+		statusProperties.length === 1 &&
+		plugin.app.metadataCache.getFileCache(file)?.frontmatter?.key === issueKey
+	) {
+		const statusProperty = statusProperties[0];
+		evidence = captureRegularSyncFile(
+			{
+				...context,
+				issueKey,
+				filePath: file.path,
+				fileCtime: file.stat.ctime,
+				statusProperty,
+				mappingSignature: kanbanMappingSignature(plugin, [statusProperty], context.apiVersion),
+			},
+			file,
+			context,
+		);
+	}
+	const issue = await fetchIssue(plugin, issueKey, context);
+	if (evidence && issue.key === issueKey)
+		evidence.canonicalStatus = canonicalStatus(issue.fields?.status) ?? undefined;
+	await createOrUpdateIssueNote(plugin, issue, file?.path, evidence, context);
 }
