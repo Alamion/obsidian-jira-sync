@@ -1,5 +1,27 @@
 # Publication documentation / Kanban showcase
 
+## Publication complete
+
+- Feature/release commit: **9154f40** on testing.
+- Merge into existing default **master**: **4495fdd**; annotated tag **1.8.0**
+  points to that merge. Master and tag pushed without force.
+- Verify plugin **46431883761**, Release Obsidian plugin **46431883591**:
+  both success. CI created the draft and its three runtime assets; every downloaded
+  hash matches the accepted local payload.
+- Published as Latest: https://github.com/Alamion/obsidian-jira-sync/releases/tag/1.8.0
+  at 2026-11-30T13:49:53Z. English release notes link both guides and embed the existing
+  running-timer Kanban screenshot, also attached as the fourth release asset.
+  Public raw image bytes and public versioned manifest download verified.
+- Once Obsidian closed, automatically installed the CI payload into dev/r-vision;
+  only manifest.json changed. All other 156/1038 vault files remain byte-identical.
+  Private backups recorded; no forced close/restart, note/settings or live Jira edits.
+- User-owned `specs/003-scheduled-jql-refresh/` remains untracked and unchanged,
+  excluded from the feature commit/merge/release.
+
+Evidence: `tmp/release-1.8.0-20261130/{ci-verify,ci-release,ci-artifact-verification,publication-verification,installation}.json`.
+This closeout updates documentation only on master after the immutable release tag;
+it does not move the tag or replace any published runtime asset.
+
 ## Authorized publication
 
 Maintainer authorizes committing the accepted work, merging into the existing

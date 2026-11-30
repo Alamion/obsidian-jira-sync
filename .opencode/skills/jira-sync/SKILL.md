@@ -151,11 +151,14 @@ as universal PAT requirements. The shallow documentation consistency checkpoint 
 in `specs/001-kanban-board/publication-docs-20261130.md`.
 The maintainer selected **1.8.0**: package/manifest and the new `versions.json`
 entry agree on 1.8.0 / minimum Obsidian 1.10.1. Historical 1.0.0 → 1.7.5 is preserved.
-This is an unpublished candidate; version selection does not authorize a tag/release.
+**1.8.0 is published**: https://github.com/Alamion/obsidian-jira-sync/releases/tag/1.8.0
+after explicit maintainer publication authorization. Tag points to merge 4495fdd;
+both CI workflows passed and downloaded runtime hashes match the accepted payload.
+Notes embed the fictional Kanban screenshot, also attached as the fourth asset.
 Verified payload: `tmp/release-1.8.0-20261130/artifacts`; record:
-`runtime-manifest.json` there in its parent. Main/CSS match the previously accepted
-candidate; only the manifest differs. Working-vault installation is blocked while
-Obsidian is open; resume automatically once closed, without asking permission again.
+`runtime-manifest.json` there in its parent. Once Obsidian closed, installed the CI
+payload into dev/r-vision: only manifest changed; all other 156/1038 files unchanged.
+Latest installation record: `tmp/release-1.8.0-20261130/installation.json`.
 Showcase generator: `tests/e2e/docs/kanban-showcase.mjs`, launched through
 `tests/e2e/run-docs-showcase.sh` using the existing isolated native infrastructure.
 It generates fictional explicitly bound Cloud-mode notes and a Base with board/table

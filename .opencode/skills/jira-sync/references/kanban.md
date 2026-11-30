@@ -1,5 +1,19 @@
 # Kanban/Bases: current implementation and reuse map
 
+## Published 1.8.0
+
+Maintainer accepted the final changed-only behavior and authorized publication.
+Release: https://github.com/Alamion/obsidian-jira-sync/releases/tag/1.8.0
+Tag commit 4495fdd merges testing into **master**. Verify plugin run 46431883761 and
+Release run 46431883591 succeeded; all three downloaded CI runtime hashes match the
+accepted 1.8.0 payload. Release notes include the fictional running-timer Kanban
+screenshot, also attached as an asset. Exact 1.10.1/physical mobile limits remain.
+After the initial open-app blocker cleared, installed only manifest.json into
+closed dev/r-vision; other 156/1038 vault files unchanged. Evidence/private backups:
+`tmp/release-1.8.0-20261130/installation.json`; publication verification:
+`publication-verification.json` in the same directory. No live Jira or app restart.
+Earlier candidate-only/not-published/pending-install entries below are historical.
+
 ## Refresh result discovery (2026-11-30; verified and installed)
 
 - Reopened 106-bound/326-unbound case: changed-only results now omit **all current
