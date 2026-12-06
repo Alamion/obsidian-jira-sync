@@ -2,6 +2,23 @@
 
 ## Publication authorization and execution
 
+**Published:** https://github.com/Alamion/obsidian-jira-sync/releases/tag/1.9.0
+at **2026-12-06T16:14:20Z**, stable/latest (not draft or prerelease).
+
+- Release commit: `20fca9c9f47d89caec101dc03c979c49abfb015b`, fast-forward pushed
+  to `master`; annotated tag `1.9.0` points to that commit.
+- Verify CI: https://github.com/Alamion/obsidian-jira-sync/actions/runs/47671558755
+  — success, including dependency audit.
+- Release CI: https://github.com/Alamion/obsidian-jira-sync/actions/runs/47671573270
+  — success; created a draft, not an unchecked public release.
+- Downloaded both CI review runtime and draft release assets. All three SHA-256
+  values match the clean/native-tested/installed payload before publication.
+  Local proof: `tmp/release-1.9.0-maintenance/ci-artifact-verification.json`.
+- Published through `gh release edit` with the reviewed English notes; verified
+  stable release state and uploaded main/manifest/CSS digests after publication.
+- Protected 003/005 and unrelated 001 edits remain outside commits and unchanged.
+  No live Jira operations or user-application restart.
+
 The maintainer subsequently explicitly authorized **commit, push and release**
 using git/gh on 2026-12-06. Earlier “not authorized” statements below describe
 the preparation checkpoint, not the current authority. Exclusions remain intact.

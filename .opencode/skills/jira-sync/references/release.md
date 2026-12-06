@@ -6,12 +6,17 @@ area references, not this workflow.
 
 ## Current authority and records
 
-- Published: **1.8.0**, tag at merge `4495fdd`. Historical publication:
+- Published: **1.9.0**, tag at `20fca9c`, 2026-12-06.
+  Release: https://github.com/Alamion/obsidian-jira-sync/releases/tag/1.9.0.
+  Both CI workflows passed; downloaded main/manifest/CSS matched the exact
+  clean/native-tested payload. Publication record:
+  `specs/004-kanban-sync-automation/release-preparation.md`.
+- Previous **1.8.0**, tag at merge `4495fdd`. Historical publication:
   `specs/001-kanban-board/publication-docs-20261130.md`.
-- Candidate: **1.9.0**, minimum Obsidian **1.10.1**, selected by maintainer.
+- Minimum Obsidian for **1.9.0**: **1.10.1**, selected by maintainer.
 - Current gate: `specs/004-kanban-sync-automation/release-preparation.md`;
   additional review: `specs/004-kanban-sync-automation/maintainability-review.md`;
-  draft notes: `specs/004-kanban-sync-automation/release-notes.md`.
+  release notes: `specs/004-kanban-sync-automation/release-notes.md`.
 - Preparation is not authorization for commit, merge, push, tag or publication.
   Earlier 1.8.0 consent is not blanket future consent.
 - On 2026-12-06 the maintainer explicitly authorized the 1.9.0 commit, push and
