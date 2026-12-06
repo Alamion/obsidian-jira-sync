@@ -23,25 +23,22 @@ inspect the actual owner and its callers before editing. General host convention
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | Cross-cutting change, code review, new feature placement                    | [Development map](references/development.md)                     |
 | Ordinary imports, cache identity, JQL transport, mapping receipts, worklogs | [Ordinary sync](references/ordinary-sync.md)                     |
+| Current mapping editor/test/sample behavior and safe extension points       | [Mapping authoring](references/mapping-authoring.md)             |
 | How Jira Kanban works; manual refresh and JQL addition                      | [Current Kanban architecture](references/kanban-architecture.md) |
-| Detailed card/routing/recovery contracts and historical pitfalls            | [Kanban reference](references/kanban.md)                         |
+| Detailed card/routing/recovery contracts and pitfalls                       | [Kanban reference](references/kanban.md)                         |
 | Folder rules, scheduling, background policy, cooldowns                      | [Automation](references/automation.md)                           |
 | Versioning, clean candidate, Git/CI, deployment                             | [Release workflow](references/release.md)                        |
 
-Load only affected sections of long references. Dated test counts and old
-“current/pending” headings are historical snapshots, not the current release gate.
+Load only affected references and inspect current callers before editing.
+Keep README, user guides and skills focused on current behavior and workflows.
+Specs own backlog, release notes, approvals, dated test counts and install history.
 
-## Current release boundary
+## Scope and authority
 
-- **1.8.0** is published; **1.9.0** is an unpublished candidate.
-- The maintainer accepted installed 004/006 behavior and selected 1.9.0.
-  The additional pre-commit maintainability pass is recorded in
-  `specs/004-kanban-sync-automation/maintainability-review.md`.
-- Current release gate: `specs/004-kanban-sync-automation/release-preparation.md`;
-  draft body: `specs/004-kanban-sync-automation/release-notes.md`.
-- Source changes after a candidate invalidate its artifact equivalence claim.
-  Preserve prior evidence and repeat affected checks before replacing the candidate.
-- No commit, merge, push, tag or publication is authorized by preparation alone.
+Read version/compatibility from `manifest.json`, `package.json` and `versions.json`.
+Use `specs/backlog-reconciliation.md` for current task routing, not stale checkbox
+counts in older plans. A task-review request does not authorize implementation.
+Preparation alone does not authorize Git remote writes or publication.
 
 ## Steps
 
@@ -130,12 +127,10 @@ git diff --check
 - Production disables debug logging; development diagnostics may include private
   notes/mappings. HTTP diagnostics must remain method/status-only. Never publish
   working notes, credentials, raw payloads or account URLs in test evidence.
-- Exact 1.10.1, physical mobile, OS sleep and successful post-fix live 150-task
-  refresh remain unverified. Preserve the original skipped live attempt.
-- 004/006 behavior/evidence:
-  `docs/testing/kanban-sync-automation-20261201.md`,
-  `docs/testing/jql-assisted-refresh-20261204.md`.
+- Exact minimum-host, physical-mobile, OS-sleep and live-workload acceptance require
+  their own evidence. Never relabel a skipped/failed live attempt after a code fix.
 - User guides: `docs/how_to_en.md`, `docs/how_to_ru.md`,
-  `docs/kanban_en.md`, `docs/kanban_ru.md`. Do not describe a candidate as published.
+  `docs/kanban_en.md`, `docs/kanban_ru.md`. Describe current capabilities and limits,
+  not version-by-version additions or historical release candidates.
 - Deployment to existing dev/r-vision is standing-authorized only for verified
   artifacts and closed Obsidian. Full safeguards: [release workflow](references/release.md).

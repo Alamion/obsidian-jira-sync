@@ -1,8 +1,8 @@
 The functionality of the plugin can be divided into several parts.
 
-For Kanban in 1.8.0+, see the [board setup and customization guide](kanban_en.md).
+For Kanban, see the [board setup and customization guide](kanban_en.md).
 
-Version **1.9.0** also provides **Add a card → Mode → Import
+Use **Add a card → Mode → Import
 from Jira** and **Settings → Jira Issue Manager → Folder refresh**. Import requires
 only an issue key with a preselected editable connection; it never creates an issue
 in Jira. Folder rules update existing proven Jira notes and subfolders only while
@@ -13,7 +13,6 @@ New rules are saved disabled after Apply. Review the calendar dates/device timez
 and enable explicitly. Local edits, open editors and uncertain identity are skipped;
 read the saved Details rather than repeatedly importing. See the [folder refresh
 and creation guide](kanban_en.md) for examples, catch-up, first-pull safety and limits.
-These additions are not part of the published 1.8.0 payload.
 
 ### Basic Functionality
 
@@ -121,7 +120,7 @@ Currently, the plugin provides the following commands:
 - `Update issue status in Jira` - allows updating a task's status by selecting one of the available options.
 - `Add comment to Jira` - allows adding a comment to the current task in Jira.
 - `Rebuild issue file cache from filesystem` - rebuilds note lookup hints while preserving verified ownership information.
-- `Create Jira Kanban` - creates a native Bases board (1.8.0+; requires Bases).
+- `Create Jira Kanban` - creates a native Bases board (requires Bases).
 
 ### Advanced Usage
 

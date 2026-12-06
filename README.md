@@ -14,6 +14,7 @@ A two-way Jira synchronization plugin for Obsidian. Templates, custom field mapp
 - **Multiple authentication methods** — Bearer Token (PAT), Basic Auth, or Session Cookie
 - **Multi-connection support** — work with multiple Jira instances
 - **JQL search and batch fetch** — find and pull in issues by query
+- **Scheduled folder refresh** — keep existing notes current and optionally import missing notes from explicit JQL queries. Simple or cron schedules run while Obsidian is open; new rules start disabled
 - **Inline comments** — add comments to Jira issues with text selection support
 
 ![demo_image.png](docs/images/demo_image.png)
@@ -22,7 +23,7 @@ A two-way Jira synchronization plugin for Obsidian. Templates, custom field mapp
 
 ## Kanban boards
 
-> Requires Jira Issue Manager 1.8.0 or later; unavailable in 1.7.5.
+> Requires Obsidian Bases. Minimum supported Obsidian: 1.10.1.
 
 Turn your issue notes into a working board inside **Obsidian Bases**, alongside a
 table view of the same notes.
@@ -36,17 +37,11 @@ _Real Obsidian screenshot with fictional Jira Cloud-mode notes; no live Jira dat
 - **Plan locally or act in Jira** — mix ordinary and linked notes, keep board-only placement separate from local-property edits and explicit Jira transitions.
 - **More than flat cards** — nested subtasks, manual ordering, search and filters, plus Start/Stop controls for existing Timekeep trackers.
 - **Multiple Jira connections, explicit control** — reviewed note/account bindings, workflow-aware actions and creation forms, manual refresh with an optional changed-only mode.
+- **One Add a card dialog** — create a local note, create a Jira issue or import an existing issue by key.
+- **Refresh on your terms** — remember refresh mode and optional JQL additions per table, with duplicate prevention and visible unbound-note warnings.
 
 Detailed setup, examples and safety limits: **[English](docs/kanban_en.md)** ·
 **[Русский](docs/kanban_ru.md)**.
-
-### New in 1.9.0
-
-Version 1.9.0 adds a unified local/create/import dialog,
-scheduled folder refresh with simple and cron editors, optional JQL imports,
-per-table refresh preferences and clearer unbound-note warnings.
-Schedules run only while Obsidian is running; new rules start disabled.
-See the guides above for duplicate prevention, local-edit protection and query limits.
 
 ## Quick start
 

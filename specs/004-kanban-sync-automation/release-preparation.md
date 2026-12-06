@@ -116,8 +116,9 @@ without staging. Minimum Obsidian remains 1.10.1; preserve compatibility history
       verification; use its current payload rather than the historical one above.
 - [x] Package local artifacts/checksums and record final evidence/limitations.
 - [x] After Obsidian closes, resume standing verified vault installation.
-- [ ] Maintainer explicitly authorizes commit/merge/push/tag/publication.
-- [ ] Authorized Git/CI/draft/download verification/publication (not authorized yet).
+- [x] Maintainer explicitly authorized commit/push/tag/publication; recorded above.
+- [x] Authorized Git/CI/draft/download verification/publication completed; published
+      1.9.0 state, commit and asset hashes are recorded above.
 
 **Checkpoint before additional review:** initial local 1.9.0 candidate was ready
 for release-note review and new publication authorization. No staging, commit, merge, remote write or release

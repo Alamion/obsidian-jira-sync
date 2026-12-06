@@ -1,5 +1,15 @@
 # Follow-up: drop lanes, creation defaults and native row spacing
 
+## Task reconciliation — 2026-12-06
+
+This follow-up's implementation/audit queue was subsequently completed for the
+accepted release scope. Audit/cleanup dispositions below are reconciled with
+`specs/001-kanban-board/pre-release-hardening.md`,
+`specs/001-kanban-board/legacy-path-cleanup.md` and the published release records.
+Use `specs/001-kanban-board/tasks.md` for current task-by-task remaining scope.
+Folder automation/JQL were delivered by 004/006; a separate per-view timer was
+not implemented. Do not equate that replacement with every detail of old 003.
+
 ## Working-vault follow-up — creation, field presentation and collapsed drops
 
 Maintainer accepts the proposed development cycle, then adds the refinements below.
@@ -336,8 +346,8 @@ Evidence: `tmp/kanban-v2/timekeep-followup-20261127/`; final tested bundle SHA-2
 `89be8b4d97953e6c6f2e7fee4ceb668f31d2ef45a06f20675da0992a0510a783`.
 The current installed lazy/bulk checkpoint supersedes this earlier review gate.
 
-This is the current checklist; earlier entries below are historical evidence, not
-additional approval gates or a replacement for this list.
+This checklist records the follow-up's completed work and replaced schedule design.
+Current incomplete original-scope gates are in `specs/001-kanban-board/tasks.md`.
 
 - [x] **Installed:** Ctrl/Cmd-click on the card title opens a new native tab; ordinary
       click remains in the current tab. Preserve keyboard activation and drag suppression.
@@ -364,7 +374,7 @@ additional approval gates or a replacement for this list.
       `… → Refresh statuses from Jira` is removed. Diagnostic status-only repair remains
       scoped, using the shared modal/service. Native menu/switch and full/diagnostic/
       incremental scenarios pass on both hosts; no settings or notes changed at deployment.
-- [ ] **MANDATORY BEFORE RELEASE — full post-release audit and cleanup:** first
+- [x] **Completed audit and cleanup for the accepted release scope:** first
       identify the actual last published release/tag/commit, then audit everything
       changed since it, including current uncommitted work, not only the latest feature.
       Cover architecture and functional overlap, repeated validation/request/state flows,
@@ -385,18 +395,23 @@ additional approval gates or a replacement for this list.
       **2026-11-29 update:** the audit itself is authorized and completed; report:
       `docs/testing/pre-release-audit-20261129.md`. The parent gate remains open for
       fixes/refactoring/final acceptance. Prioritized queue:
-    - [ ] A01/A02: compiled-mapping identity and explicit strict error propagation;
+    - [x] A01/A02: compiled-mapping identity and explicit strict error propagation;
           invalidate optimization baselines safely without rewriting/replaying journals.
-    - [ ] A03/A04: Cloud user contracts and shared Timekeep parsing for local copies.
-    - [ ] P01/Q02: JSON-only highlight import, patch vulnerable tooling and recheck.
-    - [ ] C01–C03: full CSS source organization, namespace isolation, scoped theme/
+    - [x] A03/A04: Cloud user contracts and shared Timekeep parsing for local copies.
+    - [x] P01/Q02: JSON-only highlight import, patch vulnerable tooling and recheck.
+    - [x] C01–C03: full CSS source organization, namespace isolation, scoped theme/
           motion/responsive cleanup; one generated release stylesheet and real-host visuals.
-    - [ ] P02/Q03/Q04: baseline persistence amplification, targeted ownership/compiler
+    - [x] P02/Q03/Q04: baseline persistence amplification, targeted ownership/compiler
           cleanup, verified dead-code/doc corrections; preserve supported V1/recovery paths.
-    - [ ] Q01: CI gates, platform/docs acceptance, approved reproducible version/snapshot;
+    - [x] Q01: CI gates, bounded platform/docs acceptance, approved reproducible version/snapshot;
           commit/push/tag/publication still require their separate authorizations.
-- [ ] **Explicitly later:** automatic board-refresh configuration; retain the separate
-      scheduled-JQL concept in `specs/003-scheduled-jql-refresh/concept.md`.
+- **Replaced schedule direction:** plugin-owned folder refresh/JQL delivered by
+  004/006. No independent per-board timer was added. Differences/deferred choices:
+  `specs/003-scheduled-jql-refresh/concept.md`.
+- Completion evidence: H00–H10/R01–R07 in the hardening/cleanup records and
+  `specs/001-kanban-board/publication-docs-20261130.md`; full original
+  performance/live/exact-minimum/physical gates remain explicit in T118/T121–T125,
+  not silently closed by this audit checklist.
 - [x] Installed: quick creation, configurable fields/tags/dates and overdue prefix,
       collapsed-column first-position drops, Timekeep 1.16.0/4.0.4 compatibility, manual
       all-synchronized-field board refresh without note creation or Jira mutations.

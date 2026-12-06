@@ -1,7 +1,7 @@
 # Kanban boards / Kanban-доски
 
-Requires Jira Issue Manager 1.8.0 or later; unavailable in 1.7.5.
-Требуется Jira Issue Manager 1.8.0 или новее; в версии 1.7.5 этих возможностей нет.
+Requires Obsidian Bases; minimum supported Obsidian: 1.10.1.
+Требуется Obsidian Bases; минимальная поддерживаемая версия Obsidian: 1.10.1.
 
 - **[English: setup, customization, Jira actions and compatibility](kanban_en.md)**
 - **[Русский: настройка, оформление, действия в Jira и ограничения](kanban_ru.md)**

@@ -4,7 +4,7 @@ Use before changing how the existing board works. This is the current
 implementation map, not a feature specification or release history.
 Cross-cutting owners/checks: [development](development.md);
 scheduled refresh: [automation](automation.md#current-scheduled-refresh-and-jql-flow);
-historical pitfalls: [Kanban reference](kanban.md).
+Detailed contracts and pitfalls: [Kanban reference](kanban.md).
 
 ## What the board is
 

@@ -11,8 +11,7 @@
 
 - `src/api/base.ts` debug logging is now method/status-only; other dev diagnostics
   can still contain private note/mapping data, so redact before sharing. Production
-  esbuild disables debug logging at build time. Historical audit findings:
-  `docs/testing/pre-release-audit-20261129.md`; current remediation/evidence:
+  esbuild disables debug logging at build time. Security decisions/evidence:
   `specs/001-kanban-board/pre-release-hardening.md`.
 
 ## Quick reference
@@ -29,6 +28,11 @@
 | View markers   | `` `jira-sync-section-*` ``, `` `jira-sync-line-*` ``, `` `jira-sync-inline-*` ``                              |
 
 ## Important patterns
+
+- **Current docs, historical specs**: README, user guides and project skills describe
+  the current product, owners, contracts and workflows, not “new in” versions or
+  chronological acceptance/install logs. Keep task/release history and dated
+  evidence checkpoints in `specs/`; link there when evidence is needed.
 
 - **UI reuse is mandatory**: reuse existing plugin styling/components whenever possible. Settings use `src/settings/CollapsibleSection.ts`, Obsidian `Setting` rows and existing native controls; do not introduce a parallel section/form design. Inspect existing settings before changing UI. Verify visual changes in actual Obsidian (expanded/collapsed, light/dark, narrow) rather than relying only on DOM assertions.
 

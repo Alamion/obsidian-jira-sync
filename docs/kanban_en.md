@@ -2,9 +2,7 @@
 
 [README](../README.md) · [Русский](kanban_ru.md) · [General plugin guide](how_to_en.md)
 
-> Requires Jira Issue Manager 1.8.0 or later; unavailable in 1.7.5.
-> Unified creation/import modes, unbound-note warnings, remembered refresh/JQL and
-> folder schedules below require **1.9.0 or later**.
+> Requires Obsidian Bases; minimum supported Obsidian: **1.10.1**.
 
 A board is a **view of Markdown notes in Obsidian Bases**, not a second issue database.
 Use it for Jira issues, ordinary notes or a mixture of both. Keep a table view of the
@@ -169,7 +167,7 @@ to the selected connection's workflow. They do not grant missing Jira permission
 Changing the plugin's currently selected connection must not reroute an already
 bound issue to another server.
 
-In 1.9.0, a Jira-key note without a valid, unambiguous binding has a
+A Jira-key note without a valid, unambiguous binding has a
 small broken-link warning. Activate it for an explanation; it does not grant move
 permission or choose an account. **Board settings → Board appearance → Show unbound
 Jira notes** is on by default and belongs to this view. Turning it off hides only
@@ -192,7 +190,7 @@ make an apparent destination unavailable.
 
 Use **Add a card** in a column:
 
-- In 1.9.0, **Mode** switches between **Local note** (initial mode),
+- **Mode** switches between **Local note** (initial mode),
   **New Jira issue and note** and **Import from Jira** in one window. Each panel
   retains its draft without submitting it. Unsupported modes explain why.
 - Create a local note without creating an issue.
@@ -231,8 +229,7 @@ existing mapped note properties and Jira-marked content. Unrelated text, reserve
 local properties and bindings are preserved. Review the scope: a pull can replace
 local edits in mapped fields. It does not create issues or submit Jira mutations.
 
-**Only changed in Jira** is optional. Published 1.8.0 starts it off on each
-invocation; 1.9.0 remembers the choice for each table,
+**Only changed in Jira** is optional. The choice is remembered for each table,
 including Cancel and app restart:
 
 - The first verified pull establishes baselines. Later runs search remote `updated`
@@ -246,8 +243,7 @@ including Cancel and app restart:
   changed-only result rows/counters, including current results after a compatibility
   recheck. Actual note changes, failures and other bound-note skips remain visible.
 - Built-in mapping identity is based on authored mapping/converter sources, not
-  minified function names, so unrelated builds no longer discard baseline evidence.
-  The first run after this compatibility fix may need to reverify older baselines;
+  minified function names. Incompatible baselines require a new verified pull;
   saved recovery journals are not rewritten or replayed.
 - Locally edited, unverified, changed-mapping or diagnostic-bearing notes still
   require guarded full fetches. Missing checkpoints can cause extra reads next time.
@@ -256,10 +252,10 @@ including Cancel and app restart:
 - Unsupported search fails safely; full refresh is the fallback. Custom-domain
   Cloud enhanced-search detection is not supported.
 
-Version 1.8.0 has no scheduled refresh. Version 1.9.0 adds independent folder
-rules below. Status-only repair remains in diagnostics, not a second general action.
+Folder rules below run independently of open boards. Status-only repair is
+available in diagnostics, not as a second general refresh action.
 
-### Add missing notes from JQL (1.9.0)
+### Add missing notes from JQL
 
 In the refresh dialog, optionally enable **Add missing notes from JQL**. Select
 an explicit connection for each query, use its saved preset or enter JQL, and
@@ -276,7 +272,7 @@ fails before importing a truncated subset. Results distinguish created notes.
 If creation was only partially confirmed, inspect the retained note before retrying.
 Changing a saved connection's account/server requires explicitly selecting it again.
 
-### Folder refresh (1.9.0)
+### Folder refresh
 
 Open **Settings → Jira Issue Manager → Folder refresh → Add folder rule**.
 Choose an existing vault-relative **Folder** using suggestions; explicitly clearing

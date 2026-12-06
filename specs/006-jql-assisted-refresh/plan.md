@@ -1,5 +1,14 @@
 # JQL-assisted refresh — working contract
 
+## Final status — 2026-12-06
+
+Completed, maintainer-accepted and published with 004 in **1.9.0**.
+Final source/native/CI/artifact/publication checkpoint:
+`specs/004-kanban-sync-automation/release-preparation.md`.
+The implementation sequence and earlier authorization boundaries below are
+historical; they do not reopen completed work or grant future publication rights.
+Current backlog routing: `specs/backlog-reconciliation.md`.
+
 ## Authorization and decisions (2026-12-04)
 
 The maintainer accepted the representative manual UI/scenario and authorized
@@ -45,7 +54,8 @@ rules, superseding 004's update-existing-only invariant only in this mode.
 
 ## Delivery and review points
 
-- [x] Preparation: persisted vault-local last Only changed choice (including Cancel);
+- [x] Preparation: persisted per-table Only changed choice (including Cancel),
+      with the former vault-local choice retained only as a read-only legacy fallback;
       absent preference defaults false; status-only legacy modal unaffected.
       Disclosure initially closed on each open, short count and action controls visible.
       Invalid/future preferences preserved; failed saves notify without false success.

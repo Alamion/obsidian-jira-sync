@@ -1,462 +1,222 @@
 ---
-description: 'Revised implementation tasks for configurable Kanban and Jira settings UX'
+description: 'Reconciled Kanban task register and remaining scope'
 ---
 
-# Tasks: Configurable Obsidian Kanban and Jira Settings UX
-
-**Current autonomous hardening queue (2026-11-29):**
-`specs/001-kanban-board/pre-release-hardening.md` owns H00–H10, audit remediation,
-verified source/artifact evidence and the final review boundary. The older handoff
-and task gates below are historical; later accepted follow-ups and standing safe
-dev/r-vision deployment supersede their earlier deployment/installation statements.
-**Current cleanup correction:** `specs/001-kanban-board/legacy-path-cleanup.md`
-owns path retirement and CSS ownership. Old spike/design-probe/migration tasks and
-commands below are historical; prototype review now uses
-`tests/e2e/run-prototype-review.sh`, while production checks use the board runner.
-
-**Revision**: 2026-11-12, branch `001-kanban-board`.
-
-**Current handoff / review point (2026-11-24):**
-`specs/001-kanban-board/interaction-review-20261124.md` → «Передача в новую сессию».
-It records current branch/worktree, uncommitted/untracked implementation, accepted decisions,
-852 units / 30 native checks, the live TEAMTEST-14 creation, remaining gates and the next
-complete acceptance scenario. Installed artifact hashes now match the new package while its
-state still says `ready / installed: false`; loaded working-host runtime and maintainer
-acceptance are unverified. Inspect that discrepancy before reloading/reapplying anything.
-Older per-phase checkpoints/checkmarks below are historical scope records, not an up-to-date
-feature inventory. Do not mass-close them from the latest bounded follow-up evidence.
-
-**Input**: `specs/001-kanban-board/spec.md`, `specs/001-kanban-board/plan.md`, `specs/001-kanban-board/research.md`, `specs/001-kanban-board/data-model.md`, all four contracts in `specs/001-kanban-board/contracts/`, and `specs/001-kanban-board/quickstart.md`.
-
-**Status**: Implementation started after explicit G1 approval on 2026-11-12. Existing code may be reused only after the revised contract and focused evidence pass. Legacy T001–T106/checkmarks are preserved in [tasks-legacy-20261111.md](tasks-legacy-20261111.md) and must not be interpreted as these task IDs. Historical implementation reports remain evidence for the earlier behavior, not completion of this revision.
-
-**Scope**: Queue generation was planning-only. The maintainer subsequently approved the prototype and continuing implementation; working-vault deployment, releases and neighboring-plugin edits remain outside that approval. The constitution remains an unratified template.
-
-## Format and execution rules
-
-- Every task uses `- [ ] Tnnn [P?] [USn?]`, concrete repository-relative paths, prerequisites where needed and a `Proof:` command. Story labels apply only to story phases. `[P]` means independent file ownership within one explicitly listed group, not permission to run every marked task simultaneously.
-- Commands are for future execution in an independent implementation checkout. New scripts/suites named below are deliverables of their tasks, not claimed to exist now. T004 establishes suite discovery before named `v2-*` commands are used. Existing unit test discovery uses `yarn test` with `RUN_INTEGRATION_TESTS=false`.
-- Write regression tests before the related implementation; retain red evidence, then require green evidence at the story checkpoint. A missing test file, unregistered suite, zero tests/assertions or swallowed error is not a passing proof. Syntax checks on a newly authored e2e file do not replace its later real-host execution.
-- Use `yarn` only. Production builds run in a disposable copy through `tests/e2e/run-isolated.sh` or an independent checkout, never the loaded development plugin directory. Preserve owned-process/loopback isolation; never drive the person's display or default Jira connection.
-- **G1 is a hard stop**: T010 records explicit maintainer approval before product UI implementation. Host probes and the non-production prototype are separate disposable artifacts. T008 and T009 independently gate Timekeep writes and mapping preview; failure stops that workstream for a decision, without blocking unrelated read-only board work or authorizing unsafe fallbacks.
-- Manual approval/hardware tasks require actual dated evidence, not a grep-created approval. Their commands check artifact integrity; only the maintainer/device observation proves the human/runtime condition. Unverified or failed gates remain unchecked.
-- Shared files (`src/main.ts`, `src/kanban/JiraKanbanView.ts`, `styles.css`, localization, manifests/lockfile and runner registration) have one writer at a time. No neighboring-plugin edits or integrated old-Kanban importer. Local-only property reservations explicitly disclose their plugin-wide sync scope.
-
-## Phase 1: Setup, realistic prototype and feasibility gates
-
-**Goal**: Establish a safe baseline, reusable fixtures and approval before touching product UI. Required setup for foundation is T001–T007 and T010; T008/T009 may continue independently until their dependent story begins.
-
-**Execution 2026-11-12**: T001–T007 evidence is recorded in `docs/testing/kanban-v2-preparation.md`; authorized live provisioning is a separate existing-V1 sandbox, not product V2 UI. T010 is approved in `docs/prototypes/kanban-v2/review.md`, with assets pinned by `docs/prototypes/kanban-v2/approved.sha256`. T008/T009 remain open. Initial foundation-slice evidence: `docs/testing/kanban-v2-config-slice.md`; V2 is not yet connected to runtime mutation paths.
-
-### G1 review revision — six maintainer changes, 2026-11-12
-
-This expands existing tasks without treating prototype code as product completion. T010 was subsequently explicitly approved after these refinements. The previous ordinary-read-only/manual-order exclusions are superseded.
-
-| Tasks               | Additional required implementation and proof                                                                                                                                                                                                                                                                                     |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T005/T006/T010      | Re-review movable ordinary notes in Jira mode, >=44px chevrons including collapsed edge clicks, note-action menu, precise insertion, dense independent scrolling, transient search collapse and three independent column colors.                                                                                                 |
-| T015/T016/T018/T019 | Add/validate exact-path/ctime `cardPlacement` and background/title colors; retain V1 adaptation, opaque future data, origin checks and save-conflict handling. Placement never establishes membership or Jira identity.                                                                                                          |
-| T025/T027           | Extend `tests/__tests__/kanban/boardModelV2.test.ts` and `src/kanban/boardModel.ts` for native-seeded/manual ordering, ordinary Jira-mode assignments, replaced/renamed files, hidden-neighbour conservation and ordinary→confirmed-Jira reclassification. Model stays pure.                                                     |
-| T034/T046           | Author `tests/__tests__/kanban/noteActionsV2.test.ts` before `src/file_operations/kanbanNoteActions.ts`; wire open/rename, unbound local duplicate, copy-note-link, source-safe create before/after, positioning and confirmed trash. Guard identity/active recovery; never create/delete remote issues or clone running timers. |
-| T041–T044/T047      | Test/implement accent/background/title reset, >=44px edge hits, no collapse settings, search-collapse/restoration and independent bounded column scroll/overscroll. Use dense columns and actual wheel/touch/keyboard input.                                                                                                     |
-| T057/T060/T063      | Test ordinary Jira-mode moves and implement `src/kanban/config/cardPlacement.ts` through the coordinator: zero note-property/Jira/journal work, no bound→ordinary downgrade, persisted origin/restart checks and placement-specific unconfirmed-save outcomes.                                                                   |
-| T058/T064–T066      | Same-column ranking makes zero metadata requests. Cross-column Jira rank commits only after confirmed canonical outcome; reject/cancel/pending preserves old ranking. A later rank-save failure neither replays Jira nor reverses its result.                                                                                    |
-| T048/T049/T054/T056 | Verify independent placement/rank across restart, native-sort reset removing rank only, chevron state surviving settings Apply, transient search state and replacement identity guards.                                                                                                                                          |
-| T119/T123/T125      | Require real drag insertion/order, note-action source/identity/recovery races, ordinary-key zero-Jira cases, independent overscroll, search restore and keyboard/menu parity in final actual-host acceptance.                                                                                                                    |
-
-Revision evidence/source comparison: `docs/testing/kanban-v2-review-revision.md`. The neighboring Kanban plugin is read-only reference material, not an imported dependency.
-
-**Row-layout/timer follow-up (2026-11-12)**: T015–T018/T033/T036/T038/T048/T050 must support stable row/block references, three-cell rows, independently visible assignee/status, whole-layout inheritance and in-memory stacked-layout adaptation. Extend layout unit/draft tests before editing `src/interfaces/kanban.ts`, `src/kanban/config/boardCodec.ts` and the shared layout editor. T034/T039/T040/T049/T056/T123 must prove actual field drag/row placement, keyboard alternatives, draft-only preview/cancel, no blank hidden cells, independent views and restart persistence. T087/T090/T092 must cover large named play/stop targets, total/current-session duration, a non-rebuilding shared clock and no tracking change when a block is hidden/reordered. Prototype visuals never satisfy T008 or authorize native Timekeep writes. Evidence: `docs/testing/kanban-v2-row-layout.md`; G1 stays open.
-
-**Context-menu/color follow-up (2026-11-12)**: T041/T043 additionally own `src/kanban/config/statusColorPresets.ts` and regression coverage in `tests/__tests__/kanban/columnPresentationV2.test.ts` for the RU/EN synonym catalog, normalization/negation negatives, mixed-family neutrality, manual/default priority and reset without requests. T042/T044/T046/T123 must prove a compact non-modal card-anchored menu (native Obsidian Menu where available), viewport edge clamping, outside/Escape dismissal, arrow/Home/End focus and equal title/count/chevron text colors in both column states/themes. Prototype evidence: `docs/testing/kanban-v2-menu-colors.md`; these additions do not approve G1 or complete product tasks.
-
-- [x] T001 Record current source/bundle/config hashes, existing dirty work and accepted safety-suite inventory in `docs/testing/kanban-v2-baseline.md`; create `scripts/kanban-v2-baseline.mjs` to capture/compare the loaded checkout without copying secrets. Keep machine-specific captures under `tmp/kanban-v2/`. Proof: `node scripts/kanban-v2-baseline.mjs capture` and `git diff --check -- docs/testing/kanban-v2-baseline.md`.
-- [x] T002 Extend `tests/e2e/fixtures/board/generate.mjs` and add `tests/__tests__/kanban/v2Fixtures.test.ts` for 429 notes/20 statuses, mixed cards, two views, V1/unknown schemas, duplicate column IDs, routing/hidden children and large inspectors. Include ordinary notes with matching Jira keys/incidental links and a sole account, invalid ownership registries and persisted-local-write/readback failure. Retain existing fault fixtures. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/v2Fixtures.test.ts`.
-- [x] T003 Extend `tests/e2e/fake-jira.mjs` and `tests/__tests__/kanban/fakeJira.test.ts` with connection-scoped canonical status IDs, overlapping names, issue-type offers and changing routing candidates while preserving auth/socket-loss/one-field ledgers and 300 ms latency. Depends on T001. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/fakeJira.test.ts`.
-- [x] T004 Extend `tests/e2e/run-board.sh`, `tests/e2e/cdp-board.mjs` and `tests/e2e/board/helpers.mjs` for configurable measured viewport, dynamic `v2-*` suite discovery, declared fixture setup, failing unknown/empty suites and retained legacy fault suites; add isolated `tests/e2e/run-design-probes.sh` for explicit native/Timekeep/preview probes. Depends on T002/T003. Proof: `bash -n tests/e2e/run-board.sh` and `bash -n tests/e2e/run-design-probes.sh` and `yarn test:e2e:board --suite us3-transport`.
-- [x] T005 Create credential-free `docs/prototypes/kanban-v2/scenarios.json`: five working/two collapsed columns, mixed notes, overrides, routing/omission, timer/link/tag blocks and shared errors. Include explicit reviewed binding, unavailable-ownership warning and unconfirmed-local-write/reread cues so G1 covers their UX. Depends on T002. Proof: `node -e 'JSON.parse(require("node:fs").readFileSync("docs/prototypes/kanban-v2/scenarios.json", "utf8"))'`.
-- [x] T006 Build an interactive non-production prototype in `docs/prototypes/kanban-v2/index.html`, `docs/prototypes/kanban-v2/prototype.mjs` and `docs/prototypes/kanban-v2/prototype.css`; add `tests/e2e/prototype/kanban-v2.mjs` to capture dark/light, 1920 px and narrow keyboard journeys without note/Jira writes. Record review instructions in `docs/prototypes/kanban-v2/review.md`. Depends on T004/T005. Proof: `bash tests/e2e/run-design-probes.sh --suite prototype`.
-- [x] T007 Add and execute `tests/e2e/experiments/native-view.mjs` against the actual isolated host: native view selection, guarded grouping, per-card formulas, compact plugin header menu, `config.set` delayed persistence/reset, unknown schema preservation and copied-origin ambiguity. Record limits in `docs/research/kanban-v2-native-probe.txt`; do not implement product UI. Depends on T004. Proof: `bash tests/e2e/run-design-probes.sh --suite native`.
-- [ ] T008 Add and execute `tests/e2e/experiments/timekeep.mjs` for Timekeep 1.16.0 selected-block start/recursive stop, multiple/malformed blocks, deduplication and already-open native tracker stale-store interoperability/restart. Record `docs/research/kanban-v2-timekeep-probe.txt`; on failure block write enablement and request a decision, never patch the neighboring plugin. Depends on T004. Proof: `bash tests/e2e/run-design-probes.sh --suite timekeep`.
-- [ ] T009 Add and execute `tests/e2e/experiments/mapping-preview.mjs` for opaque sandbox frame plus terminable Worker, restrictive CSP, no host/network capabilities, forged messages, 500 ms timeout, 1 MiB result bound and pure Jira/Markdown/ADF helper parity. Record desktop/mobile availability in `docs/research/kanban-v2-preview-probe.txt`; no main-realm fallback or false completion if a target fails. Depends on T004. Proof: `bash tests/e2e/run-design-probes.sh --suite preview`.
-- [x] T010 Obtain explicit maintainer approval of the realistic prototype and record date, reviewed scenarios and the approval message reference in `docs/prototypes/kanban-v2/review.md`; resolve prototype/native findings before product UI work. Depends on T006/T007. Proof: `git diff --check -- docs/prototypes/kanban-v2/review.md`, plus manual verification of the maintainer's actual approval; stop here until approved.
-
-## Phase 2: Foundational configuration, provenance and property ownership
-
-**2026-11-13 checkpoint:** completed pure/configuration/ownership work is checked below; evidence is in `docs/testing/kanban-v2-foundation.md`. T013/T019 retain an expanded coverage audit before being closed, despite passing initial origin and recovery tests. The native surface is a review slice, not full US1 acceptance: T026/T029/T032 remain open for broader view/source/file-event coverage and the grouping/settings affordance. T030's command retirement is implemented and verified in native V2; it remains unchecked until its T029 prerequisite is complete. V2 moves stay disabled. No commit or working-vault deployment is authorized by this checkpoint.
-
-**Goal**: Shared contract implementation before stories. Depends on the required setup/G1 tasks, not on successful completion of optional integration probes. No story is accepted solely from these mocked tests.
-
-- [x] T011 [P] Add `tests/__tests__/kanban/configV2.test.ts` for V1 adaptation, opaque preservation, no render saves, column identity and explicit V2 membership. Prove ordinary key/link/sole-account collisions cannot bind/fetch Jira; replacement path/key cannot inherit a binding with different fileCtime; V1 fallback is origin-scoped and migration uses only confirmed current-query bindings. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/configV2.test.ts` (red before T016, green at T024).
-- [x] T012 [P] Add `tests/__tests__/kanban/defaultsV2.test.ts` for built-in/global/sparse-local resolution, whole-layout override, explicit false/zero/empty, reset-to-inherit and exclusion of operational/global authorization. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/defaultsV2.test.ts` (red before T017, green at T024).
-- [ ] T013 [P] Add `tests/__tests__/kanban/originV2.test.ts` for raw versus effective configuration, duplicate/copied/renamed views, save delays, source limits/formulas and V1/V2 pending recovery after layout/mode changes. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/originV2.test.ts` (red before T019, green at T024).
-- [x] T014 [P] Add `tests/__tests__/kanban/propertyOwnership.test.ts` for reservations/direct-field fallback, both dispatch directions/status-repair fields, service-level mapping Apply/release races, transaction checks/lease order and pending exclusion. Distinguish absent from present malformed/unknown/unreadable registry; preserve opaque data, block all dependent writers/dispatch and retain last durable permissions after failed saves. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/propertyOwnership.test.ts` (red before T020, green at T024).
-- [x] T015 Extend `src/interfaces/kanban.ts` with V2 config/default/layout, explicit Jira-membership/ordinary capabilities, hidden sets, tagged local source values, local-unconfirmed results, routing candidates and ready/unavailable ownership types; leave strict Jira store versions intact. Supports FR-005, FR-012, FR-036, FR-040 and FR-043. Proof: `yarn tsc --noEmit -p .`.
-- [x] T016 Implement V1/V2 parsing in `src/kanban/boardConfig.ts`/`src/kanban/config/boardCodec.ts` and membership policy in `src/kanban/config/jiraMembership.ts`: V2 requires confirmed path/fileCtime/key/connection bindings, with replacement guards; keys/links/sole account cannot authorize Jira. Bound legacy inference to verified V1 origins; preserve opaque data/legacy overrides. Depends on T015. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/configV2.test.ts`.
-- [x] T017 Implement presentation resolution and shared draft operations in `src/kanban/config/resolveSettings.ts` and `src/kanban/config/boardDraft.ts`; keep mode/property/columns/routing/bindings view-local, layouts atomic and column overrides keyed by normalized property plus ID. Depends on the pure T015/T016 layer; runtime verification of T016 remains open. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/defaultsV2.test.ts`. Evidence: `docs/testing/kanban-v2-config-slice.md` (2026-11-13).
-- [x] T018 Add versioned defaults/registry/backup handling in `src/settings/default.ts`/`src/tools/migrateSettings.ts`: absent legacy registry is empty, invalid/future payloads stay opaque. In `src/kanban/config/migrateBoard.ts`, back up V1 and materialize confirmed current-query bindings; use serialized `src/main.ts` saves without lost stores/unpersisted permissions. Test normalization/save failures in config/settings suites now; full ownership tests wait for T020–T023 and run at T024. Depends on T016/T017. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/configV2.test.ts tests/__tests__/kanban/settings.test.ts`.
-- [ ] T019 Adapt `src/kanban/kanbanRuntime.ts` to unique raw origins, separate revisions and V1/V2 readers; enforce explicit V2 Jira membership at capture/revalidation, never borrow V1 key/link/sole-account inference for a new V2 view. Retain save wait, exact-file/account/mapping and closed-source boundaries; recovery uses captured identity rather than granting new membership. Depends on T016/T018. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/originV2.test.ts tests/__tests__/kanban/closedSource.test.ts tests/__tests__/kanban/runtimeOrigin.test.ts`.
-- [x] T020 Implement `src/kanban/moves/propertyOwnership.ts` for ordered reserve/release, service-level mapping Apply, normal-sync/local/Jira guards; unavailable registry blocks dependent writes/new dispatch, including repair patches. Persist intent under leases before remote I/O, reject affected/status-repair conflicts and never hold leases over network waits. The actual new Apply UI is wired/tested at T113, not here. Depends on T018. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/propertyOwnership.test.ts`.
-- [x] T021 Implement durable reservation/release and ready/unavailable state in `src/kanban/config/localStageRegistry.ts`; retain owners after view closure, reject mapped/repair conflicts, preserve opaque payloads and publish changes only after save success. Failed saves retain last durable valid permissions; initial-load failure has no trusted fallback. Expose scope/fault explanations, never silently reset state. Depends on T020. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/propertyOwnership.test.ts`.
-- [x] T022 Add ownership gates before note creation/update in `src/file_operations/getIssue.ts` and before frontmatter/body writes in `src/tools/mapObsidianJiraFields.ts`; unavailable registry permits reads but no Jira-to-local note writes. For readable state preserve local-only properties even under direct-field fallback and retain sync evidence. Add real writer failure/no-write fixtures in `tests/__tests__/kanban/propertyOwnership.test.ts`. Depends on T020/T021. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/propertyOwnership.test.ts tests/__tests__/kanban/pendingSync.test.ts`.
-- [x] T023 Wire registry/coordinator/settings lifecycle in `src/main.ts` and `src/kanban/kanbanRuntime.ts`, retain eager capability-checked registration and independent pending-only scheduling, and dispose owned listeners/leases on unload. Depends on T019–T022. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/view.test.ts tests/__tests__/kanban/propertyOwnership.test.ts` and `yarn tsc --noEmit -p .`.
-- [ ] T024 Record the foundation checkpoint in `docs/testing/kanban-v2-foundation.md`: new contract suites green, original transport/recovery regressions intact, no loaded-checkout bundle changes, no claims of host proof from mocks. Depends on T011–T023. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/` and `yarn test:e2e:board --suite us3-transport,us3-pending,us3-source,us3-restart`.
-
-## Phase 3: US1 — Open a native board over a chosen set of notes (P1, read-only MVP)
-
-**Goal**: Native entry, mixed notes and explicit selected workflow without the creation wizard.
-
-**Independent test**: In a fresh app select Kanban on an existing base in under two minutes, switch native views, verify every eligible path is visible or counted/inspectable, edit/rename/delete notes and restart. No Jira request is needed to open the board.
-
-- [x] T025 [P] [US1] Add `tests/__tests__/kanban/boardModelV2.test.ts` for represented values, 429-note conservation, hidden-before-nesting, no-value distinction, native-seeded/manual rank and ordinary Jira-mode assignments; formula/property writes retain capability restrictions. Include exact-note identity and hidden-neighbour cases from the G1 revision. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/boardModelV2.test.ts` (red before T027).
-- [ ] T026 [P] [US1] Author `tests/e2e/board/v2-us1.mjs` for actual native selection/source/formula/sort reuse, empty/fallback/hidden/no-value states, unknown config, file events, view switching and physical restart. Proof: `node --check tests/e2e/board/v2-us1.mjs`; full host proof is T032.
-- [x] T027 [US1] Implement represented-value/hidden partitions in `src/kanban/boardModel.ts`, exact-note ordinary placements and native-seeded/manual ordering; preserve empty columns and each path without groupOrder omission or source expansion. Follow the G1 revision for identity and hidden-neighbour conservation. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/boardModelV2.test.ts`.
-- [x] T028 [US1] Refactor `src/kanban/JiraKanbanView.ts`/`src/kanban/registerKanbanView.ts` for V2 explicit Jira membership, ordinary snapshots, fresh Values, read-only entry/hidden inspection and no render saves. Adapt `src/kanban/cardRenderer.ts` for ordinary name fallback without Jira errors; incidental keys/links must not trigger metadata requests. Keep new V2 moves unavailable until US3 passes. Depends on T027. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/view.test.ts tests/__tests__/kanban/boardModelV2.test.ts` and `yarn tsc --noEmit -p .`.
-- [ ] T029 [US1] Add persistent `src/kanban/settings/BoardSettingsModal.ts`/`src/kanban/settings/ColumnEditor.ts` over drafts for grouping, individual columns/values/order and unlisted policy. Include explicit per-note or reviewed bulk Jira-binding confirmation for exact current-query file/key/connection tuples; hints cannot auto-bind. Keep valid config and avoid note/Jira writes. Depends on T028. Proof: `yarn test:e2e:board --suite v2-us1`.
-- [ ] T030 [US1] After native-entry proof remove dedicated creation registration from `src/commands/index.ts`/`src/main.ts`; retire `src/commands/createKanbanBoard.ts` and `src/modals/kanbanBoard.ts` only after checking remaining references and moving any still-needed binding behavior into persistent settings. Preserve unrelated commands. Depends on T029. Proof: `yarn tsc --noEmit -p .` and `yarn test:e2e:board --suite v2-us1`.
-- [ ] T031 [US1] Update native-entry/settings/capability/hidden-count messages in `src/localization/source/en/kanban.yaml`, `src/localization/source/ru/kanban.yaml` and affected command locale files; expose disabled-Bases explanation in `src/settings/JiraSettingTab.ts`. Proof: `yarn tsc --noEmit -p .` and `yarn test:e2e:board --suite v2-us1` (wrapper build compiles locales; inspect missing-key output).
-- [ ] T032 [US1] Run independent read-only/native restart acceptance and record exact source membership, setup timing and request ledger in `docs/testing/kanban-v2-us1.md`; checkpoint requires T025–T031. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/boardModelV2.test.ts` and `yarn test:e2e:board --suite v2-us1`.
-
-## Phase 4: US2 — Rich cards with configurable clickable data (P1)
-
-**2026-11-17 implementation checkpoint**: native row/cell projection, drag/no-drag layout editing, independent visibility, title/property/formula controls and inert preview are implemented. Final unit **472/472**; actual V1/V2/layout/origin host regression **44/44**. Light/dark/narrow screenshots were inspected and the design revised, not just generated. See `docs/testing/kanban-v2-us2.md`. Full US2/T040 acceptance remains open for the complete link/long-list/capability journey and integration-provider work; no timer/move/menu/global-settings completion is inferred from this increment. Final whole-product visual review is still mandatory.
-
-**2026-11-17 usability follow-up**: shared native sections, closed-header column/value/row grips, field-local controls and horizontal labels, debounced highlighted search, nonblocking collapse presentation and URL-based connection suggestions are implemented. The separate no-drag placement form was removed at maintainer request; grip keyboard support remains. Suggestions do not grant membership. See `docs/testing/kanban-v2-settings-usability.md` for current evidence and remaining gates; this does not mark full US2 acceptance complete.
-
-**Goal**: Standard user-selected title/text/link/tag/integration blocks, not fixed issue fields. Depends on US1.
-
-**Independent test**: Configure a formula/title, Jira/Confluence links and customer/work tags, reorder/preview, hide key/status, retain safe Jira identity internally and activate links/body independently. Zero/false and long/missing values render correctly.
-
-- [x] T033 [P] [US2] Add `tests/__tests__/kanban/cardLayoutV2.test.ts` for title/formula/name fallback, standard block order/labels/empty policy, zero/false and native-order seeding only when absent or explicitly requested. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/cardLayoutV2.test.ts` (red before T036). Native-order/inheritance seeding is additionally covered by `tests/__tests__/kanban/defaultsV2.test.ts`.
-- [ ] T034 [P] [US2] Extend `tests/__tests__/kanban/cardInteractions.test.ts` for configurable block links/actions, safe URLs, source-relative wikilinks, optional identity display and owned listener cleanup. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/cardInteractions.test.ts` (red before T037).
-- [ ] T035 [P] [US2] Author `tests/e2e/board/v2-us2.mjs` for actual layout editing/preview/restart, note/Jira/Confluence/Markdown links, long lists and distinct control/body/drag activation. Proof: `node --check tests/e2e/board/v2-us2.mjs`; full host proof is T040.
-- [x] T036 [US2] Implement pure current-generation block/title projection in `src/kanban/cardLayout.ts`, with formula values read from each entry, no mandatory visible Jira fields and no raw property HTML/executable templates. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/cardLayoutV2.test.ts`.
-- [ ] T037 [US2] Refactor `src/kanban/cardRenderer.ts` to render projected blocks and independent named capabilities, retaining safe anchors, note-opening/event isolation, native Value lifecycle and internal operation identity when fields are hidden. Depends on T036. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/cardRenderer.test.ts tests/__tests__/kanban/cardInteractions.test.ts`.
-- [x] T038 [US2] Implement `src/kanban/settings/CardLayoutEditor.ts` with property/formula selection, ordered blocks, add/remove/keyboard reorder, label/empty policy and live non-writing preview; integrate into `src/kanban/settings/BoardSettingsModal.ts`. Depends on T037. Proof: `yarn test:e2e:board --suite v2-us2`. Editor implementation/host proof is complete for this bounded slice; T037 provider/capability completion remains separate.
-- [ ] T039 [US2] Add theme-compatible card hierarchy/bounds in `styles.css` and block/editor messages in `src/localization/source/en/kanban.yaml`/`src/localization/source/ru/kanban.yaml`; preserve unrelated settings styles. Proof: `yarn test:e2e:board --suite v2-us2`.
-- [ ] T040 [US2] Record real link/layout/zero-value/restart acceptance in `docs/testing/kanban-v2-us2.md`, including hidden identity without lost operation capability. Depends on T033–T039. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/cardLayoutV2.test.ts tests/__tests__/kanban/cardInteractions.test.ts` and `yarn test:e2e:board --suite v2-us2`.
-
-## Phase 5: US6 — Scan and operate a compact board (P1)
-
-**Goal**: Adjustable widths, narrow collapse, readable boundaries and accessible compact actions. Depends on US1/US2; no active Jira write is required for this increment.
-
-**2026-11-17 width/color checkpoint**: T041/T043 are implemented with a production bilingual preset catalog, property/column-scoped resolution and reusable native appearance controls. Unlisted/No value default to collapsed; explicit false survives restart without materializing render defaults. Units **490/490**, actual V1/V2/settings/layout/appearance/origin regression **63/63**; final dark/light/narrow screenshots were directly inspected. See `docs/testing/kanban-v2-us6.md`. T042/T044–T047 remain open for complete compact-action, diagnostic, keyboard and broader product acceptance; this is not full US6 approval or global settings UI completion.
-
-**2026-11-17 local-action checkpoint**: Native card menu and six bounded local-note operations are implemented in `src/kanban/noteActions.ts`, with pure duplication/source/name checks in `src/file_operations/kanbanNoteActions.ts`. Explicit parameter/confirmation dialogs, exact-file/raw-origin guards, normal-sync/property-lease exclusion, safe unbound duplication and uncertain-outcome handling are covered by **518/518** unit tests and **70/70** actual-host regression checks. See `docs/testing/kanban-v2-note-actions.md` for native results and limitations. T034/T042/T044–T047 remain open: before/after creation, positioning/move intents, complete diagnostics and whole-product keyboard/mobile acceptance are not completed by this bounded menu increment. Global defaults still require the shared US7 editors.
-
-**Independent test**: Fit five >=240 px columns and two collapsed strips in a measured 1920 px board viewport on the 429-note/20-status source; verify light/dark and narrow keyboard/link journeys, saved widths/colors and shared error details.
-
-- [x] T041 [P] [US6] Add `tests/__tests__/kanban/columnPresentationV2.test.ts` for safe colors/width bounds, property+column override identity, reset/inheritance and neutral multi-status category fallback without per-card Jira reads. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/columnPresentationV2.test.ts` (red before T043). Evidence: `docs/testing/kanban-v2-us6.md`.
-- [ ] T042 [P] [US6] Author `tests/e2e/board/v2-us6.mjs` for measured density, collapse/expand/color/reset/restart, keyboard names/focus, no-hover actions and narrow/light/dark rendering. Proof: `node --check tests/e2e/board/v2-us6.mjs`; full host proof is T047.
-- [x] T043 [US6] Implement resolved per-property/column width/color behavior in `src/kanban/config/columnPresentation.ts` and extend `src/kanban/settings/ColumnEditor.ts` with individual width/color/reset controls. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/columnPresentationV2.test.ts`. Shared controls: `src/kanban/settings/ColumnAppearanceEditor.ts`; actual native proof: `docs/testing/kanban-v2-us6.md`.
-- [ ] T044 [US6] Replace wide collapsed columns and dominating text buttons with narrow label/count/expand strips and compact menus in `src/kanban/JiraKanbanView.ts`/`styles.css`, retaining usable hit areas and independent board scrolling. Depends on T043. Proof: `yarn test:e2e:board --suite v2-us6`.
-- [x] T045 [US6] Add `src/kanban/boardDiagnostics.ts` and connect compact card indicators/shared actionable summaries in `src/kanban/JiraKanbanView.ts`/`src/kanban/cardRenderer.ts`; retain inspectable issue-specific pending/outdated states even when hidden, without disabling independent links. Proof: `yarn test:e2e:board --suite v2-us6,us3-pending`. Completed diagnostic checkpoint 2026-11-18: `docs/testing/kanban-v2-diagnostics.md`, units **526/526**, full actual-host regression **224/224**, final read-only guard/note-action follow-up **13/13**. Broader US6 acceptance remains T046/T047.
-
-**2026-11-18 maintainer follow-up**: explicit inbound **status-only** refresh is available for all diagnostic search/group matches (not just a page) and from the board menu for the current native source, including remote-only changes with no known badge. Exact binding/origin/property guards, scoped GET, atomic local-status compare, verified durable warning clearance, confirmation/progress/per-note results and cancellation are covered by **547/547** units and **30/30** actual-host checks. Details: `docs/testing/kanban-v2-status-refresh.md`. This does not enable outbound V2 moves, local-stage writes, full-note synchronization, pending-operation recovery or automatic polling, and does not close the separate US3 recovery/movement tasks.
-
-- [ ] T046 [US6] Complete keyboard context/move-menu entry points, column reorder alternatives, visible focus and localized labels in `src/kanban/settings/ColumnEditor.ts`, `src/kanban/cardRenderer.ts` and both `src/localization/source/en/kanban.yaml`/`src/localization/source/ru/kanban.yaml`; move intent remains service-owned. Proof: `yarn test:e2e:board --suite v2-us6`.
-- [ ] T047 [US6] Record density bounds, accessibility paths and theme/narrow screenshots in `docs/testing/kanban-v2-us6.md`; require actual 429-note accounting, not a reduced demo. Depends on T041–T046. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/columnPresentationV2.test.ts` and `yarn test:e2e:board --suite v2-us6`.
-
-## Phase 6: US7 — Configure global defaults and independent boards (P1)
-
-**Goal**: Full persistent global/local editors sharing draft controls, with explicit inheritance and operational boundaries. Depends on US1/US2/US6 and foundation.
-
-**Maintainer reminder (2026-11-17)**: the reviewed board presentation editors must also be embedded in the plugin's global Kanban/table-default settings (T050–T054), using the same components, field controls, drag previews and section styling, not a second form implementation. Global defaults, inherited effective values and sparse view overrides/reset must remain distinct. Board membership, Jira bindings/routing and manual collapse state remain view-local, never global authorization. This is mandatory remaining work, not completed by the board-modal increment.
-
-**2026-11-17 presentation-defaults checkpoint**: The maintainer accepted the six-action card menu and approved continuation. Implemented the presentation subset of T048–T054: shared `SettingsEditor`/`PresentationDraftV2`, the global `KanbanSettingsComponent`, sparse local reset, source indicators, draft-only layout preview/Discard, queued verified global persistence and presentation-only updates of open V2 views. Unit suite **517/517**, actual Obsidian regression **75/75** including global physical field drag, two-view inheritance/reset, lost-ack/read-only recovery and restart; see `docs/testing/kanban-v2-us7.md`. The checkboxes below remain open for their complete scope: explicit property reservation/release, routing, migration/backup UI and full two-view/accessibility acceptance are not claimed complete. This does not enable card moves, timers or Jira mutations.
-
-**Independent test**: Two views over shared notes retain different workflows/layouts; change a global display preference, reset a local override, reject invalid routing, save V1 as V2 and restart with no configuration-triggered note/Jira writes.
-
-- [ ] T048 [P] [US7] Add `tests/__tests__/kanban/settingsDraftV2.test.ts` for draft validation, whole-layout reset, source/effective separation, concurrent raw-edit rejection, migration backup failure and mapping/reservation confirmation. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/settingsDraftV2.test.ts` (red before T050).
-- [ ] T049 [P] [US7] Author `tests/e2e/board/v2-us7.mjs` for the dedicated global section, local menu/settings, two-view inheritance/reset, individual searchable controls, saved-version migration and zero settings-triggered mutations. Proof: `node --check tests/e2e/board/v2-us7.mjs`; full host proof is T056.
-- [ ] T050 [US7] Complete reusable `src/kanban/settings/SettingsEditor.ts` over `src/kanban/config/boardDraft.ts` for global/local scope, effective/source indicators, validation and non-writing preview; never duplicate global/local form state. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/settingsDraftV2.test.ts`.
-- [ ] T051 [US7] Add `src/settings/components/KanbanSettingsComponent.ts` and register it in `src/settings/JiraSettingTab.ts` for presentation defaults and explicit local-only property reservation/release management with scope warnings. Depends on T050. Proof: `yarn test:e2e:board --suite v2-us7`.
-      Current-view reservation checkpoint: board-menu reserve/release with explicit plugin-wide scope confirmation, serialized scope/lifecycle guards and independent other owners is accepted; `docs/testing/kanban-v2-local-menu.md`. Arbitrary/global-owner management and opaque-registry repair UI remain separate; do not mark the whole task complete.
-- [ ] T052 [US7] Connect the compact board-menu settings entry to the shared editor in `src/kanban/settings/BoardSettingsModal.ts`/`src/kanban/JiraKanbanView.ts`, exposing inherited/reset values and operational confirmation without a one-shot wizard. Proof: `yarn test:e2e:board --suite v2-us7`.
-- [x] T053 [US7] Add `src/kanban/settings/RoutingEditor.ts` for searchable locally observed/current-offer status choices, connection/type-scoped target/action rules and binding ambiguity; distinguish display labels from stored values and reject duplicate memberships/equally specific rules before Apply. Integrate with `src/kanban/settings/ColumnEditor.ts`. Proof: full offline units **606/606**, TypeScript and scoped ESLint; isolated Obsidian 1.10.3 suites `v2-preview-diagnostics,v2-routing-editor,v2-settings-review,v2-us2,v2-us6,v2-us7,v2-status-refresh` **49/49**. Final-source EN/RU desktop/narrow screenshots personally inspected. See `docs/testing/kanban-v2-routing-editor.md`. GET-only metadata is explicit and saved-binding scoped; outbound V2 dispatch remains disabled.
-- [ ] T054 [US7] Wire serialized global saves, local sparse reset/apply and presentation-only invalidation in `src/kanban/settings/SettingsEditor.ts`/`src/main.ts`; preserve other view overrides, credentials and durable stores, and reject stale drafts against current raw config. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/settingsDraftV2.test.ts tests/__tests__/kanban/defaultsV2.test.ts`.
-- [ ] T055 [US7] Add explicit V1 migration preview/apply/recovery messaging and original-backup confirmation in `src/kanban/settings/BoardSettingsModal.ts` with en/ru keys in `src/localization/source/en/kanban.yaml`/`src/localization/source/ru/kanban.yaml`; unsupported versions remain preserved/read-only. Proof: `yarn test:e2e:board --suite v2-us7`.
-- [ ] T056 [US7] Record two-view/default/migration/restart acceptance in `docs/testing/kanban-v2-us7.md`, including reused legacy `column-0` under different grouping properties and zero note/Jira writes from Apply. Depends on T048–T055. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/settingsDraftV2.test.ts` and `yarn test:e2e:board --suite v2-us7`.
-
-## Phase 7: US3 — Move cards locally or through validated Jira transitions (P1)
-
-**Goal**: Explicit mode dispatch, independent local moves and aggregated Jira routing without weakening transport/recovery safety. Depends on US1/US2/US6/US7 and all foundation ownership guards.
-
-**Independent test**: Local ordinary/Jira-note moves produce no Jira requests/journals and survive regular sync; Jira moves use current permitted targets, choice/cancellation and same-column no-op. Fault/restart ledgers prove no replay and exact-note recovery across mode/layout changes.
-
-- [x] T057 [P] [US3] Add `tests/__tests__/kanban/localMoveV2.test.ts` for ordinary/Jira notes, tagged source/scalar targets, disabled no-value clear, source/ownership races and zero Jira dependencies. Distinguish known-before-write failure from persisted-write/readback failure: local-unconfirmed blocks repeats, rereads exact current state including external edits and never replays/rolls back or creates Jira pending, including restart. Proof: **33/33 local cases**, full offline units **639/639**. Real writer/restart checkpoint in `tests/e2e/board/v2-local-worker.mjs`; see `docs/testing/kanban-v2-local-worker.md`. Production native-source adapter and board interaction remain T061/T063/T066 acceptance boundaries.
-- [x] T058 [P] [US3] Add `tests/__tests__/kanban/statusRoutingV2.test.ts` for canonical connection/type rules, current offers, zero/one/multiple actions, cancellation/stale choice, same-column membership no-op and required-input blocking. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/statusRoutingV2.test.ts` (red before T062). Pure-routing checkpoint: **37/37**, full units **584/584**; `docs/testing/kanban-v2-status-routing.md`. Dispatcher/UI acceptance remains separate.
-- [x] T059 [P] [US3] Add `tests/__tests__/kanban/recoveryV2.test.ts` for identity after migration/mode changes, closed-source limits, distinct diagnostics/evidence and cleanup failure. Unavailable or conflicting ownership retains pending/reason without patch/clearance; after valid restoration the first otherwise eligible read-only refresh repairs without replay. Include affected/status-repair reservation conflicts. Proof: **18/18** new recovery cases, full units **691/691**; duplicate hydrated operation-ID regression reproduced red before the shared-reader fix. See `docs/testing/kanban-v2-recovery.md`.
-- [ ] T060 [P] [US3] Author `tests/e2e/board/v2-us3.mjs` for actual local moves, zero Jira calls, sync preservation and aggregated Jira choice/no-op. Add ordinary matching-key/link negatives, unavailable-registry blocking and persisted-local-write/readback failure: visible unconfirmed state/repeat guard, exact reread/external edits/restart, no rollback/replay/Jira journal. Proof: `node --check tests/e2e/board/v2-us3.mjs`; full host proof is T071.
-- [x] T061 [US3] Implement `src/file_operations/localKanbanMove.ts`/`src/kanban/moves/localMoveService.ts` with exact identity/source/ownership checks, in-transaction compare-and-set and one-property persistence. If verification fails after possible write, return local-unconfirmed with a bounded in-memory exact-file/property repeat guard and fresh-read resolution; restart reads current note data, never replays/rolls back or uses Jira journals. Proof: 33 worker cases plus 21 coordinator/source/origin cases; full units **660/660**, TypeScript/scoped ESLint. Production native-source capture is now connected through `V2BoardSurface.moveCoordinator`; isolated Obsidian 1.10.3 source/worker/note-action/origin/ownership suites **30/30**. `docs/testing/kanban-v2-local-source.md` records evidence. UI dispatch/feedback remain T063/T066; no menu or gesture is enabled.
-- [x] T062 [US3] Implement pure `src/kanban/moves/statusRouting.ts` over represented status bindings/rules/current offers, retaining canonical IDs, specific-rule precedence and explicit candidate choice without inferred permissions. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/statusRoutingV2.test.ts`. Reuses `evaluateStatusTarget`; no HTTP, note/settings writes or live-board integration. `v2-moves-not-ready` remains; T063–T066 are not completed by this increment.
-- [ ] T063 [US3] Add `src/kanban/moves/moveCoordinator.ts` for explicit mode dispatch and local result states. At Jira capture/pre-dispatch require confirmed V2 binding (or verified V1 policy), readable ownership and affected/status-repair guards; ordinary collisions must make zero Jira calls. No automatic mode/global-account fallback. Depends on T061/T062. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/localMoveV2.test.ts tests/__tests__/kanban/configV2.test.ts tests/__tests__/kanban/propertyOwnership.test.ts`.
-      Local checkpoint: production native-source/origin adapter, immutable capture and local-worker/Refresh delegation are accepted; explicit non-local modes stay blocked. Keep open for Jira dispatch and ordinary-note placement integration. See `docs/testing/kanban-v2-local-source.md`.
-      Confirmed-Jira checkpoint (2026-11-19; supersedes the local-only gate): the coordinator now captures exact current-note Jira refs/native generation and the original frozen request context, verifies source/value/origin/operational/account/credential identity and pins `runtime.run(sourceView,ref)` around preflight/dispatch. Global selection cannot redirect intent; ordinary/broken bindings cannot be downgraded. **757/757** units and native evidence in `docs/testing/kanban-v2-jira-ui.md`. T063 stays open for genuine ordinary-note view-local placement with zero property/Jira/journal work.
-      Ordinary-placement follow-up (2026-11-20): genuine ordinary notes now have captured view-local intents and guarded `ordinaryColumns` saves for configured columns/aggregates, with zero note-property/Jira/journal writes. Membership/mode/source/origin changes block stale intents; broken bindings never downgrade. **765/765** offline units and **50/50** isolated host assertions, including physical placement/restart and same-key negatives; `docs/testing/kanban-v2-whole-card-drag.md`. Fallback destinations and complete story acceptance remain open.
-- [x] T064 [US3] Adapt `src/kanban/moveService.ts`/`src/kanban/movePermissions.ts` to resolved aggregated targets while preserving scoped locks, no-op before network, desktop capability, journal-before-send, rejection classification, one-field/non-status semantics and canonical read-before-write. Proof: full offline units **742/742**, TypeScript/scoped ESLint; **187/187** broad isolated Obsidian assertions and **26/26** final-source origin/local-drag/ownership assertions after the unpinned-origin guard. `tests/__tests__/kanban/jiraDispatchV2.test.ts` covers 23 service cases; `statusRoutingV2.test.ts` covers 42 pure cases. Completion details: `docs/testing/kanban-v2-jira-preflight.md`.
-      GET-only preflight checkpoint (2026-11-19): `MoveService.preflightV2Status` reuses the pure routing resolver, exact-bound source/ownership guards, one shared status/type GET and transition GET; actual local membership in the requested column makes zero remote requests. Multiple canonical candidates remain blocked with named descriptors, never silently chosen. Operational/generation/local/account drift is rejected; presentation changes remain independent. **22** new preflight cases, full units **713/713**, TypeScript/scoped ESLint and isolated Obsidian 1.10.3 origin/routing-editor/local-drag/ownership **31/31**. See `docs/testing/kanban-v2-jira-preflight.md`. Keep T064 open: aggregated dispatch, fresh chosen-action revalidation, journalled outcomes and rank/placement are not connected; `moveLocked` and coordinator/UI V2 Jira gates remain.
-      T064 completion (2026-11-19; supersedes the preflight-only checkpoint): `MoveService` now executes explicit V2 Jira requests with paired canonical destination/action choices, fresh offers and type-specific rules, operational/source/ownership revalidation, durable journal, one scoped transition/field mutation and canonical one-property readback. Already-current remote membership performs journalled read-only repair, not a fabricated transition. Failures retain existing rejected/pending semantics and GET-only recovery. Multiple unpinned V2 origins cannot lend arbitrary routing. Existing ranking/placement is conserved, never newly committed by the service. **T063/T065/T066 stay open**: the coordinator/UI still blocks V2 Jira moves; candidate-choice UI, ordinary-note placement and rank/gesture integration are not claimed complete.
-- [x] T065 [US3] Extend `src/modals/kanbanMove.ts` with named destination/action choices, cancellation, latest-offer revalidation and no silent alternative action after workflow changes; keep required-input explanation/Open in Jira. Proof: **757/757** offline units, TypeScript/scoped ESLint, **59/59** broad native assertions and **8/8** final-source native Jira UI assertions after shared-link/title-spacing edits. Fresh EN dark/RU light narrow screenshots personally inspected, including keyboard focus, Checking/blocked/stale-choice/drag/pending-inspector states. `docs/testing/kanban-v2-jira-ui.md`.
-- [ ] T066 [US3] Route `src/kanban/boardDrag.ts` and board/menu intents in `src/kanban/JiraKanbanView.ts` through the coordinator; preserve physical gesture/click suppression, Checking/blocked cues and mobile local moves independent of desktop Jira transport. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/boardDrag.test.ts` and `yarn test:e2e:board --suite v2-us3`.
-      Local-menu checkpoint: native note-menu target selection uses captured coordinator intents, local-only preflight, explicit keyboard activation and separate local-unconfirmed/Refresh UI. Later vault modify events coalesce read-only observations; active/uncertain local work blocks note mutations. Full units **666/666**, TypeScript/scoped ESLint and seven isolated Obsidian 1.10.3 suites **49/49**; final-source EN/RU light/dark desktop/narrow screenshots personally inspected. `docs/testing/kanban-v2-local-menu.md`. Keep open: physical drag/precise positioning, Jira dispatch and mobile acceptance are not enabled/proven by this checkpoint.
-      Local-drag follow-up: explicit reserved local mode now exposes a pointer grip with current target permissions, captured-at-start coordinator intent and native final regrouping; the menu remains the keyboard path. Card/retained-outcome warnings share one styled owner and read-only Refresh. Escape with toolbar focus, immediate control activation after release, containing-block offsets and body-mounted ghost cleanup have dedicated coverage. Full offline units **673/673**, TypeScript/scoped ESLint; final host/visual evidence is recorded in `docs/testing/kanban-v2-local-drag.md`. T063/T066 remain open for Jira/ordinary-placement integration, precise placement/ranking and physical mobile/minimum-host acceptance; simulated touch does not close those gates.
-      Confirmed-Jira UI checkpoint (2026-11-19): the note menu and existing physical drag adapter use captured coordinator intents for explicitly bound notes. An ambiguous drop opens the named chooser; Cancel is non-writing. Singleton drops use fresh scoped offers/service dispatch. Native canonical updates, compact pending diagnostics/GET-only Refresh and retained outcomes are wired; ordinary key collisions receive no Jira intent. **757/757** units, **59/59** broad host regression and **8/8** final-source Jira UI assertions. See `docs/testing/kanban-v2-jira-ui.md`. T066 remains open for ordinary placement, precise insertion/manual ranking and physical mobile/minimum-host acceptance; no full US3 completion is inferred.
-      Whole-card follow-up (2026-11-20): V2 card bodies drag; linked titles open exact notes, and controls retain ownership. Actual pointer release selects the column when Sortable has not reparented yet; queued drops await their original preflight's scoped pin release before fresh validation. Collapse-save completion restores eligibility/adapters. Ordinary notes move by view-local placement, including after restart. **50/50** native assertions and current checks/screenshots in `docs/testing/kanban-v2-whole-card-drag.md`. Precise insertion/manual ranking, fallback placement and physical mobile/minimum-host acceptance remain open.
-- [x] T067 [US3] Preserve captured recovery identity and strict store schemas in `src/kanban/pendingSyncStore.ts`/`src/kanban/kanbanRuntime.ts` across layout/mode migration; new V2 binding policy cannot reclassify captured recovery. Keep GET-only scheduling/source/evidence guards; unavailable ownership retains the journal/reason and blocks local repair, never silently clears it. Proof: focused recovery/pending/closed-source **79/79**, full offline units **691/691**, TypeScript/scoped ESLint; isolated Obsidian 1.10.3 origin/ownership/pending/restart **164/164**. Pending reads and mutations now reject duplicate operation IDs across scoped issues. `docs/testing/kanban-v2-recovery.md` records evidence; outbound V2 dispatch remains disabled.
-- [ ] T068 [US3] Integrate local-unconfirmed/readable-ownership errors and compact Jira pending/outdated/binding summaries in `src/kanban/boardDiagnostics.ts`/`src/kanban/cardRenderer.ts`. Distinguish local verification from Jira pending, retain repeat guards and show fresh observed placement without forcing old columns or reintroducing source-excluded cards; keep outcome notices inspectable. Proof: `yarn test:e2e:board --suite v2-us3,us3-pending`.
-- [ ] T069 [US3] Add/run `tests/e2e/board/v2-ownership.mjs` for real-host writer/coordinator races: invoke the mapping-Apply service directly, not a nonexistent new UI button; test reserve/release/local commit, later Jira capture/repair, unavailable registry and direct-field fallback. This proves service/host-write safety only. Actual Apply-button races are authored at T108 and executed after wiring at T113. Proof: `yarn test:e2e:board --suite v2-ownership`.
-- [ ] T070 [US3] Add en/ru mode, routing, unavailable-ownership, explicit-binding and unconfirmed-local-write/reread reasons in `src/localization/source/en/kanban.yaml`/`src/localization/source/ru/kanban.yaml`; distinguish local uncertainty from Jira pending and retain typed scoped auth/no-unsafe-log behavior. Proof: `yarn test:e2e:board --suite v2-us3,us3-transport`.
-- [ ] T071 [US3] Record revised local/Jira and all legacy fault acceptance in `docs/testing/kanban-v2-us3.md`; cover stale rejection, lost-response commit/no-commit, read/write/cleanup failure, same-URL accounts, absent canonical status and supported/unsupported closed sources. Depends on T057–T070. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/` and `yarn test:e2e:board --suite v2-us3,v2-ownership,us3,us3-transport,us3-pending,us3-source,us3-restart`.
-
-## Phase 8: US4 — Subtasks grouped under their parent (P2)
-
-**Goal**: Safe flat/nested display, own-value actions and explicit per-issue cascade. Depends on US1/US2/US3; use fixed predicates so US5 is not needed to validate this increment.
-
-**Independent test**: A parent/two children retain independent status and click/drag actions; hidden children stay excluded, filtered/hidden parents do not hide eligible children, and confirmed Jira cascade reports mixed outcomes without rollback or re-parenting.
-
-- [ ] T072 [P] [US4] Extend `tests/__tests__/kanban/subtasks.test.ts` for hidden-before-nesting, ordinary notes, scoped duplicate parents, cycles/orphans, flat/nested inheritance and exact one-path conservation. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/subtasks.test.ts` (red before T074).
-- [ ] T073 [P] [US4] Author `tests/e2e/board/v2-us4.mjs` for real child/body/handle isolation, parent-only default, own group badges, nested/flat restart, rejected re-parent drops and confirmed mixed Jira cascade. Proof: `node --check tests/e2e/board/v2-us4.mjs`; full host proof is T078.
-- [ ] T074 [US4] Complete visible-subset scoped relation resolution in `src/kanban/boardModel.ts`, keeping excluded children in the hidden inspector and eligible children of hidden parents top-level without losing identity. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/subtasks.test.ts tests/__tests__/kanban/boardModelV2.test.ts`.
-- [ ] T075 [US4] Complete nested child block rendering and nearest-card event/handle boundaries in `src/kanban/cardRenderer.ts`/`src/kanban/boardDrag.ts`, preserving own-value capability/pending state and prohibiting nesting zones as drop targets. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/cardInteractions.test.ts` and `yarn test:e2e:board --suite v2-us4`.
-- [ ] T076 [US4] Implement explicit current-member Jira cascade selection/results through `src/kanban/moveService.ts`/`src/kanban/moves/moveCoordinator.ts`, validating each issue separately and reporting success/rejection/pending without fail-fast sibling loss or reverse transitions. Local mode never implicitly cascades Jira actions. Proof: `yarn test:e2e:board --suite v2-us4`.
-- [ ] T077 [US4] Add inherited nested/flat settings and explicit cascade confirmation in `src/kanban/settings/SettingsEditor.ts`/`src/modals/kanbanMove.ts`, with parent/child/mixed-result messages in `src/localization/source/en/kanban.yaml`/`src/localization/source/ru/kanban.yaml`. Proof: `yarn test:e2e:board --suite v2-us4`.
-- [ ] T078 [US4] Record independent subtask/restart/cascade ledger acceptance in `docs/testing/kanban-v2-us4.md`. Depends on T072–T077. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/subtasks.test.ts` and `yarn test:e2e:board --suite v2-us4`.
-
-## Phase 9: US5 — Filter cards (P2)
-
-**Goal**: Saved local filters and connection-aware Me, without broadening source authorization. Depends on US1/US3/US4 for final integration; pure predicates can be authored earlier.
-
-**Independent test**: Find My issues on 100+ cards in under ten seconds, apply/clear all predicates and restart; zero matches is explicit and an eligible child remains visible when its parent is filtered out.
-
-- [ ] T079 [P] [US5] Add `tests/__tests__/kanban/boardFiltersV2.test.ts` for OR-within/AND-across/native-source composition, literal displayed-block text, optional properties, no matches and filtering before omission/nesting. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/boardFiltersV2.test.ts` (red before T082).
-- [ ] T080 [P] [US5] Add `tests/__tests__/kanban/meIdentityV2.test.ts` for Cloud/server identities, same-URL distinct accounts, explicit aliases, offline matching, missing/unassigned values and account revision invalidation. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/meIdentityV2.test.ts` (red before T083).
-- [ ] T081 [P] [US5] Author `tests/e2e/board/v2-us5.mjs` for actual assignee/Me/type/tag/text/clear controls, unresolved Me, filtered parents, hidden counts, zero matches, <10-second discovery and full restart. Proof: `node --check tests/e2e/board/v2-us5.mjs`; full host proof is T085.
-- [ ] T082 [US5] Implement saved predicates in `src/kanban/boardFilters.ts` against selected role/display properties, retaining raw source membership and applying display filters before hidden partition/parent graph. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/boardFiltersV2.test.ts`.
-- [ ] T083 [US5] Implement scoped Me lookup/cache and explicit per-connection alias resolution in `src/kanban/meIdentity.ts`, never reading active selection for a captured account or interpreting unresolved Me as All. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/meIdentityV2.test.ts`.
-- [ ] T084 [US5] Wire accessible saved filter controls/empty state in `src/kanban/JiraKanbanView.ts` and alias/property selection in `src/kanban/settings/BoardSettingsModal.ts`; add en/ru messages in `src/localization/source/en/kanban.yaml`/`src/localization/source/ru/kanban.yaml` and retain independent diagnostic notices. Proof: `yarn test:e2e:board --suite v2-us5`.
-- [ ] T085 [US5] Record filter composition/timing/restart evidence in `docs/testing/kanban-v2-us5.md`; verify native-source-excluded notes never return through hidden inspection or nesting. Depends on T079–T084. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/boardFiltersV2.test.ts tests/__tests__/kanban/meIdentityV2.test.ts` and `yarn test:e2e:board --suite v2-us5`.
-
-## Phase 10: US8 — Use Timekeep from a card (P2)
-
-**Goal**: Optional safe note-based tracking without old Kanban or neighboring edits. Depends on US1/US2/US6 and successful T008; a failed feasibility proof blocks write implementation/acceptance, not unrelated board functions.
-
-**Independent test**: Start/stop the selected tracker from ordinary/Jira cards and two views while native Timekeep is already open; recursive state and persisted periods agree after external edits/restart, with no duplicate activation or Jira calls.
-
-- [ ] T086 [P] [US8] Add `tests/__tests__/kanban/timekeepFormatV2.test.ts` for nullable timestamps, recursive leaves/empty groups, multiple/malformed/absent blocks, CRLF, unknown fields and unchanged surrounding Markdown. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/timekeepFormatV2.test.ts` (red before T089).
-- [ ] T087 [P] [US8] Add `tests/__tests__/kanban/timekeepLifecycleV2.test.ts` for enabled/version/method probes, no-data versus valid zero, activation deduplication, two views, rename/delete and a single disposable clock/subscription owner. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/timekeepLifecycleV2.test.ts` (red before T090).
-- [ ] T088 [P] [US8] Author `tests/e2e/board/v2-us8.mjs` using a credential-free supported Timekeep fixture, actual card/native-note interactions, multi-tracker choice, initialization, write failures and reopen/restart agreement. Proof: `node --check tests/e2e/board/v2-us8.mjs`; full host proof is T093/T094.
-- [ ] T089 [US8] Implement `src/kanban/integrations/timekeepFormat.ts` and `src/kanban/integrations/timekeepCapabilities.ts` for the tested 1.16.0 format/capability boundary; no blind first-block selection, malformed-data reset, stable runtime-ID assumption or broad semver claim. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/timekeepFormatV2.test.ts`.
-- [ ] T090 [US8] Implement guarded selected-tracker transactions in `src/kanban/integrations/timekeepProvider.ts` using fresh `vault.process`, exact file/block identity, per-note serialization, recursive same-timestamp stop and deduplicated start. Missing data requires explicit initialize; no file-wide stop disguised as selected stop. Depends on T089. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/timekeepFormatV2.test.ts tests/__tests__/kanban/timekeepLifecycleV2.test.ts`.
-- [ ] T091 [US8] Connect optional timer blocks/actions and a shared owned clock in `src/kanban/cardRenderer.ts`/`src/kanban/integrations/timekeepProvider.ts`; subscribe to external note changes, dispose on hide/unload and keep unsupported integration separate from valid zero and other card capabilities. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/timekeepLifecycleV2.test.ts` and `yarn test:e2e:board --suite v2-us8`.
-- [ ] T092 [US8] Add `src/kanban/settings/TimekeepTrackerModal.ts` for explicit tracker choice/initialization and stale-selection errors; integrate configurable block placement and en/ru labels through `src/kanban/settings/CardLayoutEditor.ts`, `src/localization/source/en/kanban.yaml` and `src/localization/source/ru/kanban.yaml`. Proof: `yarn test:e2e:board --suite v2-us8`.
-- [ ] T093 [US8] Execute real native-open-tracker interoperability, native stop/edit after board write and two-view/restart agreement; record `docs/testing/kanban-v2-timekeep-interop.md`. A stale-store overwrite fails the gate and keeps writes disabled pending a maintainer decision. Depends on T008/T088–T092. Proof: `bash tests/e2e/run-design-probes.sh --suite timekeep` and `yarn test:e2e:board --suite v2-us8`.
-- [ ] T094 [US8] Record Timekeep capability/failure/deduplication acceptance in `docs/testing/kanban-v2-us8.md`, including zero Jira calls/journals and unsupported-version degradation. Depends on T086–T093. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/timekeepFormatV2.test.ts tests/__tests__/kanban/timekeepLifecycleV2.test.ts` and `yarn test:e2e:board --suite v2-us8`.
-
-## Phase 11: US9 — Inspect raw issues and long Timekeep history (P2)
-
-**Goal**: Bounded searchable/foldable inspection, full data reachability and shared issue-sample context. Depends on foundation/G1; does not require Jira move or Timekeep card-write acceptance.
-
-**Independent test**: Inspect ten-viewport JSON/history outputs by keyboard in desktop/narrow settings; search collapsed branches, copy complete JSON, reach older selected periods and verify unchanged records/send selection and distinct same-basename files.
-
-- [ ] T095 [P] [US9] Add `tests/__tests__/settings/issueSample.test.ts` for captured connection/fingerprint/generation, stale/out-of-order/failed/cleared requests and hide/unload cancellation without persisted sample data or lost drafts. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/issueSample.test.ts` (red before T099).
-- [ ] T096 [P] [US9] Add `tests/__tests__/settings/jsonInspector.test.ts` for lazy tree traversal, complete-path key/value search, collapsed ancestor reveal, no-match/clear, zero/false/null/unusual keys and full-source copy. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/jsonInspector.test.ts` (red before T100).
-- [ ] T097 [P] [US9] Add `tests/__tests__/settings/periodHistory.test.ts` for full-path record identity, explicit date/limit projection, older selected records and search independent of worklog-send selection. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/periodHistory.test.ts` (red before T102).
-- [ ] T098 [P] [US9] Author `tests/e2e/board/v2-us9.mjs` for actual bounded raw JSON/history, scroll/fold/search/match navigation/copy, resize/keyboard and unchanged source bytes after inspection. Proof: `node --check tests/e2e/board/v2-us9.mjs`; full host proof is T104.
-- [ ] T099 [US9] Implement `src/settings/mappings/issueSampleController.ts` and integrate `src/settings/JiraSettingTab.ts`/`src/settings/components/FetchIssueComponent.ts` with captured read context, request generations and visible key/connection/freshness; discard stale responses and never persist/log raw samples. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/issueSample.test.ts`.
-- [ ] T100 [US9] Implement lazy accessible `src/settings/inspection/JsonInspector.ts` and `src/settings/inspection/jsonSearch.ts` with bounded iterative work, full-data search, named disclosures, ancestor expansion and explicit complete-copy action. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/jsonInspector.test.ts`.
-- [ ] T101 [US9] Replace eager raw output in `src/settings/components/FetchIssueComponent.ts` with the inspector, viewport-aware owned resize handling, internal scroll and cleanup; scope styles in `styles.css` without shrinking surrounding settings. Depends on T099/T100. Proof: `yarn test:e2e:board --suite v2-us9`.
-- [ ] T102 [US9] Implement `src/settings/inspection/periodProjection.ts` and narrowly preserve full file-path identity in `src/tools/timeTracker.ts`; expose older selected periods despite display limits, without changing source parsing semantics or send selection. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/periodHistory.test.ts`.
-- [ ] T103 [US9] Replace eager All Recent Periods rendering in `src/settings/components/TimekeepSettingsComponent.ts` with bounded lazy `src/settings/inspection/PeriodHistoryView.ts`, searchable/expandable keyboard controls and existing date/limit context; localize new messages in `src/localization/source/en/settings/statistics.yaml` and `src/localization/source/ru/settings/statistics.yaml`. Proof: `yarn test:e2e:board --suite v2-us9` and `yarn tsc --noEmit -p .`.
-- [ ] T104 [US9] Record ten-viewport/narrow/keyboard/copy/history integrity and sample-race acceptance in `docs/testing/kanban-v2-us9.md`. Depends on T095–T103; add raw-inspector messages to `src/localization/source/en/settings/fetch_issue.yaml` and `src/localization/source/ru/settings/fetch_issue.yaml`. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/` and `yarn test:e2e:board --suite v2-us9`.
-
-## Phase 12: US10 — Author and test mappings in one place (P2)
-
-**Goal**: Real-sample completions, explicit safe previews, independent tests and explicit Apply/Discard without loss of old capabilities. Depends on foundation, T099's sample controller and successful T009 for evaluator implementation; settings draft/completion work can proceed without evaluator capability.
-
-**Independent test**: Complete nested field paths/types, preview both directions with API/data_source context, distinguish missing/null/empty/zero/false/errors, preserve dirty drafts across sample changes/fetch failures, and retain independent temporary tests/remove/reset before retiring the old section. Preview makes no writes or implicit saves.
-
-- [ ] T105 [P] [US10] Add `tests/__tests__/settings/mappingDrafts.test.ts` for dirty saved/temporary expressions, independent test/remove/reset state, sample switches and explicit Apply/Discard with no render/hide autosave. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/mappingDrafts.test.ts` (red before T109).
-- [ ] T106 [P] [US10] Add `tests/__tests__/settings/mappingCompletion.test.ts` for nested/array paths, advisory absent fields, type/example hints, bracket escaping, lazy limits and zero expression execution. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/mappingCompletion.test.ts` (red before T110).
-- [ ] T107 [P] [US10] Add `tests/__tests__/settings/mappingPreview.test.ts` for direction/API/data_source inputs, cloned data, result tags, stale request revisions, syntax/runtime/unsupported/timeout errors and 1 MiB limits; mocks prove only message/data contracts, not isolation. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/mappingPreview.test.ts` (red before T111).
-- [ ] T108 [P] [US10] Author `tests/e2e/board/v2-us10.mjs` for completion/preview, Apply/Discard, sample races, test parity, no autosaves and lifecycle; add `tests/e2e/board/v2-ownership-ui.mjs` for actual Apply-button conflicts during local commit/reservation release with unchanged settings/note assertions on rejection. UI assertions run after T113, not in early T069. Proof: `node --check tests/e2e/board/v2-us10.mjs` and `node --check tests/e2e/board/v2-ownership-ui.mjs`; full proof is T113/T116.
-- [ ] T109 [US10] Implement `src/settings/mappings/mappingDrafts.ts` with stable draft/test IDs, explicit local value/data_source inputs, preserved dirty edits and typed result contexts; no implicit current-note inference from raw issues. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/mappingDrafts.test.ts`.
-- [ ] T110 [US10] Add `src/settings/mappings/MappingEditor.ts`/`src/settings/mappings/sampleCompletion.ts` using CM6 JavaScript and sample paths; declare directly imported autocomplete in `package.json`/`yarn.lock` while retaining host-external core modules in `esbuild.config.mjs`. Authoring syntax validation is parse-only, never the unsandboxed production evaluator. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/mappingCompletion.test.ts` and `yarn tsc --noEmit -p .`.
-- [ ] T111 [US10] After successful T009 implement `src/settings/mappings/previewEvaluator.ts` and its trusted bootstrap/Worker helper modules: opaque sandbox/CSP, authenticated bounded messages, cloned JSON inputs/pure helper parity, explicit action, 500 ms outer timeout, cancellation/disposal and zero host/network capabilities. Keep production mapping execution unchanged; no bare-Worker/main-realm fallback. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/mappingPreview.test.ts` and `bash tests/e2e/run-design-probes.sh --suite preview` against the product evaluator.
-- [ ] T112 [US10] Integrate drafts/completions/adjacent extraction/conversion previews in `src/settings/components/FieldMappingItem.ts`/`src/settings/components/FieldMappingsComponent.ts`, using T099's captured sample context, visible freshness and tagged errors without evaluating on keystrokes. Proof: `yarn test:e2e:board --suite v2-us10`.
-- [ ] T113 [US10] Replace mapping autosave with explicit Apply/Discard in `src/settings/components/FieldMappingsComponent.ts`; wire the real button to the ownership coordinator, reject reserved-stage conflicts before settings mutation and avoid main-realm authoring validation. Execute T108's UI-race assertions now; early T069 service proof cannot substitute. Proof: `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/mappingDrafts.test.ts tests/__tests__/kanban/propertyOwnership.test.ts` and `yarn test:e2e:board --suite v2-us10,v2-ownership,v2-ownership-ui`.
-- [ ] T114 [US10] Only after T108 parity passes, retire registration/use of `src/settings/components/TestFieldMappingsComponent.ts` in `src/settings/JiraSettingTab.ts`; retain multiple temporary expressions/results/errors/remove/reset in Field Mappings and localize integrated controls in `src/localization/source/en/settings/fm.yaml` and `src/localization/source/ru/settings/fm.yaml`, retiring obsolete keys from `src/localization/source/en/settings/tfm.yaml` and `src/localization/source/ru/settings/tfm.yaml` after reference checks. Proof: `yarn tsc --noEmit -p .` and `yarn test:e2e:board --suite v2-us10`.
-- [ ] T115 [US10] Complete owned editor/preview-frame/Worker/debounce/session teardown in `src/settings/mappings/MappingEditor.ts`, `src/settings/mappings/previewEvaluator.ts` and `src/settings/JiraSettingTab.ts`; stress repeated open/close, remove and connection changes with no retained raw-data cache or unsolicited logs. Proof: `yarn test:e2e:board --suite v2-us10` and `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/settings/`.
-- [ ] T116 [US10] Record integrated parity, preview attack/timeout/helper tests, actual Apply-button races and no-write/no-save ledgers in `docs/testing/kanban-v2-us10.md`; unsupported preview keeps this gate unchecked. Depends on T105–T115, including T113 UI wiring. Proof: `bash tests/e2e/run-design-probes.sh --suite preview` and `yarn test:e2e:board --suite v2-us10,v2-ownership,v2-ownership-ui`.
-
-## Phase 13: Polish and cross-cutting acceptance
-
-**Goal**: Prove the complete revised product, not isolated feature fragments. Depends on all story checkpoints; test authoring may start earlier without shared-file writers. No production deployment task or personal migration script is included.
-
-- [ ] T117 Require all ten `v2-us1`–`v2-us10` suites, both `v2-ownership` service and `v2-ownership-ui` button suites, legacy recovery/transport and safety/performance in `tests/e2e/cdp-board.mjs`; add `tests/__tests__/kanban/e2eSuiteManifest.test.ts` proving missing/unknown/empty/skipped mandatory suites fail. Retire spike coverage only after replacement proof. Proof: `node --check tests/e2e/cdp-board.mjs` and `RUN_INTEGRATION_TESTS=false yarn test tests/__tests__/kanban/e2eSuiteManifest.test.ts`; full default execution follows T118/T119 at T125.
-- [ ] T118 [P] Add/run `tests/e2e/board/v2-performance.mjs` against the prescribed 429-note/20-status full and compact profiles: three <2-second opens, three 20-second scroll traces with no >100 ms tasks/p95 <=33 ms, measured 1920 px density and <3-second unambiguous Jira moves at 300 ms/request; record environment/counts/traces in `docs/testing/kanban-v2-performance.md`. Profile before any optimization; never reduce fixtures/thresholds to pass. Proof: `yarn test:e2e:board --suite v2-performance`.
-- [ ] T119 [P] Add/run `tests/e2e/board/v2-safety.mjs` for unknown view/ownership state preservation, ordinary key/link collisions with zero Jira calls, bound identity, copied origins, hidden diagnostics and unconfirmed local readback. Verify no note creation/body patch under unreadable registry and no replay/rollback; record `docs/testing/kanban-v2-safety.md`. Proof: `yarn test:e2e:board --suite v2-safety,v2-ownership,v2-ownership-ui,us3-transport,us3-pending,us3-source,us3-restart`.
-- [ ] T120 Update `README.md` and `specs/001-kanban-board/quickstart.md` for native entry, global/local inheritance, local-only property scope, selected statuses, ordinary notes, supported Timekeep and explicit mapping previews; verify all new en/ru source keys and remove obsolete creation/test-section references only after replacement. Proof: `yarn prettier --check README.md specs/001-kanban-board/quickstart.md` and `yarn validate_locale_once` after a disposable build; inspect missing/parity warnings even if exit is zero.
-- [ ] T121 Implement scoped allowlisted `tests/e2e/live-kanban-v2.mjs` and, only after separate authorization of disposable Server/Cloud issues/fields, run transition/non-status/aggregation/recovery checks using `tests/test-config.local.json`; independently verify canonical state/history and exact mutation count with no raw credential logs. Record `docs/testing/kanban-v2-live-jira.md`; missing authorization leaves this gate unchecked. Proof: `node tests/e2e/live-kanban-v2.mjs --config tests/test-config.local.json`.
-- [ ] T122 Run the revised isolated exact-minimum/current desktop matrix with `tests/e2e/run-isolated.sh` and record `docs/testing/kanban-v2-compatibility.md`, including disabled Bases, formula/grouping/editor exports and preview/Timekeep gates. Set `OBSIDIAN_MIN_BIN` explicitly; 1.10.3 evidence does not substitute for unavailable 1.10.1. Proof: `OBSIDIAN_BIN="$OBSIDIAN_MIN_BIN" OBSIDIAN_EXPECTED_VERSION=1.10.1 yarn test:e2e:board` and `yarn test:e2e:board` on the recorded current host; retain unverified outcomes unchecked pending a maintainer decision.
-- [ ] T123 Execute authorized physical Android/iOS test-vault journeys from `specs/001-kanban-board/quickstart.md` for local moves, touch/keyboard-accessible controls, narrow layout, links, inspection, CM exports, preview isolation, Timekeep interop and restart; prove Jira mutations remain blocked. Record device/app/steps/results in `docs/testing/kanban-v2-mobile.md`. Proof: `git diff --check -- docs/testing/kanban-v2-mobile.md`, plus actual device evidence reviewed by the maintainer; no emulation-only substitution or device access without approval.
-- [ ] T124 Obtain maintainer acceptance of the real isolated workflow and record `docs/testing/kanban-v2-acceptance.md`, linking all story, performance/security/interop, live-Jira and host/device evidence and unresolved gates. Approval cannot relabel failed/unverified gates as passed; scope changes require explicit spec/plan updates. Working-vault deployment remains a separately authorized follow-up, not an action in this task. Proof: `git diff --check -- docs/testing/kanban-v2-acceptance.md`, plus the actual acceptance message reference.
-- [ ] T125 Run the complete post-final-edit acceptance set in the independent implementation checkout, verify the loaded checkout baseline is untouched, and record exact commands/exits/bundle hashes/artifacts in `docs/testing/kanban-v2-final.md`; do not mark complete with skipped tests, missing hardware gates or unexplained nonzero checks. Depends on T117–T124. Proof: `RUN_INTEGRATION_TESTS=false yarn test` then `yarn tsc --noEmit -p .`, `yarn lint`, `yarn build`, `yarn validate_locale_once`, `yarn test:e2e:board`, `git diff --check` and `node scripts/kanban-v2-baseline.mjs verify`; inspect locale output and require all acceptance gates.
-
-## Dependencies and execution order
-
-Numeric order is the default serial order. `[P]` relaxes it only for the disjoint groups listed below. After common setup, independent test authoring may precede implementation; executing green acceptance always waits for its prerequisites. No blanket parallelization of stories sharing renderers/settings/styles/locales is permitted.
-
-```text
-T001 → fixtures/fake Jira → T004 → prototype + native probe → T010 (G1)
-                                                   ├→ foundation T011–T024
-                                                   │   → US1 → US2 → US6 → US7 → US3
-                                                   │                              → US4 → US5
-T004 → T008 (Timekeep proof) + approved foundation/US1/US2/US6 → US8
-T004 → T009 (preview proof) ──────────────────────────────────┐
-approved foundation → US9/sample controller → US10 drafts/editor + isolated preview
-all ten story checkpoints + independent feasibility proofs → cross-cutting gates → T125
-```
-
-- G1 does not imply Timekeep/preview feasibility success. T008 is required before US8 write implementation; T009 before T111. Failed probes stop their dependent workstreams, never authorize fallback.
-- US1 delivers an independently testable read-only MVP with minimal persistent source/column controls; US2 enriches cards; US6 improves density; US7 completes global/local configuration before new write-mode integration. Their order deliberately groups all P1 stories before P2 stories, with US6/US7 ahead of US3 to avoid backwards UI dependencies.
-- US3 retains the existing nested-card safety baseline; US4 adds complete flat/nested/cascade behavior afterward. Do not remove legacy nested assertions while waiting for US4. US5 pure-filter tests do not require active cascade/toolbar work.
-- US9 can proceed after foundation/G1 independently of Jira writes or Timekeep card support. US10 requires T099's sample controller, not every US9 history UI detail; its Apply step also requires foundation ownership gates.
-- T069 deliberately tests the mapping-Apply coordinator/service in the real host without claiming UI coverage. T108 authors the separate `v2-ownership-ui` suite; T113 wires the actual button and runs it, T116 accepts it, and T117/T119/T125 require both service and UI suites. This removes the earlier dependency on an Apply UI not yet implemented at US3.
-- Sharing an underlying note intentionally shares its property/time-record changes across views; sharing defaults does not merge explicit workflows, bindings or overrides. Local property registration/mapping Apply uses the same ownership coordinator across all stories.
-- Cross-cutting acceptance never assumes prototype approval authorizes live Jira mutations, device automation or working-vault deployment. Missing prerequisites leave tasks blocked/unchecked with a reason, not silently omitted.
-
-## Parallel examples per story
-
-Only author/edit the named files in a group; do not run formatters against shared paths or modify runner/locale files concurrently. Read-only acceptance runs use distinct owned profiles/displays/ports and enough resources for trustworthy performance measurements.
-
-| Group      | Safe parallel authoring tasks after group prerequisites                                                                                                |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Foundation | T011, T012, T013, T014: four distinct test files after setup/G1                                                                                        |
-| US1        | T025 model tests and T026 e2e authoring after foundation                                                                                               |
-| US2        | T033 layout tests, T034 event tests and T035 e2e authoring after US1                                                                                   |
-| US6        | T041 presentation tests and T042 e2e authoring after US2                                                                                               |
-| US7        | T048 draft tests and T049 e2e authoring after US6                                                                                                      |
-| US3        | T057 local tests, T058 routing tests, T059 recovery tests and T060 e2e authoring after US7                                                             |
-| US4        | T072 graph tests and T073 e2e authoring after US3                                                                                                      |
-| US5        | T079 predicates, T080 Me identity and T081 e2e authoring after US4                                                                                     |
-| US8        | T086 format tests, T087 lifecycle tests and T088 e2e authoring after common prerequisites/T008                                                         |
-| US9        | T095 samples, T096 JSON, T097 periods and T098 e2e authoring after foundation/G1                                                                       |
-| US10       | T105 drafts, T106 completion, T107 preview contract and T108 e2e authoring after sample contract/T009                                                  |
-| Polish     | T118 performance suite and T119 safety suite authoring use distinct files after story contracts stabilize; run performance without competing workloads |
-
-T008/T009 probes are also independently runnable after T004 but are not marked `[P]`: runner/fixture integration and hardware setup remain coordinated shared state. Source implementation edits remain serial unless a later bounded brief assigns strictly separate files and resolved prerequisites.
-
-## Requirements coverage
-
-Every requirement maps to implementation and/or proof task IDs below. These mappings are not execution claims. Local ownership races, raw-origin authorization and strict recovery schemas are cross-cutting invariants, not optional polish.
-
-| Requirement | Implementation / proof tasks                                                           |
-| ----------- | -------------------------------------------------------------------------------------- |
-| FR-001      | T007, T026, T028–T032                                                                  |
-| FR-002      | T011, T016, T025, T027, T029, T032                                                     |
-| FR-003      | T015, T025, T027, T029, T043–T047, T053, T057, T063, T066                              |
-| FR-004      | T025–T029, T032, T072–T074, T085                                                       |
-| FR-005      | T012, T015, T017–T019, T032, T040, T047, T049–T056                                     |
-| FR-006      | T026–T028, T032                                                                        |
-| FR-007      | T033, T036–T040                                                                        |
-| FR-008      | T034–T040                                                                              |
-| FR-009      | T034, T035, T037, T040, T042, T046, T119                                               |
-| FR-010      | T025, T033, T036, T040                                                                 |
-| FR-011      | T035, T039, T040, T047                                                                 |
-| FR-012      | T014, T015, T020–T024, T057, T060, T061, T063, T066, T069–T071, T123                   |
-| FR-013      | T058, T062, T064, T065, T071                                                           |
-| FR-013a     | T003, T053, T058, T060, T062, T064, T065, T071                                         |
-| FR-014      | T060, T064–T066, T071                                                                  |
-| FR-015      | T059, T064, T067, T071                                                                 |
-| FR-015a     | T013, T019, T024, T059, T067, T068, T071, T119                                         |
-| FR-016      | T060, T063, T064, T071, T121                                                           |
-| FR-017      | T057, T061, T064, T066, T071                                                           |
-| FR-018      | T058, T060–T064, T071                                                                  |
-| FR-019      | T011, T013, T015, T016, T019, T028, T029, T053, T058, T063, T064, T071                 |
-| FR-020      | T014, T020–T024, T061, T063, T064, T069, T071                                          |
-| FR-021      | T058, T059, T064, T065, T071                                                           |
-| FR-022      | T072–T075, T077, T078                                                                  |
-| FR-023      | T073, T075–T078                                                                        |
-| FR-024      | T034, T073, T075, T078                                                                 |
-| FR-025      | T072–T075, T078                                                                        |
-| FR-026      | T073, T076–T078                                                                        |
-| FR-027      | T066, T073, T075–T078, T119                                                            |
-| FR-028      | T079–T085                                                                              |
-| FR-029      | T079, T081, T084, T085                                                                 |
-| FR-030      | T072, T074, T079, T081, T082, T085                                                     |
-| FR-031      | T041–T044, T047, T051, T056                                                            |
-| FR-032      | T041, T043, T047                                                                       |
-| FR-033      | T039, T042, T044, T047                                                                 |
-| FR-034      | T007, T023, T026, T028, T031, T122                                                     |
-| FR-035      | T042, T046, T047, T066, T123                                                           |
-| FR-036      | T011, T014–T016, T019–T024, T057, T061, T063, T069, T071, T119                         |
-| FR-037      | T031, T039, T046, T055, T070, T077, T084, T092, T103, T104, T114, T120, T125           |
-| FR-038      | T001, T030, T089–T094, T120                                                            |
-| FR-039      | T029, T050–T052, T056                                                                  |
-| FR-040      | T012, T015, T017, T048–T052, T054, T056                                                |
-| FR-041      | T029, T038, T046, T050–T053, T056                                                      |
-| FR-042      | T017, T038, T048–T050, T054, T056                                                      |
-| FR-043      | T011, T015, T016, T018, T019, T048, T049, T055, T056                                   |
-| FR-044      | T033, T036–T040, T051, T056                                                            |
-| FR-045      | T041–T044, T047, T118                                                                  |
-| FR-046      | T034, T038, T042, T044, T046, T047, T050, T104, T116, T123                             |
-| FR-047      | T045, T047, T059, T067, T068, T071, T119                                               |
-| FR-048      | T008, T086–T094                                                                        |
-| FR-049      | T087, T089, T091, T092, T094                                                           |
-| FR-050      | T095, T096, T098–T101, T104                                                            |
-| FR-051      | T097, T098, T102–T104                                                                  |
-| FR-052      | T095, T099, T106, T109, T110, T112, T116                                               |
-| FR-053      | T009, T107–T113, T116                                                                  |
-| FR-054      | T095, T099, T105, T108, T109, T112–T116                                                |
-| FR-055      | T005–T010, T124, T125                                                                  |
-| SC-001      | T007, T026, T029–T032                                                                  |
-| SC-002      | T025–T029, T032, T072–T074, T085                                                       |
-| SC-003      | T003, T060, T064–T066, T071, T118                                                      |
-| SC-004      | T058, T060, T062, T064–T066, T071                                                      |
-| SC-005      | T013, T019, T024, T059, T067, T068, T071, T119                                         |
-| SC-006      | T002, T004, T027, T028, T118, T125                                                     |
-| SC-007      | T034, T073, T075, T078                                                                 |
-| SC-008      | T012, T017–T019, T032, T040, T047, T049–T056                                           |
-| SC-009      | T002, T081, T083–T085                                                                  |
-| SC-010      | T004, T026, T035, T042, T049, T060, T073, T081, T088, T098, T108, T117–T119, T121–T125 |
-| SC-011      | T002, T004, T042–T044, T047, T118                                                      |
-| SC-012      | T033–T040, T046, T047, T088, T091–T094                                                 |
-| SC-013      | T014, T020–T024, T057, T060, T061, T063, T069, T071                                    |
-| SC-014      | T058, T060, T062, T064, T065, T071                                                     |
-| SC-015      | T011, T016, T018, T019, T049, T055, T056                                               |
-| SC-016      | T096–T098, T100–T104                                                                   |
-| SC-017      | T009, T095, T099, T105–T116                                                            |
-| SC-018      | T008, T086–T094                                                                        |
-| SC-019      | T042, T045–T047, T049–T053, T056, T068, T104, T116                                     |
-| SC-020      | T006, T010, T124, T125                                                                 |
-
-## Implementation strategy and completion
-
-1. **First bounded delivery**: T001–T007/T010 prototype and native-host contract proof. Stop for actual UX approval. Successful task generation or plan approval does not satisfy G1.
-2. **Read-only MVP**: Common foundation plus US1. Demonstrate native view selection, mixed notes, complete accounted membership and restart without opening Jira write capabilities. No automatic production installation.
-3. **Product work surface**: US2 → US6 → US7. Validate compact readable cards/settings before integrating new move semantics.
-4. **Safe write increment**: US3, retaining every historical mutation/recovery invariant, then complete US4/US5. Test local stages through the real normal-sync writer, not only a mock mapping function.
-5. **Independent tools**: US9 → US10 after the preview proof; US8 only after the Timekeep proof. Do not report optional-dependency graceful degradation as completion of the promised supported integration.
-6. **Acceptance**: All story checkpoints, full regression/performance/live-Jira/host/device evidence, actual workflow approval and final checks. If a gate cannot pass, stop and obtain an explicit scope/design decision rather than checking it off. Deployment and the temporary personal old-board migration script stay outside this queue.
-
-### Task totals
-
-| Phase/story                 |   Count |
-| --------------------------- | ------: |
-| Setup/prototype/probes      |      10 |
-| Foundation                  |      14 |
-| US1 — Native board          |       8 |
-| US2 — Configurable cards    |       8 |
-| US6 — Compact work surface  |       7 |
-| US7 — Global/local settings |       9 |
-| US3 — Local/Jira moves      |      15 |
-| US4 — Subtasks              |       7 |
-| US5 — Filters               |       7 |
-| US8 — Timekeep              |       9 |
-| US9 — Inspectors            |      10 |
-| US10 — Integrated mappings  |      12 |
-| Polish/acceptance           |       9 |
-| **Total**                   | **125** |
-
-Coverage target: **57/57 FR definitions and 20/20 SC definitions** mapped to valid new task IDs. Every task has a concrete path and proof command; all 125 tasks remain unchecked until their actual implementation/evidence gates pass.
+# Tasks: Kanban — сверенный реестр
+
+**Сверка:** 2026-12-06, после выпуска 1.9.0. Сопровождающий запросил проверку
+самих задач перед документационным коммитом. Код не изменяется.
+Оригинальные T001–T125, полный текст требований, чекбоксы и dependency graph:
+[архив плана](history/tasks-before-reconciliation-20261206.md).
+Ещё более ранний T001–T106 — отдельная legacy-ревизия
+`specs/001-kanban-board/tasks-legacy-20261111.md`, не этот реестр.
+
+## Как читать статусы
+
+- **Готово** — реализация/результат задачи подтверждены указанным кодом и
+  сохранённой проверкой. Это не новое выполнение тестов в ходе сверки.
+- **Заменено** — первоначальный механизм/путь явно заменён или отменён принятым
+  уточнением. Не выдаём исходный контракт за выполненный и не восстанавливаем
+  удалённые writers/probes ради старого названия задачи.
+- **Частично** — указан работающий результат и конкретный незакрытый остаток.
+- **Не сделано** — требуемого поведения/проверки нет; похожее не засчитывается.
+- **В 005** — незавершённое authoring/issue-inspection требование передано в
+  `specs/005-mapping-authoring/`; не закрыто и не дублируется второй реализацией.
+- **Не проверено** — нужен отдельный proof, устройство/окружение/разрешение.
+
+Таблица — единственный текущий статус каждого из 125 ID. Старые checkboxes не
+переносятся автоматически. «Готово» для выпущенного ядра не означает выполнение
+всей исходной спеки: US4 cascade, US5 filters, US9/US10 и внешние gates ниже остаются.
+Пользовательская правка `specs/001-kanban-board/spec.md` не изменяется.
+
+## Доказательства и текущие владельцы
+
+Сокращения в таблице относятся к следующим **существующим** источникам:
+
+| Код | Источник / граница                                                                                                                                                                                                                                    |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E0  | `specs/004-kanban-sync-automation/maintainability-review.md`, `release-preparation.md` в той же папке: чистые 1414/1414, 53/53 native suites и 573/573 assertions на каждом actual 1.15.1/1.10.3, точный опубликованный payload                       |
+| E1  | `tests/__tests__/kanban/{configV2,defaultsV2,originV2,runtimeOrigin,propertyOwnership,recoveryV2}.test.ts`; native `v2-us1,v2-origin,v2-ownership`                                                                                                    |
+| E2  | `tests/__tests__/kanban/{boardModelV2,cardLayoutV2,cardLayoutEditorV2,cardRenderer,cardInteractions,fieldPresentation}.test.ts`; native `v2-us1,v2-us2,v2-us6,v2-field-presentation,v2-settings-review`                                               |
+| E3  | `tests/__tests__/kanban/{settingsDraftV2,settingsStateV2,defaultsV2,routingDraftV2,routingEditorV2}.test.ts`; native `v2-us7,v2-routing-editor,v2-local-menu`                                                                                         |
+| E4  | `tests/__tests__/kanban/{localMoveV2,moveCoordinatorV2,jiraCoordinatorV2,jiraDispatchV2,manualOrderV2,viewPlacementQueueV2,boardDrag}.test.ts`; native `v2-us3,v2-local-worker,v2-local-source,v2-local-drag,v2-origin` и `us3*` fault/restart suites |
+| E5  | `tests/__tests__/kanban/{subtasks,boardModelV2}.test.ts`, `tests/e2e/board/v2-hierarchy.mjs`; модель/вложенность/собственные значения, не cascade mutations                                                                                           |
+| E6  | `tests/__tests__/kanban/{timekeepFormat,timekeepCards}.test.ts`; native `v2-timekeep-proof,v2-timekeep-card,v2-timekeep-jira,v2-timekeep-performance`                                                                                                 |
+| E7  | `specs/001-kanban-board/legacy-path-cleanup.md`: принятая отмена board migration, retirement временных probes/wizard, актуальные runners/styles                                                                                                       |
+| E8  | `specs/001-kanban-board/interaction-review-20261124.md`, `history/kanban-skill-before-current-docs.md` в той же feature-папке: принятые уточнения global autosave/layout draft, все tracker-блоки без initialization/chooser, progressive rendering   |
+| E9  | Текущие `src/settings/components/{FetchIssueComponent,FieldMappingsComponent,FieldMappingItem,TestFieldMappingsComponent}.ts`; отсутствие `src/settings/mappings/` / `src/settings/inspection/` и будущих authoring suites                            |
+
+E0 подтверждает прогон реально существовавших suites, **не** наличие всех
+планировавшихся `v2-us1`–`v2-us10`. Named suites E1–E6 входят в его matrix.
+Фактические checks обоих сохранённых отчётов сверяются при закрытии документации.
+Новый код/новый runtime запуск здесь не подразумевается.
+
+## T001–T024 — setup и foundation
+
+| ID   | Статус   | Факт / оставшаяся граница                                                                                                                               |
+| ---- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T001 | Готово   | Исходные baseline/discovery записаны в истории; новые source manifests E0. Это не поручение повторно запускать retired baseline script                  |
+| T002 | Готово   | `tests/e2e/fixtures/board/generate.mjs`, `v2Fixtures.test.ts`, реальные 429-note journeys; E0/E2                                                        |
+| T003 | Готово   | Account-scoped loopback metadata/fault fixtures и `fakeJira.test.ts`; E0/E4                                                                             |
+| T004 | Заменено | Native suite discovery/isolation есть в `tests/e2e/run-board.sh`; `run-design-probes.sh` удалён, prototype runner отдельный; E7                         |
+| T005 | Готово   | Credential-free approved prototype scenarios сохранены в `docs/prototypes/kanban-v2/scenarios.json`                                                     |
+| T006 | Готово   | Approved prototype/reference и отдельный `tests/e2e/run-prototype-review.sh`; E7/E8                                                                     |
+| T007 | Заменено | Native probe был выполнен, затем retired; реальные native query/settings проверки — E1/E2. Не создавать старый probe заново                             |
+| T008 | Заменено | Timekeep feasibility доказана production-owner native `v2-timekeep-proof`/interop E6, не отсутствующим `experiments/timekeep.mjs`; это не preview proof |
+| T009 | В 005    | Изолированный bounded preview и capability/timeout proof отсутствуют; retired runner не является готовым инструментом. Planning gate 005                |
+| T010 | Готово   | Prototype approval сохранён в `docs/prototypes/kanban-v2/review.md`; не заменяет approval будущего editor 005                                           |
+| T011 | Готово   | V1/V2 codec, opaque config, explicit exact-note membership; E1                                                                                          |
+| T012 | Готово   | Sparse defaults/whole-layout resolution, source/effective distinction; E1/E3                                                                            |
+| T013 | Готово   | Origin/copy/replacement/source/recovery regressions; E1                                                                                                 |
+| T014 | Готово   | Durable property ownership и service-level mapping conflict guards; E1. Не доказывает будущую Apply UI                                                  |
+| T015 | Готово   | Current config/capability/placement/uncertainty types в `src/interfaces/kanban.ts`; E1/E4                                                               |
+| T016 | Готово   | `src/kanban/config/boardCodec.ts`, `jiraMembership.ts` в той же папке; exact binding, unknown preservation; E1                                          |
+| T017 | Готово   | `src/kanban/config/resolveSettings.ts`, `boardDraft.ts`; defaults/draft contracts E1/E3                                                                 |
+| T018 | Заменено | Settings/defaults/opaque preservation есть; board-migration/backup writer отменён и удалён, E7. Не путать с действующей connection settings migration   |
+| T019 | Готово   | `src/kanban/kanbanRuntime.ts`, exact saved origins/revisions, V1/V2 recovery; E1/E4                                                                     |
+| T020 | Готово   | `src/kanban/moves/propertyOwnership.ts`, leases/serialized mapping service; E1. UI Apply остаётся T113                                                  |
+| T021 | Готово   | `src/kanban/config/localStageRegistry.ts`, durable owners/failure barriers; E1                                                                          |
+| T022 | Готово   | Actual ordinary/board writers preserve reservations and block unreadable registry; E1/native `v2-ownership`                                             |
+| T023 | Готово   | `src/main.ts`/runtime lifecycle, registered cleanup and independent recovery; E0/E1                                                                     |
+| T024 | Заменено | Foundation checks подтверждены E0/E1 без отменённого migration gate T018. Полную исходную migration-chain не объявляем выполненной                      |
+
+## T025–T056 — native board, cards, appearance, settings
+
+| ID   | Статус   | Факт / оставшаяся граница                                                                                                                                                                                         |
+| ---- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T025 | Готово   | Pure complete membership/typed values/hidden partition/order tests; E2                                                                                                                                            |
+| T026 | Готово   | Реальный `tests/e2e/board/v2-us1.mjs`, source/formula/settings/rename/restart; E0/E2                                                                                                                              |
+| T027 | Готово   | `src/kanban/boardModel.ts`, complete 429-note projection and ordinary placement; E2/E4                                                                                                                            |
+| T028 | Готово   | Native host adapter/registration, ordinary cards and explicit Jira membership; E1/E2                                                                                                                              |
+| T029 | Готово   | Persistent `src/kanban/settings/BoardSettingsModal.ts` / `ColumnEditor.ts` and exact binding review; E1/E2                                                                                                        |
+| T030 | Заменено | Старый `create-kanban-board` wizard retired. Позднее принят новый `create-jira-kanban` quick-create (`src/commands/createKanbanBoard.ts`), а не запрет всех creation commands; E7/E8/native `v2-quick-create`     |
+| T031 | Готово   | Native-entry/capability/hidden messages и settings availability; E0/E2                                                                                                                                            |
+| T032 | Частично | Native source/no-write/restart доказаны E2; исходный измеренный setup <2 минут не зафиксирован как отдельная метрика. Не выдавать общий pass за этот замер                                                        |
+| T033 | Готово   | Typed row/block/title/formula/hidden layout tests; E2                                                                                                                                                             |
+| T034 | Готово   | Safe links/note controls/body/drag separation; E2/native field-presentation and note-actions                                                                                                                      |
+| T035 | Готово   | Реальные layout/preview/restart journeys `v2-us2`; E0/E2                                                                                                                                                          |
+| T036 | Готово   | `src/kanban/cardLayout.ts`, native Values/per-card presentation; E2                                                                                                                                               |
+| T037 | Готово   | `src/kanban/cardRenderer.ts`, independent field/control capabilities, lifecycle; E2                                                                                                                               |
+| T038 | Готово   | Shared native `src/kanban/settings/CardLayoutEditor.ts`, drag/keyboard/draft preview; E2                                                                                                                          |
+| T039 | Готово   | Localized source messages и component CSS из `src/styles/kanban/`, а не ручная правка generated CSS; E0/E2/E7                                                                                                     |
+| T040 | Готово   | Реальные typed values/link/layout/Cancel/Apply/restart journeys; E2. Физический mobile остаётся T123                                                                                                              |
+| T041 | Готово   | `columnPresentationV2.test.ts`, width/color/reset contracts; E2                                                                                                                                                   |
+| T042 | Готово   | Реальный `v2-us6`, density/theme/narrow/reset/restart; E0/E2                                                                                                                                                      |
+| T043 | Готово   | `src/kanban/config/columnPresentation.ts` и existing appearance controls; E2                                                                                                                                      |
+| T044 | Готово   | Narrow fallback strips, compact menus, independent column scroll; E2                                                                                                                                              |
+| T045 | Готово   | Diagnostics/pending/outdated exact-note inspectors и отдельный status-only repair; E1/E2/E4                                                                                                                       |
+| T046 | Частично | Keyboard grips/menu/chooser paths есть (`src/kanban/settings/editorDrag.ts`, E2/E4); полной отдельной end-to-end keyboard matrix всех controls нет. Остаток — полный keyboard audit, не повторная разработка меню |
+| T047 | Частично | 429-note density, normal/narrow/theme/restart доказаны E2; полная story-wide keyboard приёмка зависит от T046                                                                                                     |
+| T048 | Частично | Draft/stale/save-readback tests есть E3; migration часть отменена E7, mapping Apply confirmation/UI-races остаются 005/T108/T113                                                                                  |
+| T049 | Заменено | Native two-view/global-defaults suite E3 есть, migration UI исключён E7; исходная migration journey не заявляется                                                                                                 |
+| T050 | Заменено | Один shared editor существует; приняты global auto-save controls и отдельный layout Apply/Discard вместо universal Apply. E3/E8                                                                                   |
+| T051 | Частично | Global appearance + board-scoped ownership UI работают; arbitrary/global owner management и opaque-registry repair UI отсутствуют. E1/E3                                                                          |
+| T052 | Готово   | Current board menu/settings, sparse overrides/reset и отдельные operational confirmations; E3                                                                                                                     |
+| T053 | Готово   | `src/kanban/settings/RoutingEditor.ts` / `routingDraft.ts`, explicit saved account/metadata hints; E3                                                                                                             |
+| T054 | Заменено | Global autosave/layout draft, sparse view Apply/reset и serialized stale guards вместо прежнего единого save workflow; E3/E8                                                                                      |
+| T055 | Заменено | V1→V2 migration UI/writer отменены; V1 reading/recovery и opaque backup preservation остаются; E7                                                                                                                 |
+| T056 | Заменено | Two-view/default/reset/restart E3 подтверждены; исключённую migration journey не возвращать в acceptance автоматически                                                                                            |
+
+## T057–T085 — movement, hierarchy и filters
+
+| ID   | Статус     | Факт / оставшаяся граница                                                                                                               |
+| ---- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| T057 | Готово     | Real local worker CAS/property/uncertainty tests; E4                                                                                    |
+| T058 | Готово     | Pure explicit account/type/status routing/no-op/choice tests; E4                                                                        |
+| T059 | Готово     | Exact captured recovery, duplicate operation IDs and mode/source changes; E1/E4                                                         |
+| T060 | Готово     | Current `v2-us3`, plus local/native-source/worker/fault journeys; E0/E4                                                                 |
+| T061 | Готово     | `src/file_operations/localKanbanMove.ts` / `src/kanban/moves/localMoveService.ts`; exact atomic readback and repeat barrier; E4         |
+| T062 | Готово     | `src/kanban/moves/statusRouting.ts`, pure current-offer resolver; E4                                                                    |
+| T063 | Готово     | `src/kanban/moves/moveCoordinator.ts`: distinct local/Jira/ordinary placement intents, no global-account fallback; E4                   |
+| T064 | Готово     | `src/kanban/moveService.ts` aggregated dispatch, journal/canonical readback, typed uncertainty; E1/E4                                   |
+| T065 | Готово     | Named chooser and fresh selected-action validation in `src/modals/kanbanMove.ts`; E4                                                    |
+| T066 | Частично   | Physical desktop body drag/rank/precise insertion/chooser работают E4; требовавшиеся physical mobile local journeys не проверены (T123) |
+| T067 | Готово     | Pending reader/hydration/captured GET-only repair and opaque preservation; E1/E4                                                        |
+| T068 | Готово     | Distinct local-unconfirmed/Jira pending, repeat guards, retained outcomes/Activity; E4                                                  |
+| T069 | Готово     | Actual `v2-ownership` writer/service/restart proof; E1. Не UI Apply test                                                                |
+| T070 | Готово     | EN/RU typed scope/ownership/uncertainty reasons, status-only HTTP errors; E0/E4                                                         |
+| T071 | Готово     | Desktop local/Jira/fault/restart ledgers actual suites E0/E4. Mobile/live/minimum-host остаются отдельными gates                        |
+| T072 | Готово     | Post-filter scoped parent graph/conservation/cycles/ordinary/hidden tests; E5                                                           |
+| T073 | Частично   | Native child drag/separate/regroup/restart есть `v2-hierarchy`; explicit mixed Jira cascade journey отсутствует; E5                     |
+| T074 | Готово     | Visible subset parenting без возврата hidden/source-excluded children; E5                                                               |
+| T075 | Готово     | Child own identity/control/body/drag boundaries, no reparent mutations; E2/E5                                                           |
+| T076 | Не сделано | Explicit Jira cascade selection/per-child validation/mixed outcomes нет в current coordinator/service                                   |
+| T077 | Частично   | Nested/flat и separate/regroup controls есть E5; cascade confirmation/result copy отсутствуют вместе с T076                             |
+| T078 | Частично   | Hierarchy source/no-write/restart проверены E5; полная cascade acceptance ждёт T073/T076/T077                                           |
+| T079 | Не сделано | Нет полного saved assignee/type/label/text filter contract suite; text/field search не заменяет его                                     |
+| T080 | Не сделано | Scoped Me/aliases tests отсутствуют; `jira.meBindings` в schema не доказательство execution                                             |
+| T081 | Не сделано | Полного native saved-filter/Me/restart journey нет                                                                                      |
+| T082 | Частично   | Literal text и transient field search в `src/kanban/boardModel.ts` есть; полный saved multi-predicate engine отсутствует                |
+| T083 | Не сделано | Scoped Me lookup/cache/alias execution (`src/kanban/meIdentity.ts`) отсутствует                                                         |
+| T084 | Частично   | Transient search/field actions есть; persistent assignee/Me/type/label controls и alias UI отсутствуют                                  |
+| T085 | Не сделано | Saved-filter composition/Me/timing/restart acceptance не выполнена; не выводится из text-search native pass                             |
+
+## T086–T116 — Timekeep и authoring/inspection
+
+| ID   | Статус     | Факт / оставшаяся граница                                                                                                                                      |
+| ---- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T086 | Готово     | `tests/__tests__/kanban/timekeepFormat.test.ts` (не прежнее planned V2 имя), nullable/recursive/fence/unknown/CAS cases; E6                                    |
+| T087 | Заменено   | Capability/lifecycle/clock tests в `timekeepCards.test.ts`, owner объединён в `src/kanban/integrations/timekeep.ts`; E6/E8                                     |
+| T088 | Заменено   | Native `v2-timekeep-*` вместо `v2-us8`; все существующие blocks раздельно, initialization/chooser отменены. E6/E8                                              |
+| T089 | Заменено   | Current strict `timekeepFormat.ts` + capability service, не separate `timekeepCapabilities.ts`; native 1.16.0/4.0.4 boundary, без broad semver обещания; E6/E8 |
+| T090 | Заменено   | Selected-fence transactions в `timekeep.ts`; all blocks без initialization — принятое уточнение, не missing init feature; E6/E8                                |
+| T091 | Готово     | Runtime-owned shared timer blocks/clock, external edits/cache/in-flight/uncertainty cleanup; E6                                                                |
+| T092 | Заменено   | `TimekeepTrackerModal.ts`/initialize не нужны: каждый существующий блок имеет controls, отсутствующий полностью опущен; E6/E8                                  |
+| T093 | Заменено   | Interop/open native store/two-view/restart доказаны `v2-timekeep-proof` / `v2-timekeep-card`, не retired design probe; E6                                      |
+| T094 | Готово     | Actual capability/failure/dedup/no-Jira card checks; E6. Не physical mobile proof                                                                              |
+| T095 | В 005      | Нужны tests captured generation/sample context, E9                                                                                                             |
+| T096 | В 005      | Нужны lazy JSON tree/Find/fold/search/copy tests, E9                                                                                                           |
+| T097 | Не сделано | Full-path/search/older-selection Timekeep history tests; отдельный US9/history backlog, не автоматически scope 005                                             |
+| T098 | Не сделано | Journey отсутствует: authoring/JSON portion передаётся в 005, history portion остаётся отдельно; E9                                                            |
+| T099 | В 005      | Sample controller/generation/freshness ещё нет; существующий debounced fetch не заменяет контракт                                                              |
+| T100 | В 005      | Lazy accessible JsonInspector/jsonSearch ещё нет                                                                                                               |
+| T101 | В 005      | Замена eager highlighted JSON и bounded resize/cleanup ещё не реализована                                                                                      |
+| T102 | Не сделано | Full-path period projection/older selected records контракт не реализован                                                                                      |
+| T103 | Не сделано | Bounded searchable PeriodHistoryView не реализован                                                                                                             |
+| T104 | Не сделано | Acceptance отсутствует; issue inspector передаётся в 005, history остаётся отдельно, как T098                                                                  |
+| T105 | В 005      | Dirty saved/temporary draft persistence boundaries tests отсутствуют                                                                                           |
+| T106 | В 005      | Sample path completion/bracket/lazy/advisory tests отсутствуют                                                                                                 |
+| T107 | В 005      | Isolated explicit preview contract/timeout/helper tests отсутствуют                                                                                            |
+| T108 | В 005      | Integrated editor/parity и real Apply-button ownership-races native suites отсутствуют                                                                         |
+| T109 | В 005      | Stable draft/test IDs, explicit inputs/context, Apply/Discard отсутствуют                                                                                      |
+| T110 | В 005      | Current textarea; editor/completion ещё не реализованы. CM6 technology/dependency подлежит планированию, не auto-install                                       |
+| T111 | В 005      | Isolated preview evaluator не реализован; main-realm production evaluation не fallback                                                                         |
+| T112 | В 005      | Adjacent draft completion/preview integration отсутствует                                                                                                      |
+| T113 | В 005      | Hide-save ещё действует; новый Apply/Discard и ownership UI ещё не подключены                                                                                  |
+| T114 | В 005      | Separate TestFieldMappingsComponent остаётся до действительного parity; сегодня fromJira-only debounced evaluation                                             |
+| T115 | В 005      | Lifecycle будущего editor/preview требует отдельного proof; существующий hide не закрывает задачу                                                              |
+| T116 | В 005      | Full integrated parity/isolation/UI-races acceptance отсутствует                                                                                               |
+
+## T117–T125 — полная исходная приёмка
+
+| ID   | Статус       | Факт / оставшаяся граница                                                                                                                                                 |
+| ---- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T117 | Частично     | Runner честно выполняет current 53 suites и rejects unknown; всех десяти story/Apply UI suites нет. Не добавлять phantom suites ради чекбокса                             |
+| T118 | Не проверено | Original prescribed 429-note 3×open/3×scroll/p95/long-task/move-latency matrix не доказана. Timekeep 120-note benchmark и automation 1000-note workload — другие проверки |
+| T119 | Частично     | Opaque/identity/recovery/ordinary collision service safety E1/E4 есть; будущие real mapping Apply-races не выполнены, T108/T113                                           |
+| T120 | Частично     | Current README/guides описывают shipped scope; документация будущих previews/US9/US10 ждёт их реализации. Не обещать отсутствующие features                               |
+| T121 | Не проверено | Есть исторические live Server/Cloud subset проверки; полного scoped revised aggregation/recovery/non-status live matrix нет. Нужна отдельная авторизация                  |
+| T122 | Не проверено | Actual 1.10.3/1.15.1 E0 есть; exact 1.10.1 недоступен/не проверен, preview пока отсутствует                                                                               |
+| T123 | Не проверено | Physical Android/iOS touch/local/preview/Timekeep/restart matrix отсутствует. Narrow desktop/virtual time не заменяют устройство                                          |
+| T124 | Частично     | Shipped core и 004/006 приняты сопровождающим; полную первоначальную US1–US10/platform/performance приёмку это не закрывает                                               |
+| T125 | Частично     | Release E0 воспроизводимо проверен/опубликован; all-original-stories/physical/exact-minimum gates не закрыты. Это не блокирует задним числом уже принятый bounded release |
+
+## Оставшаяся очередь и границы
+
+- [ ] T032/T046/T047 — завершить измеренную setup/полную keyboard acceptance
+      только по отдельно выбранному сценарию; не переписывать уже работающий UI.
+- [ ] T051 — arbitrary/global ownership management и repair UI остаются отдельно
+      от реализованного reserve/release текущей доски.
+- [ ] T073/T076–T078 — explicit Jira subtask cascade, подтверждение и mixed outcomes;
+      не путать с обычным nested display/separate/regroup.
+- [ ] T079–T085 — saved multi-field filters/Me/aliases и native acceptance;
+      transient search не означает готовность US5.
+- [ ] T097/T102/T103 + history portions T098/T104 — отдельный Timekeep history.
+- [ ] T009/T095/T096/T099–T101/T105–T116 + split portions T098/T104 —
+      **следующий выбранный фокус 005**, со specification/feasibility/prototype gates.
+- [ ] T118/T121–T125 — full original performance/live/exact-host/physical acceptance
+      и завершение незакрытых story portions; не засчитывать по общему числу тестов.
+
+Очередь не является разрешением на реализацию всех направлений. Ближайшие
+planning-задачи — `specs/005-mapping-authoring/tasks.md`; общий routing и
+сверка 003/004/006 — `specs/backlog-reconciliation.md`.
