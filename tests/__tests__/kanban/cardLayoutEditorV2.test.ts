@@ -30,6 +30,15 @@ function setup() {
 	return { ...h, editor, layout, changed };
 }
 describe('draft-only native layout editor', () => {
+	it('shows the normal note menu chrome while keeping the preview inert and non-writing', () => {
+		const h = setup();
+		const preview = h.editor.el.querySelector<HTMLElement>('.jira-kanban-layout-preview .jira-kanban-card')!;
+		expect(preview.querySelector('[data-action="note-menu"]')).not.toBeNull();
+		expect(preview.inert).toBe(true);
+		preview.querySelector<HTMLButtonElement>('[data-action="note-menu"]')!.click();
+		expect(h.changed).not.toHaveBeenCalled();
+		h.editor.unload();
+	});
 	it('reorders whole rows with an owned row grip independently of field drags', () => {
 		const h = setup(),
 			input = h.editor.el.querySelector<HTMLInputElement>('[data-action="layout-new-property"]')!;

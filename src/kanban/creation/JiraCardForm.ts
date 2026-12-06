@@ -1,11 +1,10 @@
-import { Component, Modal, Notice, Setting } from 'obsidian';
+import { Component, Notice, Setting } from 'obsidian';
 import type { App, DropdownComponent, ButtonComponent } from 'obsidian';
 import type { CreateField, CreateOption } from './createMetadata';
 import type { JiraCreateResult } from './createService';
 import type { CreationRecordV1 } from './creationJournal';
 import { createFieldControl, createFieldInitial } from './createFields';
 import { isRecord } from '../boardConfig';
-import { inspectorLayout } from '../inspectorLayout';
 import { useTranslations } from '../../localization/translator';
 import { moveReason } from '../moveMessages';
 import { sanitizeFileName } from '../../tools/sanitizers';
@@ -18,6 +17,7 @@ export interface JiraCardScope {
 	issueTypeId: string;
 }
 export interface JiraCardContext {
+	busy?(value: boolean): void;
 	destination?: { folder: string; sourceRevision: string };
 	connections: readonly CreateOption[];
 	projects(connectionId: string): Promise<CreateOption[]>;
@@ -40,31 +40,50 @@ export interface JiraCardContext {
 	pending(scope: JiraCardScope): CreationRecordV1[];
 	recover(scope: JiraCardScope, operationId: string, issueKey: string): Promise<JiraCreateResult>;
 }
-export class JiraCardModal extends Modal {
+export class JiraCardForm extends Component {
 	private owner: Component | null = null;
 	private formOwner: Component | null = null;
 	private generation = 0;
 	private alive = false;
-	private sending = false;
+	private sendingValue = false;
+	private get sending(): boolean {
+		return this.sendingValue;
+	}
+	private set sending(value: boolean) {
+		this.sendingValue = value;
+		this.context.busy?.(value);
+	}
 	private issueKey: string | undefined;
 	private closeButton: ButtonComponent | null = null;
 	constructor(
-		app: App,
+		readonly app: App,
 		private readonly context: JiraCardContext,
+		private readonly surface: {
+			controls: HTMLElement;
+			list: HTMLElement;
+			footer: HTMLElement;
+			modalEl: HTMLElement;
+			close(): void;
+		},
 	) {
-		super(app);
+		super();
 	}
-	onOpen(): void {
+	private get modalEl(): HTMLElement {
+		return this.surface.modalEl;
+	}
+	private close(): void {
+		this.surface.close();
+	}
+	onload(): void {
 		this.alive = true;
-		this.setTitle(t('v2.creation.jira-title'));
-		this.modalEl.classList.add('jira-kanban-jira-create-modal');
 		const owner = (this.owner = new Component());
 		owner.load();
-		const { controls, list, footer } = inspectorLayout(this);
+		const { controls, list, footer } = this.surface;
 		const scopeControls = document.createElement('fieldset');
 		scopeControls.className = 'jira-kanban-creation-form';
 		controls.append(scopeControls);
 		const message = document.createElement('p');
+		message.dataset.jiraCreateMessage = '';
 		message.setAttribute('role', 'status');
 		footer.append(message);
 		const actions = new Setting(footer);
@@ -497,11 +516,12 @@ export class JiraCardModal extends Modal {
 			form.remove();
 		});
 	}
-	onClose(): void {
+	onunload(): void {
 		this.alive = false;
 		++this.generation;
 		this.owner?.unload();
 		this.owner = null;
-		this.contentEl.empty();
+		for (const element of [this.surface.controls, this.surface.list, this.surface.footer])
+			element.replaceChildren();
 	}
 }

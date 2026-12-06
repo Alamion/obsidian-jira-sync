@@ -3,6 +3,7 @@ import JiraPlugin from '../main';
 import { SettingsComponent } from '../interfaces/settingsTypes';
 import { debugLog } from '../tools/debugLogging';
 import { CollapsedSections } from './default';
+let descriptionSequence = 0;
 
 export class CollapsibleSection {
 	private containerEl: HTMLDivElement;
@@ -15,6 +16,7 @@ export class CollapsibleSection {
 	private headerEl: HTMLElement;
 	private rendered = false;
 	private titleEl: HTMLElement;
+	private descriptionEl?: HTMLParagraphElement;
 
 	constructor(
 		plugin: JiraPlugin | null,
@@ -98,6 +100,18 @@ export class CollapsibleSection {
 	public setTitle(title: string): void {
 		this.headerText = title;
 		this.titleEl.textContent = title;
+	}
+	public setDescription(text: string): this {
+		if (!this.descriptionEl) {
+			this.descriptionEl = document.createElement('p');
+			this.descriptionEl.className = 'jira-settings-section-description';
+			this.descriptionEl.id = `jira-settings-description-${++descriptionSequence}`;
+			this.headerEl.after(this.descriptionEl);
+			this.headerEl.setAttribute('aria-describedby', this.descriptionEl.id);
+		}
+		this.descriptionEl.textContent = text;
+		this.descriptionEl.hidden = !text;
+		return this;
 	}
 	public getHeader(): HTMLElement {
 		return this.headerEl;

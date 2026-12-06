@@ -72,6 +72,7 @@ const codes = new Set([
 	'invalid-target-column',
 	'issue-busy',
 	'transition-unavailable',
+	'unbound-target',
 	'ambiguous-status',
 	'action-choice-required',
 	'invalid-field-target',
@@ -108,6 +109,9 @@ const codes = new Set([
 	'jira-rejected',
 	'jira-unavailable',
 ]);
+export function routingReason(reason: string): string {
+	return reason === 'unbound-target' ? moveReason(reason) : t(`v2.routing.errors.${reason}`);
+}
 export function moveReason(reason: string): string {
 	return reason
 		.split(/; (?=kanban-persistence-failed(?:$|; ))/)

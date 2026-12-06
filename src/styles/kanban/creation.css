@@ -6,6 +6,14 @@
 	margin: 0;
 	min-width: 0;
 }
+.jira-kanban-create-modal [data-creation-mode] {
+	max-width: 100%;
+}
+.jira-kanban-jira-create-modal .jira-kanban-inspector-controls {
+	max-height: 40dvh;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
 .jira-kanban-create-modal .jira-kanban-inspector-list {
 	max-height: min(440px, 50dvh);
 }

@@ -105,7 +105,13 @@ export async function run(h, { vaultPath }) {
 		assert.equal(await h.evaluate(`app.vault.getFolderByPath(${JSON.stringify(folder)})`), null);
 		await h.click(surface + ' [data-column-id="column-1"] [data-action="add-card"]');
 		await input('[data-creation-name]', 'My local card');
-		assert.equal(await h.evaluate(`document.querySelectorAll('.jira-kanban-create-modal input').length`), 1);
+		assert.equal(await h.evaluate(`document.querySelector('[data-creation-mode]').value`), 'local');
+		assert.equal(
+			await h.evaluate(`[...document.querySelectorAll('.jira-kanban-create-modal input')]
+				.filter(input=>input.getBoundingClientRect().width>0).length`),
+			1,
+			'local mode exposes exactly one input; retained hidden import controls are not another visible form',
+		);
 		await h.click('[data-action="create-local-card"]');
 		await h.waitFor(`!!app.vault.getFileByPath(${JSON.stringify(folder + '/My local card.md')})`);
 		await h.evaluate(`document.querySelector('.modal > :is(.modal-close-button,.modal-header-button)').click()`);
@@ -221,7 +227,9 @@ export async function run(h, { vaultPath }) {
 			true,
 		);
 		await h.click(surface + ' [data-column-id="column-2"] [data-action="add-card"]');
-		await h.click('[data-action="open-jira-creation"]');
+		await h.evaluate(
+			`(()=>{const el=document.querySelector('[data-creation-mode]');el.value='jira-create';el.dispatchEvent(new Event('change',{bubbles:true}));return null;})()`,
+		);
 		await input('[data-create-connection]', connection.connectionId, 'change');
 		await h.waitFor(`!!document.querySelector('[data-create-project] option[value="100"]')`);
 		await input('[data-create-project]', '100', 'change');

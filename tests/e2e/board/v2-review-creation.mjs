@@ -88,7 +88,7 @@ export async function run(h) {
 		await h.evaluate(`document.querySelector('.modal > :is(.modal-close-button,.modal-header-button)').click()`);
 		await h.waitFor(`!!${view}.v2.saveHost.readOrigin()&&!${view}.v2.placementQueue.active`);
 		await h.click(add);
-		await h.click('[data-action="open-jira-creation"]');
+		await select('[data-creation-mode]', 'jira-create');
 		await select('[data-create-connection]', initial.connections[index].connectionId);
 		await h.waitFor(`!!document.querySelector('[data-create-project] option[value="100"]')`);
 		await select('[data-create-project]', '100');

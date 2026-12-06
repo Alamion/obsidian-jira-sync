@@ -2,6 +2,19 @@ The functionality of the plugin can be divided into several parts.
 
 For Kanban in 1.8.0+, see the [board setup and customization guide](kanban_en.md).
 
+Version **1.9.0** also provides **Add a card → Mode → Import
+from Jira** and **Settings → Jira Issue Manager → Folder refresh**. Import requires
+only an issue key with a preselected editable connection; it never creates an issue
+in Jira. Folder rules update existing proven Jira notes and subfolders only while
+Obsidian is running; they never send local edits. Optional explicit JQL queries
+can add missing notes using the rule's folder and import defaults, without moving
+existing notes. Board refresh also remembers its mode and JQL per table.
+New rules are saved disabled after Apply. Review the calendar dates/device timezone
+and enable explicitly. Local edits, open editors and uncertain identity are skipped;
+read the saved Details rather than repeatedly importing. See the [folder refresh
+and creation guide](kanban_en.md) for examples, catch-up, first-pull safety and limits.
+These additions are not part of the published 1.8.0 payload.
+
 ### Basic Functionality
 
 For basic functionality, it is enough to specify Jira credentials and the folder for created tasks.

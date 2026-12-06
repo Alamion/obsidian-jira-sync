@@ -127,6 +127,7 @@ export interface CardSnapshot {
 	summary: string;
 	issueRef: IssueRef | null;
 	membership?: JiraMembershipV2;
+	unboundJiraWarning?: boolean;
 	actualGroupValue: GroupValue;
 	status: DisplayValue;
 	statusId?: string;
@@ -296,6 +297,7 @@ export interface JiraViewBindingsV2 {
 	routing: StatusRoutingRuleV2[];
 }
 export interface BoardConfigV2 {
+	showUnboundJiraIndicator?: boolean;
 	creation?: Partial<CardCreationSettingsV2>;
 	fallbackCollapsed?: { unlisted?: boolean; noValue?: boolean };
 	schemaVersion: 2;

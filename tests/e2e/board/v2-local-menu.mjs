@@ -79,9 +79,17 @@ export async function run(h, { vaultPath }) {
 		);
 	};
 	const choose = async (label) => {
-		await h.waitFor(
-			`(()=>{const item=[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()===${JSON.stringify(label)});if(!item)return false;item.dataset.localChoice='true';return true;})()`,
-		);
+		try {
+			await h.waitFor(
+				`(()=>{const item=[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()===${JSON.stringify(label)});if(!item)return false;item.dataset.localChoice='true';return true;})()`,
+			);
+		} catch (error) {
+			await writeFile(
+				join(dirname(vaultPath), 'local-menu-event-trace.json'),
+				JSON.stringify(await h.evaluate(`window.__localMenuTrace`), null, 2),
+			);
+			throw error;
+		}
 		await h.click('[data-local-choice="true"]');
 	};
 	const board = async (label) => {
@@ -89,6 +97,9 @@ export async function run(h, { vaultPath }) {
 		await choose(label);
 	};
 	const noteMenu = async (label) => {
+		// Native Notices animate over the card's menu between hit-test and dispatch.
+		// Preserve their assertions, then wait for expiry as ordinary-review/import do.
+		await h.waitFor(`document.querySelectorAll('.notice').length===0`, 15000);
 		await h.click(card + ' [data-action="note-menu"]');
 		await choose(label);
 	};
@@ -124,6 +135,21 @@ export async function run(h, { vaultPath }) {
 		await writeFile(join(dirname(vaultPath), name + '.png'), Buffer.from(image.data, 'base64'));
 	};
 	await open(path);
+	await h.evaluate(`(()=>{
+		const actions=${view}.v2.noteActions,trace=window.__localMenuTrace=[];
+		const record=(kind,detail)=>{trace.push({time:performance.now(),kind,detail});if(trace.length>120)trace.shift();};
+		for(const method of ['open','dismiss']){
+			const original=actions[method];
+			actions[method]=function(...args){
+				record(method,{path:args[0],stack:new Error().stack});
+				return original.apply(this,args);
+			};
+		}
+		for(const type of ['scroll','resize','click'])
+			window.addEventListener(type,event=>record(type,{target:event.target?.className,
+				menu:!!document.querySelector('.menu'),width:innerWidth}),true);
+		return null;
+	})()`);
 	const original = await h.readVault(note);
 	await noteMenu(move);
 	await h.waitFor(
@@ -287,7 +313,21 @@ export async function run(h, { vaultPath }) {
 		),
 	);
 	await shot('local-move-refresh-failed-en-dark');
+	// Observe the real clicked handler through its final changed()/render call.
+	// The uncertain marker disappears earlier, inside the coordinator's readback.
+	await h.evaluate(`(()=>{
+		const surface=${view}.v2,refresh=surface.refreshLocalFile;
+		surface.refreshLocalFile=function(file){
+			surface.refreshLocalFile=refresh;
+			window.__localRefreshCompletion=refresh.call(this,file);
+			return window.__localRefreshCompletion;
+		};return null;
+	})()`);
 	await h.click(card + ' [data-action="refresh-local-move"]');
+	await h.evaluate(`(async()=>{
+		if(!window.__localRefreshCompletion)throw new Error('Refresh handler was not invoked');
+		await window.__localRefreshCompletion;return null;
+	})()`);
 	await h.waitFor(`!document.querySelector(${JSON.stringify(card + ' [data-local-move-state="unconfirmed"]')})`);
 	assert((await h.readVault(note)).includes('stage: Done'));
 	h.check(

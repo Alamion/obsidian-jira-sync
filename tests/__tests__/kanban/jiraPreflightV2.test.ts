@@ -75,7 +75,7 @@ describe('GET-only V2 aggregated Jira preflight', () => {
 			binding.connectionId = 'b';
 		});
 		expect(await h.service.preflight(h.ref, ['finished'])).toMatchObject([
-			{ state: 'blocked', reason: 'transition-unavailable' },
+			{ state: 'blocked', reason: 'unbound-target' },
 		]);
 	});
 	it.each(['screen', 'unknown-input'] as const)('retains required-input blocking: %s', async (fault) => {

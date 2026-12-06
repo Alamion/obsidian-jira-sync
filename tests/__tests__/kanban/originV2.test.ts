@@ -239,7 +239,7 @@ describe('V2 raw origin and recovery boundaries', () => {
 		const x = await setup();
 		expect(await x.runtime.service.move(request(x.note.ref))).toMatchObject({
 			kind: 'blocked',
-			reason: 'transition-unavailable',
+			reason: 'unbound-target',
 		});
 		expect(x.h.ledger.every((row) => row.method === 'get')).toBe(true);
 		expect(x.runtime.store.pending()).toEqual([]);

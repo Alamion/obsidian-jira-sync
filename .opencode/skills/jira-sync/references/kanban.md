@@ -1,5 +1,239 @@
 # Kanban/Bases: current implementation and reuse map
 
+Start with [the development owner map](development.md) for current code placement.
+For how the whole board works and its manual refresh/import pipeline, use
+[current Kanban architecture](kanban-architecture.md).
+This reference also retains chronological implementation/evidence snapshots:
+dated “current”, “pending” and installation claims describe their checkpoint,
+not the current release state. Read only the affected section. Current gates:
+`specs/004-kanban-sync-automation/release-preparation.md` and
+`specs/004-kanban-sync-automation/maintainability-review.md`.
+
+## Manual refresh preparation and JQL (006; verified and installed)
+
+- `src/kanban/StatusRefreshModal.ts` owns collapsed-by-default reference help,
+  visible mode controls and saved Only changed choice. Preference owner:
+  `src/kanban/refreshPreferences.ts`, optional opaque `kanbanRefreshPreferences`;
+  serialized save including Cancel, false when absent. Mode/JQL use exact saved
+  Base path/ctime/view name; existing vault listeners maintain verified renames/
+  deletions. Old vault mode is fallback only. Future/malformed
+  data is not overwritten; failed save shows native Notice.
+- `src/kanban/JqlAdditionEditor.ts` reuses native Setting controls, account presets
+  and existing `JQLPreview`. Enable/rows persist per table with non-secret account
+  proof; changed accounts require explicit reselection. Explicit accessible names
+  label the toggle/native input, connection, preset and JQL textarea. No global
+  account change. `src/sync/jqlAddition.ts` bounds search, deduplicates query overlap
+  and reuses `importBoardIssue` through `V2BoardSurface.refreshStatuses`.
+  Persisted shape/bounds live in `src/sync/jqlAdditionConfig.ts`, not the network
+  execution module. Table preferences no longer expose a vault-global mode writer;
+  the old vault value is compatibility fallback only.
+- JQL does not restrict updates of existing notes. Existing confirmed notes
+  anywhere in the vault are not copied/moved. New notes use effective board
+  creation settings and exact binding/stamp verification. Partial notes persist,
+  with an explicit Open note recovery action; no automatic opening or rollback.
+- Manual JQL requires a Jira board grouped by its configured Jira status.
+  Empty-board/two-account/overlap, paginated oversize and real delayed-search
+  cancellation checks pass on both actual hosts. Folder JQL continuation:
+  [automation reference](automation.md). Native keyboard toggle and explicit names
+  also pass on both actual hosts.
+- Native journey: `tests/e2e/board/v2-jql-addition.mjs`; current evidence/checkpoint:
+  `specs/006-jql-assisted-refresh/plan.md`. Verified final artifacts are installed
+  in closed dev/r-vision; only main/CSS changed, all notes/settings retained:
+  `tmp/006-jql-refresh-install-20261204T155759Z/installation.json`.
+
+## Unbound indicators and missing status mapping (004 / US2 accepted)
+
+- `src/kanban/boardModel.ts:snapshotResultsV2` derives
+  `CardSnapshot.unboundJiraWarning` only in Jira mode for a nonempty key and
+  non-resolved membership (including ordinary-with-key). It does not infer a
+  connection or change issueRef/readOnlyReason/permissions.
+- `BoardConfigV2.showUnboundJiraIndicator` is optional, view-local and default-on
+  by absence. Owner/validation: `src/kanban/config/boardCodec.ts`; false survives
+  `createBoardDraft`/save/readback and host restart. It is not a global presentation
+  default. `src/kanban/settings/BoardSettingsModal.ts` uses a native Setting toggle.
+  The toggle and Unlisted notes are inside Board appearance, composed through the
+  view-only `SettingsEditor.renderViewAppearance` slot. Keep them on the existing
+  view draft (not inside global presentation defaults), and honor the slot's
+  active-owner predicate across appearance rerenders.
+  Disabling it hides the new broken-link badge, not existing diagnostic controls.
+- Existing snapshot/context wiring through `src/kanban/V2BoardSurface.ts` passes
+  the derived flag to `src/kanban/cardRenderer.ts:KanbanCard`. The native icon
+  button uses the supported `unlink` icon, warning token, aria-label/title and
+  Notice on click/Enter/Space. It is in the existing heading flex flow, not an
+  overlay; rules belong to `src/styles/kanban/cards.css`. The badge is below the
+  note-menu button in `.jira-kanban-card-actions`; diagnostics remain a separate
+  header sibling. Insert diagnostics before that direct-child rail, never before
+  its nested menu button. The inert Card layout preview supplies a no-op menu
+  callback to show the same card chrome, without enabling real note actions.
+- `src/kanban/boardDrag.ts:onStart` makes only the fallback clone inert and
+  aria-hidden, with copied controls removed from tab order. Do not disable the
+  source card or duplicate ghost rendering/styling.
+- `src/kanban/moves/statusRouting.ts` returns `unbound-target` when no canonical
+  status binding exists for the represented values/current connection. Preserve
+  existing no-op/already-current, invalid/stale, routing and ambiguity priorities;
+  mapped destinations without an offer still return `transition-unavailable`.
+  The new reason is allowlisted by `moveService.ts` and `moveMessages.ts`.
+  `routingReason` shares the missing-binding wording between draft editors and
+  real moves; the single translation owner is `move-reasons.unbound-target`.
+- Regression tests: `tests/__tests__/kanban/unboundIndicator.test.ts`,
+  `statusRoutingV2.test.ts`, `boardDrag.test.ts` in the same directory; preflight/
+  origin tests retain their no-mutation guards with the corrected classification.
+  Native: `bash tests/e2e/run-board.sh --suite v2-unbound-indicator,v2-routing-editor`.
+  Evidence/checkpoint: `docs/testing/kanban-sync-automation-20261201.md`,
+  `specs/004-kanban-sync-automation/discovery.md`.
+- Verification: 1146 offline tests; native 1.15.1/Minimal 15/15 in
+  `tmp/004-unbound-1151-04` plus nested/RU extension 9/9 in
+  `tmp/004-unbound-1151-05`; 1.10.3/default 16/16 in
+  `tmp/004-unbound-1103-01`, including physical local-drag regressions.
+  Board, settings, ghost and EN/RU move-feedback screenshots personally inspected.
+  The byte-identical tested candidate is installed into closed dev for review:
+  only `main.js`/`styles.css` changed, all other 153 vault files unchanged.
+  Record/private backup: `tmp/004-us2-dev-install-20261201T102614Z/installation.json`.
+  No r-vision update, app launch or live Jira mutation; US2 awaits manual feedback.
+- Review refinements verified: 1147 offline tests; native 1.15.1/Minimal 22/22
+  (`tmp/004-us2-review-1151-02`), 1.10.3/default 17/17
+  (`tmp/004-us2-review-1103-02`). Fresh board/settings/layout-preview screenshots
+  inspected at normal/narrow widths. Responsive Setting rules in
+  `src/styles/kanban/settings.css` also cover direct Board appearance rows:
+  moving a long select inside a section must not restore horizontal overflow.
+  Latest closed-dev install:
+  `tmp/004-us2-review-dev-install-20261201T104312Z/installation.json`;
+  only `main.js`/`styles.css` changed, other 153 files unchanged.
+  The maintainer accepted this scenario and its refinements and authorized US3.
+
+## Unified creation/import candidate (004; first scenario accepted)
+
+The 004 additions remain unpublished despite the verified dev installations below.
+Current bilingual usage and limitations: `docs/kanban_en.md` / `docs/kanban_ru.md`.
+Final cross-story engineering/manual-review status:
+`docs/testing/kanban-sync-automation-20261201.md`.
+
+- The maintainer explicitly accepted T014 after repeating the dev import.
+  This accepts only the first scenario, not the remaining US1 fault matrix,
+  indicators or automation. Follow-up: builtin `parent_key` now reads the parent
+  key or an empty string, targets Jira `parent` and has `toJira=null`.
+  Existing saved overrides remain authoritative; adding the mapping does not
+  insert the property into every note or alter templates/settings automatically.
+  Owner: `src/default/obsidianJiraFieldsMapping.ts`; verification includes
+  `tests/__tests__/kanban/userMappings.test.ts` (v2/v3/null/missing/editor
+  serialization) and `tests/__tests__/kanban/compiledMappings.test.ts` (override).
+  Keep its builtin converter a self-contained expression: ES2018 downleveling
+  optional chaining/nullish coalescing can introduce a statement block with
+  temporary variables that the current settings validator rejects after
+  serialization. Its explicit guarded ternary survives minified Load Defaults
+  → persist → reload; test the production bundle, not only authored TS.
+  Final checks: 1133 offline tests, 7/7 native in `tmp/004-parent-default-1151-04`,
+  including persisted converters after reload; mapping row screenshot inspected.
+  Installed only tested `main.js` into closed dev; all other 154 files unchanged:
+  `tmp/004-parent-default-dev-install-20261201T095705Z/installation.json`.
+
+- At the maintainer's request, installed the byte-verified candidate into closed
+  dev for hands-on T014 review: only `main.js`/`styles.css` changed, all other 153
+  vault files unchanged. Record/private backup pointer:
+  `tmp/004-dev-install-20261201T085714Z/installation.json`. No r-vision deployment,
+  live Jira testing or working-app launch at that initial installation; the
+  maintainer subsequently accepted the first scenario as recorded above.
+- This initial import slice was unpublished; later indicator/automation work is
+  documented in their current sections/references, not excluded by this history.
+  Acceptance checkpoint: `specs/004-kanban-sync-automation/discovery.md`;
+  evidence/limits: `docs/testing/kanban-sync-automation-20261201.md`.
+- `src/kanban/creation/LocalCardModal.ts` owns the native mode select and retained
+  local/import panels; `JiraCardForm.ts` is its lazy child Component for the existing
+  Jira create/unknown/recovery flow. `JiraCardModal.ts` is retired. Do not reopen a
+  nested modal or duplicate the metadata form. Wiring: `src/kanban/V2BoardSurface.ts`
+  and `src/kanban/creation/boardJiraCreation.ts`.
+- `src/kanban/creation/importPreferences.ts` owns optional validated import memory:
+  first available connection, then last valid submitted import, never select-only
+  changes; preserve future opaque payloads. Ordinary/global/Jira-create connection
+  choices must not change this preference.
+- `src/kanban/creation/boardIssueImport.ts` captures account and source guards,
+  reserves before lookup/GET and holds through stamp/binding/partial. Existing
+  canonical notes anywhere in the vault are returned without overwrite.
+  `src/file_operations/getIssue.ts:materializeImportedIssue` creates a complete
+  strict mapped note with canonical self before stamp; no automatic workspace open.
+  Keep actual Jira status, not the Add-card column's initial-status policy.
+- US1 hardening is verified and installed in dev (2026-12-02).
+  `materializeImportedIssue` publishes the created file/content immediately through
+  an operation-local callback, before receipt readback. A subsequent read failure
+  is a partial result, never a wholly blocked operation hiding the created note.
+  Compare the exact TFile/path/ctime/content at readback and before stamp/binding;
+  preserve edited/replaced files without rollback. Recheck template bytes before
+  create, and validate both canonical `key` and any aliased board key after mapping.
+  Do not "repair" a converter that changes identity.
+- The modal's lifetime generation invalidates pending import results on close/
+  reopen and guards awaited open-note callbacks. Reuse the captured dispatch
+  predicate through auth and physical GET; do not add another request queue.
+  After releasing the issue lease, `V2BoardSurface` observes confirmed membership
+  and visibility for at most one second. Hidden results retain binding/status
+  and use localized Notice plus the existing explicit open-note action; only
+  actionable partial recovery stays inline.
+- Native matrix owner: `tests/e2e/board/issue-import-matrix.mjs`, called by default
+  `v2-issue-import`. Inject binding-save failures at `saveHost.setRaw`, not
+  `vault.process`; use `setRaw/verify` to change live fixture config. CDP capture
+  of native object handles must return null rather than serialize a Modal.
+  Wait for native workspace layoutReady/rootSplit/leaf parent before navigating
+  after reload: plugin readiness alone does not mean host layout is restored.
+  Before a subsequent physical menu click, wait for transient native Notices to
+  expire, as `ordinary-review.mjs`/`v2-issue-import.mjs` do. A Notice can animate
+  over a valid hit-tested card button before dispatch. `v2-local-menu.mjs`
+  retains bounded open/dismiss/event diagnostics on failure; do not retry clicks
+  or bypass native overlays. Observe the actual Refresh promise as well:
+  the uncertain marker clears before the handler's final board update.
+  Final verification: 1374/1374 offline; native expanded import 27/27 and
+  ordinary/local/Jira-create/recovery 25/25 per actual 1.15.1/1.10.3.
+  Reports: `tmp/004-us1-complete-1151-05`, `tmp/004-us1-final-1151-02`,
+  `tmp/004-us1-final-real-1103-03`; EN/RU normal/narrow light/dark form,
+  partial and hidden-state captures personally inspected. Exact runtime installed
+  into closed dev; only `main.js` changed, all other 306 files unchanged:
+  `tmp/004-us1-dev-install-20261202T145609Z/installation.json`.
+  No live Jira call or dataset/history change. Checkpoint:
+  `specs/004-kanban-sync-automation/discovery.md`.
+- `src/file_operations/issueImportCoordinator.ts` supplies an opaque scoped lease
+  over the existing non-reentrant coordinator. Ordinary/batch writer participates
+  before lookup; helpers reuse the lease, never reacquire it. Mapper completion
+  observers are explicitly deferred until writer release because diagnostic
+  reconciliation itself enters the same coordinator.
+- `src/kanban/creation/noteJiraBinding.ts` owns shared exact-note draft/save/readback.
+  `src/main.ts:setFilePathForIssueKey` optionally receives an expected TFile for
+  board import; recheck it in the serialized persistence updater.
+- UI feedback reuses native Notice; only validation/actionable partial recovery is
+  inline. Native selectors must target the active form: retained hidden panels
+  also have role=status. Use `[data-jira-create-message]` for Jira outcome assertions.
+- Strict full-note conversion failures carry only `JiraFieldMappingError.field`
+  through the import result to the localized native Notice. Do not expose cause
+  or silently fall back to a partial ordinary write. Saved custom converters
+  override null-safe builtins: e.g. `issue.fields.assignee.displayName` fails for
+  unassigned issues; `issue.fields.assignee?.displayName ?? ''` handles that input
+  while preserving display-name semantics. Do not rewrite user mappings without
+  permission. Regression: native `v2-issue-import` now covers error-field feedback,
+  correction and delete/reimport; 1.15.1/Minimal 6/6 in `tmp/004-mapping-1151-01`.
+  Same affected suite passes 6/6 on 1.10.3/default in `tmp/004-mapping-1103-02`.
+  After explicit approval, installed the follow-up diagnostics into closed dev
+  and changed only the saved `assignee`/`parent_key` fromJira expressions to
+  null-safe equivalents. Other mapping semantics, settings, notes and runtime
+  files are preserved. Record:
+  `tmp/004-mapping-dev-install-20261201T094111Z/installation.json`.
+  Builtin assignee/reporter/creator were already null-safe; `parent_key` was
+  custom-only at that point (now builtin as described above). `tests/__tests__/kanban/userMappings.test.ts` now also checks
+  null/missing users on both API versions and after editor save/recompilation.
+- In short Jira-create windows the shared mode row adds height: controls have
+  `40dvh` max-height/native scroll, preserving usable dynamic-field space and the
+  whole final Priority row. Keep this with `src/styles/kanban/creation.css`, not a
+  global inspector override. Final 1.15.1/Minimal import + creation/recovery: 12/12,
+  inspected normal import/narrow import/520×540 Priority screenshots in
+  `tmp/004-first-import-1151-02`; unit suite 1128/1128.
+- Final 1.10.3/default import + Jira creation/recovery also passes 12/12:
+  `tmp/004-first-import-1103-03`; inspected normal/narrow import and short Priority.
+  Isolated 1.15.1 review creation passes 3/3:
+  `tmp/004-isolated-v2-review-creation-1151-02`.
+- Checks: `yarn test tests/__tests__/kanban/boardIssueImport.test.ts
+tests/__tests__/kanban/importPreferences.test.ts
+tests/__tests__/kanban/noteJiraBinding.test.ts
+tests/__tests__/file_operations/boardImportMaterialization.test.ts
+tests/__tests__/file_operations/importConcurrency.test.ts` (single command).
+  Native: `bash tests/e2e/run-board.sh --suite v2-issue-import,v2-jira-creation,v2-creation`.
+  Full fault/restart/account-prefill coverage T015–T019 is now verified as above.
+
 ## Published 1.8.0
 
 Maintainer accepted the final changed-only behavior and authorized publication.
@@ -379,22 +613,10 @@ Earlier candidate-only/not-published/pending-install entries below are historica
 
 ### Standing working-vault deployment authorization (2026-11-27)
 
-- The maintainer explicitly requests updating the working vaults now and always
-  doing subsequent updates without another confirmation. This applies to verified
-  `jira-sync` runtime artifacts in the existing `/home/JRCD/apps/obsidian/dev` and
-  `/home/JRCD/apps/obsidian/r-vision` vaults, not arbitrary targets or other plugins.
-- After applicable build/tests/native acceptance, install the byte-verified tested
-  artifacts automatically; do not ask for deployment permission again. Replace only
-  artifacts that differ. Preserve notes/Bases, `data.json`, bindings, connections,
-  pending journals, enabled-plugin lists and neighboring plugins.
-- Check vault layout and that Obsidian is closed before replacement. Do not force
-  close/restart the user's app; if safe installation is blocked, report that condition
-  rather than asking for the same permission again. Back up the current plugin files
-  privately under `~/.cache/obsidian-jira-sync/`, compare all other vault-file hashes
-  before/after, and retain a workspace-relative installation record.
-- This authorization does not permit live Jira testing/mutations, publication,
-  destructive cleanup or changing settings. Historical per-candidate installation
-  restrictions below are superseded only within this standing deployment scope.
+Current canonical scope and safeguards:
+[release workflow — standing deployment](release.md#standing-working-vault-deployment-authorization).
+The standing authorization remains in force; historical narrower installation
+permissions below do not require asking again within that scope.
 
 ### Active follow-up — Timekeep compatibility, large columns and inbound board refresh (2026-11-27)
 

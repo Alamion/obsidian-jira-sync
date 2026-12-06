@@ -4,6 +4,34 @@ import { jiraFunctionToString, safeStringToFunction } from '../../../src/tools/c
 import type { JiraIssue } from '../../../src/interfaces';
 
 describe('built-in version-aware user mapping contracts', () => {
+	it.each(['2', '3'] as const)(
+		'parent_key reads an optional parent without allowing a Jira write on v%s',
+		(version) => {
+			const mapping = obsidianJiraFieldMappings.parent_key;
+			expect(mapping).toBeDefined();
+			expect(mapping.fromJira({ fields: { parent: { key: 'PARENT-1' } } } as JiraIssue, version)).toBe(
+				'PARENT-1',
+			);
+			expect(mapping.fromJira({ fields: { parent: null } } as JiraIssue, version)).toBe('');
+			expect(mapping.fromJira({ fields: { parent: {} } } as JiraIssue, version)).toBe('');
+			expect(mapping.fromJira({ fields: {} } as JiraIssue, version)).toBe('');
+			expect(mapping.toJira('PARENT-2', version)).toBeNull();
+		},
+	);
+	it('parent_key remains null-safe and read-only after saving/recompiling the default mapping', async () => {
+		const mapping = obsidianJiraFieldMappings.parent_key;
+		expect(mapping).toBeDefined();
+		const fromJira = await safeStringToFunction(jiraFunctionToString(mapping.fromJira, true), 'fromJira', true);
+		const toJira = await safeStringToFunction(jiraFunctionToString(mapping.toJira), 'toJira', true);
+		expect(fromJira).not.toBeNull();
+		expect(toJira).not.toBeNull();
+		for (const version of ['2', '3'] as const) {
+			expect(fromJira!({ fields: { parent: { key: 'PARENT-1' } } }, version)).toBe('PARENT-1');
+			expect(fromJira!({ fields: { parent: null } }, version)).toBe('');
+			expect(fromJira!({ fields: {} }, version)).toBe('');
+			expect(toJira!('PARENT-2', version)).toBeNull();
+		}
+	});
 	it.each(['assignee', 'reporter', 'creator'])(
 		'%s keeps Data Center names, Cloud account IDs and explicit empty users',
 		(field) => {
@@ -21,6 +49,9 @@ describe('built-in version-aware user mapping contracts', () => {
 				),
 			).toBe('cloud-id');
 			expect(mapping.fromJira({ fields: { [field]: null } } as JiraIssue, '3')).toBe('');
+			expect(mapping.fromJira({ fields: { [field]: null } } as JiraIssue, '2')).toBe('');
+			for (const version of ['2', '3'] as const)
+				expect(mapping.fromJira({ fields: {} } as JiraIssue, version)).toBe('');
 		},
 	);
 	it.each(['assignee', 'reporter'])(
@@ -40,6 +71,10 @@ describe('built-in version-aware user mapping contracts', () => {
 			const compiled = await safeStringToFunction(raw, 'fromJira', true);
 			expect(compiled).not.toBeNull();
 			expect(compiled!({ fields: { [field]: { accountId: 'cloud-id' } } }, '3')).toBe('cloud-id');
+			for (const version of ['2', '3'] as const) {
+				expect(compiled!({ fields: { [field]: null } }, version)).toBe('');
+				expect(compiled!({ fields: {} }, version)).toBe('');
+			}
 		}
 	});
 });

@@ -46,6 +46,7 @@ export interface TimekeepSettingsInterface {
 }
 
 export interface CollapsedSections {
+	automation?: boolean;
 	connection: boolean;
 	general: boolean;
 	fieldMappings: boolean;
@@ -55,6 +56,9 @@ export interface CollapsedSections {
 }
 
 export interface JiraSettingsInterface {
+	jiraAutomation?: unknown;
+	kanbanImportPreferences?: unknown;
+	kanbanRefreshPreferences?: unknown;
 	kanbanRefreshBaselines?: unknown;
 	pendingKanbanCreation?: unknown;
 	collapsedSections: CollapsedSections;

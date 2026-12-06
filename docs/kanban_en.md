@@ -3,6 +3,8 @@
 [README](../README.md) · [Русский](kanban_ru.md) · [General plugin guide](how_to_en.md)
 
 > Requires Jira Issue Manager 1.8.0 or later; unavailable in 1.7.5.
+> Unified creation/import modes, unbound-note warnings, remembered refresh/JQL and
+> folder schedules below require **1.9.0 or later**.
 
 A board is a **view of Markdown notes in Obsidian Bases**, not a second issue database.
 Use it for Jira issues, ordinary notes or a mixture of both. Keep a table view of the
@@ -167,6 +169,13 @@ to the selected connection's workflow. They do not grant missing Jira permission
 Changing the plugin's currently selected connection must not reroute an already
 bound issue to another server.
 
+In 1.9.0, a Jira-key note without a valid, unambiguous binding has a
+small broken-link warning. Activate it for an explanation; it does not grant move
+permission or choose an account. **Board settings → Board appearance → Show unbound
+Jira notes** is on by default and belongs to this view. Turning it off hides only
+the warning. Missing destination status mapping and “Jira offers no transition”
+are different problems: configure this account's status binding first.
+
 ### Jira moves and transition forms
 
 A cross-column Jira move checks the exact note/account and available workflow
@@ -183,12 +192,34 @@ make an apparent destination unavailable.
 
 Use **Add a card** in a column:
 
+- In 1.9.0, **Mode** switches between **Local note** (initial mode),
+  **New Jira issue and note** and **Import from Jira** in one window. Each panel
+  retains its draft without submitting it. Unsupported modes explain why.
 - Create a local note without creating an issue.
 - For Jira creation, explicitly choose the connection/project/type and complete the
   supported creation fields. The issue starts in its workflow's initial status;
   the plugin does not silently transition a newly created issue to fit a column.
 - Configure the local card template/folder under **Card creation**. These can differ
   from the plugin's ordinary Jira note template/folder.
+
+For **Import from Jira**, enter the **Jira issue key** and use **Import issue**.
+The connection is preselected: first available initially, then the last connection
+submitted specifically for import, including after restart. You can change it;
+cancelling a selection or using another Jira command does not change import memory.
+An empty name uses the ordinary issue filename template. The board's effective
+creation folder/template and current field mappings apply.
+
+Import reads an existing issue, creates a complete local note and confirms its
+board binding; it never creates or changes an issue in Jira. The actual Jira status,
+not the column where you opened the form, determines placement. An existing note
+is offered for **Open note**, not overwritten or duplicated—even outside the board
+folder. Correct an unrelated filename collision explicitly.
+
+If a note was created but binding could not be confirmed, keep it and inspect it
+before confirming its binding through board settings. Do not import another copy.
+Mapping errors identify the affected field; custom mappings must handle empty Jira
+values. Closing a sending import cancels subsequent local commits, not necessarily
+the already dispatched HTTP read.
 
 Creation remains subject to the Base source/filter: a successfully created note can
 be outside the visible source. Do not repeatedly submit to make it appear.
@@ -200,7 +231,9 @@ existing mapped note properties and Jira-marked content. Unrelated text, reserve
 local properties and bindings are preserved. Review the scope: a pull can replace
 local edits in mapped fields. It does not create issues or submit Jira mutations.
 
-**Only changed in Jira** is optional and off by default on each invocation:
+**Only changed in Jira** is optional. Published 1.8.0 starts it off on each
+invocation; 1.9.0 remembers the choice for each table,
+including Cancel and app restart:
 
 - The first verified pull establishes baselines. Later runs search remote `updated`
   versions within the exact account and fetch issues that need a full read.
@@ -223,8 +256,87 @@ local edits in mapped fields. It does not create issues or submit Jira mutations
 - Unsupported search fails safely; full refresh is the fallback. Custom-domain
   Cloud enhanced-search detection is not supported.
 
-There is **no scheduled refresh/polling**. Status-only repair lives in diagnostics,
-not in a second general refresh menu action.
+Version 1.8.0 has no scheduled refresh. Version 1.9.0 adds independent folder
+rules below. Status-only repair remains in diagnostics, not a second general action.
+
+### Add missing notes from JQL (1.9.0)
+
+In the refresh dialog, optionally enable **Add missing notes from JQL**. Select
+an explicit connection for each query, use its saved preset or enter JQL, and
+**Check JQL** before starting. The enable switch and connection/query rows are
+remembered per table, including Cancel and restart. Reference help starts collapsed.
+This also works on an empty Jira board grouped by its configured Jira status.
+
+Existing board notes still refresh independently of the queries. Missing notes
+use the board's effective creation folder/template and receive confirmed Jira
+bindings. An existing verified note anywhere in the vault prevents a duplicate;
+it is never copied or moved. Query overlap is deduplicated per account. Up to
+10 queries are supported, each matching at most 1000 issues; an oversized query
+fails before importing a truncated subset. Results distinguish created notes.
+If creation was only partially confirmed, inspect the retained note before retrying.
+Changing a saved connection's account/server requires explicitly selecting it again.
+
+### Folder refresh (1.9.0)
+
+Open **Settings → Jira Issue Manager → Folder refresh → Add folder rule**.
+Choose an existing vault-relative **Folder** using suggestions; explicitly clearing
+the field selects **Vault root**, including subfolders. In **Schedule editor** use
+**Simple** or **Cron (advanced)**. Review the three upcoming dates and device timezone,
+then **Apply**. The rule is saved **disabled**; use **Enabled** in its saved card
+when ready. Editing uses an isolated Apply/Cancel draft; Cancel never adds a rule.
+Deleting a rule does not delete notes.
+
+| Simple frequency              | Example cron     | Calendar meaning                    |
+| ----------------------------- | ---------------- | ----------------------------------- |
+| Minutes, step 15              | `*/15 * * * *`   | :00, :15, :30, :45 each hour        |
+| Hours, step 2, minute 10      | `10 */2 * * *`   | :10 of hours 0, 2, …, 22            |
+| Days, step 2, 09:00           | `0 9 1-31/2 * *` | Day 1, 3, 5, …; restarts each month |
+| Weekdays, Mon/Wed/Fri, 09:00  | `0 9 * * 1,3,5`  | Every selected weekday              |
+| Months, step 2, day 15, 09:00 | `0 9 15 */2 *`   | January/March/…; restarts each year |
+
+These are calendar schedules, not elapsed timers from Apply. Multiple-week
+intervals are not offered. Months without the chosen day are skipped. Five-field
+cron supports lists/ranges/steps and month/day names, not seconds or Quartz
+extensions. Restricting both day-of-month and weekday means **OR**. Impossible
+schedules block Apply; complex valid cron remains intact unless you explicitly
+choose **Replace with a daily schedule**. Cron is the only saved schedule.
+
+Schedules run **only while Obsidian and the plugin are running**, with no board
+required. Without JQL opt-in they refresh existing notes only. To add missing notes,
+configure **Add missing notes from JQL** in the rule editor and **Apply**; Cancel
+discards these rule drafts. New notes use the rule's existing folder and current
+import template/filename defaults. The same query limits and vault-wide duplicate
+checks apply. Saved results include created counts and actionable failure details.
+No Jira push, issue creation or per-note toasts occur. Each existing note needs proven account identity;
+the globally selected connection is not a fallback. Local notes, ambiguous identity,
+pending operations, open Markdown editors and unverified/local edits are skipped.
+No-op notes retain their bytes and modification time.
+
+A safe first background write needs a verified complete pull baseline. A successful
+manual command with conversion errors is not that proof. Without proof, an already
+equal full Jira projection can establish a read-only baseline; a differing note is
+skipped. Review the reason, then perform an intentional explicit pull if appropriate,
+rather than deleting safety metadata or reimporting.
+
+**Refresh once after inactivity** is off by default. When on, startup or at least
+90 seconds without checks coalesces missed times into at most one attempt. When
+off, missed times are skipped. Ordinary delayed timer checks and focus changes
+without inactivity are not missed runs. A claimed attempt is not replayed after
+restart, even if it failed; interrupted/partial results are not full success.
+
+The card shows **Next run**, **Last attempt**, **Last full success**, live progress
+and finished counts. Expand **Details** and use **Search details…** for saved
+problems; searching does not retry. Jira rate limits pause that account across all
+rules and restarts; expiry alone does not force a retry. Disabling/editing/deleting
+a rule stops further old work; already confirmed writes remain.
+
+The device's IANA timezone controls dates: spring-gap local minutes are skipped,
+repeated fall-back minutes run once, and changing zone rebases future dates.
+The plugin does not change the OS clock or ask for a manual one-hour correction.
+Bounds: one folder run at a time, sequential issue reads, 100 rules, 10,000 targets
+per run and at most 200 saved problem details with an omitted-count warning.
+Desktop verification covers actual Obsidian 1.15.1 and 1.10.3. Physical mobile,
+OS sleep/resume and exact 1.10.1 are not verified; closed-app execution is not provided.
 
 ### Find a failed note among hundreds of results
 

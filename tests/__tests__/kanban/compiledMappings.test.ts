@@ -47,6 +47,12 @@ async function install(h: ReturnType<typeof fixture>, text: string) {
 	return fromJira!;
 }
 describe('actual configured mapping contracts', () => {
+	it('keeps a saved parent_key override authoritative over the new builtin', () => {
+		const h = fixture();
+		const custom = { toJira: () => null, fromJira: () => 'CUSTOM-PARENT' };
+		h.settings.fieldMapping.fieldMappings.parent_key = custom;
+		expect(kanbanMappings(h.plugin).parent_key).toBe(custom);
+	});
 	it('identifies source/direction, survives recompilation and round-trips the original expression', async () => {
 		const a = await safeStringToFunction('"A"', 'fromJira', true);
 		const again = await safeStringToFunction('"A"', 'fromJira', true);

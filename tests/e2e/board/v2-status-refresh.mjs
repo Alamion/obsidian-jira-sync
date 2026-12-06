@@ -430,15 +430,29 @@ export async function run(h, context) {
 			`document.body.classList.remove('theme-light','theme-dark');document.body.classList.add('theme-${theme}')`,
 		);
 		await openFull(locale);
+		assert.equal(await h.evaluate(`document.querySelector('[data-refresh-help]').open`), false);
 		assert.equal(
 			await h.evaluate(
 				`document.querySelector('[data-action="only-changed-refresh"]').getAttribute('aria-checked')`,
 			),
-			'false',
+			locale === 'en' ? 'false' : 'true',
 		);
-		await h.evaluate(`document.querySelector('[data-action="only-changed-refresh"]').focus()`);
-		for (const type of ['keyDown', 'keyUp'])
-			await h.client.send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+		if (locale === 'en') {
+			await h.evaluate(`document.querySelector('[data-action="only-changed-refresh"]').focus()`);
+			for (const type of ['keyDown', 'keyUp'])
+				await h.client.send('Input.dispatchKeyEvent', {
+					type,
+					key: ' ',
+					code: 'Space',
+					windowsVirtualKeyCode: 32,
+				});
+		}
+		await h.waitFor(`!document.querySelector('[data-action="confirm-status-refresh"]').disabled`);
+		await h.evaluate(`(async()=>{await app.plugins.plugins['jira-sync'].settingsSaveChain;return null})()`);
+		assert.equal(
+			(await h.readSettings()).kanbanRefreshPreferences.boards.find((b) => b.basePath === path).onlyChanged,
+			true,
+		);
 		assert.equal(
 			await h.evaluate(
 				`document.querySelector('[data-action="only-changed-refresh"]').getAttribute('aria-checked')`,
@@ -466,6 +480,13 @@ export async function run(h, context) {
 			join(dirname(context.vaultPath), `full-refresh-${locale}-${theme}-${width}.png`),
 			Buffer.from(screenshot.data, 'base64'),
 		);
+		await h.click('[data-refresh-help] > summary');
+		assert.equal(await h.evaluate(`document.querySelector('[data-refresh-help]').open`), true);
+		const helpImage = await h.client.send('Page.captureScreenshot', { format: 'png' });
+		await writeFile(
+			join(dirname(context.vaultPath), `full-refresh-help-${locale}-${theme}-${width}.png`),
+			Buffer.from(helpImage.data, 'base64'),
+		);
 		await closeProgress();
 	}
 	await h.client.send('Emulation.clearDeviceMetricsOverride');
@@ -477,6 +498,8 @@ export async function run(h, context) {
 		...app.workspace.activeLeaf.view.controller.view.v2.snapshot.cards.keys()
 	]`);
 	await openFull();
+	await h.click(progress + ' [data-action="only-changed-refresh"]');
+	await h.waitFor(`!document.querySelector('[data-action="confirm-status-refresh"]').disabled`);
 	await h.click(progress + ' [data-action="confirm-status-refresh"]');
 	await h.waitFor(`document.querySelectorAll('[data-status-refresh-result]').length>=8`, 30000);
 	const anchor = await h.evaluate(`(()=>{
@@ -608,13 +631,17 @@ export async function run(h, context) {
 	await h.waitFor(`app.workspace.activeLeaf.view.controller?.view.v2?.snapshot.cards.size===13`, 30000);
 	const incrementalRefresh = async (waitForCompletion = true) => {
 		await openFull();
+		const remembered = (await h.readSettings()).kanbanRefreshPreferences.boards.find(
+			(b) => b.basePath === path,
+		).onlyChanged;
 		assert.equal(
 			await h.evaluate(
 				`document.querySelector('[data-action="only-changed-refresh"]').getAttribute('aria-checked')`,
 			),
-			'false',
+			String(remembered),
 		);
-		await h.click(progress + ' [data-action="only-changed-refresh"]');
+		if (!remembered) await h.click(progress + ' [data-action="only-changed-refresh"]');
+		await h.waitFor(`!document.querySelector('[data-action="confirm-status-refresh"]').disabled`);
 		await h.click(progress + ' [data-action="confirm-status-refresh"]');
 		if (waitForCompletion)
 			await h.waitFor(`document.querySelector(${JSON.stringify(progress)})?.dataset.complete==='true'`, 60000);

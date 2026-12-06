@@ -36,7 +36,7 @@
 
 - Commands use `checkCallback` (except `add-comment-jira` which uses `editorCheckCallback`, and `rebuild-issue-cache` which uses `callback`)
 - Always use `this.register*` helpers for listeners/events — never leak
-- Use `this.getCurrentConnection()` to access active Jira connection
+- Use `this.getCurrentConnection()` for explicitly active-account actions; scoped operations retain their captured request context across awaits.
 - Cache is maintained via vault `rename`/`delete` event listeners
 - Migration check runs in `loadSettings()` — `checkMigrateSettings()` handles old single-connection → multi-connection migration
 
@@ -57,7 +57,9 @@ src/
 └── localization/        # i18n
 ```
 
-For general Obsidian plugin development conventions and project-specific details, see `.opencode/skills/`.
+For host conventions see `.opencode/skills/obsidian-plugin/SKILL.md`.
+Start project changes with `.opencode/skills/jira-sync/SKILL.md`; cross-cutting
+owner/caller and verification routing is in its `references/development.md`.
 
 The maintainer authorizes future verified `jira-sync` updates to the existing `dev` and
 `r-vision` vaults without asking again. Follow the standing deployment safeguards in

@@ -45,6 +45,11 @@ const FAULTS = new Set([
 	'stale-workflow',
 	'required-input',
 	'reject-write',
+	'rate-limit-read',
+	'forbid-read',
+	'rate-limit-session',
+	'rate-limit-search',
+	'slow-search',
 ]);
 const statuses = [
 	{ id: '1', name: 'To Do', statusCategory: { id: 2, key: 'new', name: 'To Do' } },
@@ -72,10 +77,11 @@ export function assertLoopbackUrl(value) {
 	}
 	return url;
 }
+let nextNumericIssueId = 100000;
 function defaultIssue(key) {
 	return {
 		key,
-		id: key,
+		id: process.env.E2E_JIRA_NUMERIC_SELF === '1' ? String(nextNumericIssueId++) : key,
 		fields: {
 			summary: `Fixture ${key}`,
 			status: structuredClone(statuses[0]),
@@ -145,8 +151,8 @@ async function readJson(request) {
 	}
 	return JSON.parse(Buffer.concat(parts).toString() || '{}');
 }
-function reply(response, status, body) {
-	response.writeHead(status, { 'Content-Type': 'application/json' });
+function reply(response, status, body, headers = {}) {
+	response.writeHead(status, { 'Content-Type': 'application/json', ...headers });
 	response.end(status === 204 ? undefined : JSON.stringify(body));
 }
 
@@ -229,7 +235,12 @@ export async function startFakeJira({
 				else if (control.action === 'acceptance-ledger') acceptanceLedger = control.value === true;
 				else if (control.action === 'offline')
 					scoped(control.contextPath, control.connectionId).offline = Boolean(control.value);
-				else if (control.action === 'patch-issue') {
+				else if (control.action === 'seed-issue') {
+					const connection = scoped(control.contextPath, control.connectionId);
+					if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(control.issueKey) || connection.issues.has(control.issueKey))
+						return reply(response, 400, { error: 'Invalid or existing fixture key' });
+					connection.issues.set(control.issueKey, defaultIssue(control.issueKey));
+				} else if (control.action === 'patch-issue') {
 					const connection = scoped(control.contextPath, control.connectionId);
 					const issue = connection.issues.get(control.issueKey);
 					if (!issue || !control.fields || typeof control.fields !== 'object')
@@ -329,6 +340,8 @@ export async function startFakeJira({
 		if (session && method === 'POST') {
 			if (body.username !== connection.username || body.password !== connection.password)
 				return reply(response, 401, { errorMessages: ['Fixture authentication failed'] });
+			if (take(connection, undefined, ['rate-limit-session']))
+				return reply(response, 429, { errorMessages: ['Fixture login paused'] }, { 'Retry-After': '1200' });
 			return reply(response, 200, { session: { name: 'JSESSIONID', value: connection.sessionCookie } });
 		}
 		const authorized = authorizedFor(connection);
@@ -337,12 +350,37 @@ export async function startFakeJira({
 		if (!version) return reply(response, 405, { errorMessages: ['Unsupported method'] });
 		if (resource === 'myself' && method === 'GET') return reply(response, 200, connection.user);
 		if (['search', 'search/jql', 'search/approximate-count'].includes(resource) && method === 'POST') {
+			if (take(connection, undefined, ['slow-search'])) await new Promise((resolve) => setTimeout(resolve, 1500));
+			if (take(connection, undefined, ['rate-limit-search']))
+				return reply(response, 429, { errorMessages: ['Fixture search paused'] }, { 'Retry-After': '1200' });
+			if (body.jql === 'project = JQLOVERSIZE') {
+				if (resource === 'search/approximate-count') return reply(response, 200, { count: 1001 });
+				const start = Number(body.startAt ?? body.nextPageToken ?? 0),
+					end = Math.min(start + (body.maxResults ?? 100), 1001);
+				const issues = Array.from({ length: Math.max(0, end - start) }, (_, i) => ({
+					key: 'JQLOVERSIZE-' + (start + i + 1),
+					fields: {},
+				}));
+				return reply(
+					response,
+					200,
+					resource === 'search/jql'
+						? { issues, isLast: end === 1001, ...(end < 1001 ? { nextPageToken: String(end) } : {}) }
+						: { issues, startAt: start, total: 1001 },
+				);
+			}
 			const query = /^key\s*=\s*"?([A-Z][A-Z0-9_]*-\d+)"?$/.exec(body.jql ?? '');
 			if (!query) return reply(response, 400, { errorMessages: ['Unsupported fixture search'] });
 			const found = connection.issues.get(query[1]);
 			if (resource === 'search/approximate-count') return reply(response, 200, { count: found ? 1 : 0 });
 			const issues = found
-				? [{ ...found, key: query[1], self: `${baseUrl}${contextPath}/rest/api/${version}/issue/${query[1]}` }]
+				? [
+						{
+							...found,
+							key: query[1],
+							self: `${baseUrl}${contextPath}/rest/api/${version}/issue/${process.env.E2E_JIRA_NUMERIC_SELF === '1' ? found.id : query[1]}`,
+						},
+					]
 				: [];
 			return reply(
 				response,
@@ -505,6 +543,10 @@ export async function startFakeJira({
 					fields: {},
 				}));
 		if (method === 'GET') {
+			const readFault = !subresource && take(connection, issueKey, ['rate-limit-read', 'forbid-read']);
+			if (readFault === 'rate-limit-read')
+				return reply(response, 429, { errorMessages: ['Fixture read paused'] }, { 'Retry-After': '1200' });
+			if (readFault === 'forbid-read') return reply(response, 403, { errorMessages: ['Fixture read forbidden'] });
 			if (subresource === 'transitions') return reply(response, 200, { transitions: offers });
 			if (subresource === 'editmeta')
 				return reply(response, 200, { fields: issue.editFields ?? editFields(connection) });
@@ -513,7 +555,7 @@ export async function startFakeJira({
 			const selected = url.searchParams.get('fields');
 			const result = {
 				...structuredClone(issue),
-				self: `${baseUrl}${contextPath}/rest/api/${version}/issue/${issueKey}`,
+				self: `${baseUrl}${contextPath}/rest/api/${version}/issue/${process.env.E2E_JIRA_NUMERIC_SELF === '1' ? issue.id : issueKey}`,
 			};
 			delete result.transitions;
 			delete result.editFields;

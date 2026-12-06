@@ -5,7 +5,13 @@ export class ConfirmModal extends Modal {
 	private onConfirm: () => void;
 	private onCancel: () => void;
 
-	constructor(app: App, message: string, onConfirm: () => void, onCancel: () => void) {
+	constructor(
+		app: App,
+		message: string,
+		onConfirm: () => void,
+		onCancel: () => void,
+		private readonly labels?: { confirm: string; cancel: string },
+	) {
 		super(app);
 		this.message = message;
 		this.onConfirm = onConfirm;
@@ -18,7 +24,7 @@ export class ConfirmModal extends Modal {
 		new Setting(this.contentEl)
 			.addButton((btn) =>
 				btn
-					.setButtonText('Yes')
+					.setButtonText(this.labels?.confirm ?? 'Yes')
 					.setCta()
 					.onClick(() => {
 						this.close();
@@ -26,7 +32,7 @@ export class ConfirmModal extends Modal {
 					}),
 			)
 			.addButton((btn) =>
-				btn.setButtonText('No').onClick(() => {
+				btn.setButtonText(this.labels?.cancel ?? 'No').onClick(() => {
 					this.close();
 					this.onCancel();
 				}),

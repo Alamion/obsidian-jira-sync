@@ -7,7 +7,9 @@ export const fixtures = ['edge'];
 export async function run(h, { jiraOrigin, vaultPath }) {
 	const plugin = "app.plugins.plugins['jira-sync']",
 		folder = 'Scoped ordinary imports',
-		key = 'SHARED-1';
+		// Shared board fixtures already contain canonical SHARED-1 notes outside this
+		// folder. Vault-wide duplicate detection must refuse those, not pick one.
+		key = 'ORDINARY-901';
 	const aPath = folder + '/Server A.md',
 		bPath = folder + '/Server B.md';
 	const control = async (connection, summary) => {
@@ -23,6 +25,7 @@ export async function run(h, { jiraOrigin, vaultPath }) {
 		});
 		assert.equal(response.status, 200);
 	};
+	for (const connection of ['a', 'b']) await h.seedJiraFixture(`/jira-${connection}`, key);
 	await control('a', 'Server A');
 	await control('b', 'Server B');
 	await h.evaluate(`(async()=>{
@@ -68,7 +71,7 @@ export async function run(h, { jiraOrigin, vaultPath }) {
 	await h.waitFor(`app.workspace.getActiveFile()?.path===${JSON.stringify(bPath)}`, 15000);
 	await h.assertVaultUnchanged(aPath, originalA);
 	const bBytes = await h.readVault(bPath);
-	assert(bBytes.includes('key: SHARED-1') && bBytes.includes('summary: Server B'));
+	assert(bBytes.includes(`key: ${key}`) && bBytes.includes('summary: Server B'));
 	h.check(
 		'ordinary key-search command imports server B without touching the same-key legacy note from server A',
 		true,
@@ -122,7 +125,7 @@ export async function run(h, { jiraOrigin, vaultPath }) {
 	);
 	await h.waitFor(`document.querySelector('.modal-content textarea')`);
 	await h.evaluate(
-		`(()=>{const text=document.querySelector('.modal-content textarea');text.value='key = SHARED-1';text.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.modal-content button.mod-cta').click();${plugin}.settings.currentConnectionIndex=0;})()`,
+		`(()=>{const text=document.querySelector('.modal-content textarea');text.value=${JSON.stringify('key = ' + key)};text.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.modal-content button.mod-cta').click();${plugin}.settings.currentConnectionIndex=0;})()`,
 	);
 	await h.waitFor(
 		`app.metadataCache.getFileCache(app.vault.getFileByPath(${JSON.stringify(renamed)}))?.frontmatter?.summary==='Batch B'`,

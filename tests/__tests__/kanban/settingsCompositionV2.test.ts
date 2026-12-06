@@ -30,6 +30,7 @@ describe('shared settings composition boundaries', () => {
 			'this.testFieldMappings',
 			'this.timekeepSettings',
 			'this.kanbanSettings',
+			'this.automationSettings',
 		]);
 	});
 	it('composes the same presentation/layout editors instead of separate global and view forms', () => {

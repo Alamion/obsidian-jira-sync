@@ -16,33 +16,32 @@
 	width: min(960px, calc(100vw - 40px));
 }
 @media (max-width: 600px) {
-	.jira-kanban-settings-v2 > .setting-item:not(.jira-kanban-settings-actions) {
+	.jira-kanban-settings-v2 > .setting-item:not(.jira-kanban-settings-actions),
+	.jira-kanban-settings-v2 [data-section='presentation'] > .jira-collapsible-content > .setting-item {
 		flex-direction: column;
 		align-items: stretch;
 		gap: 8px;
-	}
-	.jira-kanban-settings-v2 > .setting-item:not(.jira-kanban-settings-actions) > .setting-item-info {
-		width: 100%;
-		min-width: 0;
-		margin: 0;
-	}
-	.jira-kanban-settings-v2
-		> .setting-item:not(.jira-kanban-settings-actions)
-		:is(.setting-item-name, .setting-item-description) {
-		white-space: normal;
-		overflow: visible;
-		text-overflow: clip;
-	}
-	.jira-kanban-settings-v2 > .setting-item:not(.jira-kanban-settings-actions) > .setting-item-control {
-		width: 100%;
-		min-width: 0;
-		max-width: 100%;
-		justify-content: flex-start;
-	}
-	.jira-kanban-settings-v2 > .setting-item:not(.jira-kanban-settings-actions) > .setting-item-control select {
-		width: 100%;
-		min-width: 0;
-		max-width: 100%;
+		& > .setting-item-info {
+			width: 100%;
+			min-width: 0;
+			margin: 0;
+		}
+		& :is(.setting-item-name, .setting-item-description) {
+			white-space: normal;
+			overflow: visible;
+			text-overflow: clip;
+		}
+		& > .setting-item-control {
+			width: 100%;
+			min-width: 0;
+			max-width: 100%;
+			justify-content: flex-start;
+		}
+		& > .setting-item-control select {
+			width: 100%;
+			min-width: 0;
+			max-width: 100%;
+		}
 	}
 }
 .jira-kanban-bindings-list,

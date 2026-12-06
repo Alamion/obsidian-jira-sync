@@ -234,7 +234,8 @@ export function validateColumnPresentationV2(value: unknown): asserts value is C
 }
 
 function validateV2(value: unknown): BoardConfigV2 {
-	record(value, [...Object.keys(emptyBoardConfigV2()), 'creation', 'separatedSubtasks']);
+	record(value, [...Object.keys(emptyBoardConfigV2()), 'creation', 'separatedSubtasks', 'showUnboundJiraIndicator']);
+	if (value.showUnboundJiraIndicator !== undefined) ensure(typeof value.showUnboundJiraIndicator === 'boolean');
 	if (value.creation !== undefined) validateCreationSettingsV2(value.creation);
 	ensure(
 		value.schemaVersion === 2 &&

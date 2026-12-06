@@ -12,6 +12,7 @@ import { CollapsibleSection } from './CollapsibleSection';
 import { useTranslations } from '../localization/translator';
 import { TimekeepSettingsComponent } from './components/TimekeepSettingsComponent';
 import { KanbanSettingsComponent } from './components/KanbanSettingsComponent';
+import { AutomationSettingsComponent } from './components/AutomationSettingsComponent';
 
 const t = useTranslations('settings').t;
 const kanbanT = useTranslations('kanban').t;
@@ -28,6 +29,7 @@ export class JiraSettingTab extends PluginSettingTab {
 	private testFieldMappings: TestFieldMappingsComponent;
 	private timekeepSettings: TimekeepSettingsComponent;
 	private kanbanSettings: KanbanSettingsComponent;
+	private automationSettings: AutomationSettingsComponent;
 	private kanbanOwner: Component | null = null;
 
 	constructor(app: App, plugin: JiraPlugin) {
@@ -54,9 +56,11 @@ export class JiraSettingTab extends PluginSettingTab {
 			this.testFieldMappings.setCurrentIssue(this.fetchIssue.getCurrentIssue());
 		this.timekeepSettings = new TimekeepSettingsComponent(componentProps);
 		this.kanbanSettings = new KanbanSettingsComponent(componentProps);
+		this.automationSettings = new AutomationSettingsComponent(componentProps);
 		plugin.register(() => {
 			this.kanbanOwner?.unload();
 			this.kanbanSettings.hide();
+			this.automationSettings.hide();
 		});
 	}
 
@@ -76,6 +80,7 @@ export class JiraSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		this.kanbanOwner?.unload();
 		this.kanbanSettings.hide();
+		this.automationSettings.hide();
 		const kanbanOwner = new Component();
 		kanbanOwner.load();
 		this.kanbanOwner = kanbanOwner;
@@ -97,7 +102,9 @@ export class JiraSettingTab extends PluginSettingTab {
 			t('connection.title'),
 			this.plugin.settings.collapsedSections.connection,
 			'connection',
-		).getContentContainer();
+		)
+			.setDescription(t('sections.connection'))
+			.getContentContainer();
 
 		new CollapsibleSection(
 			this.plugin,
@@ -106,7 +113,9 @@ export class JiraSettingTab extends PluginSettingTab {
 			t('general.title'),
 			this.plugin.settings.collapsedSections.general,
 			'general',
-		).getContentContainer();
+		)
+			.setDescription(t('sections.general'))
+			.getContentContainer();
 
 		new CollapsibleSection(
 			this.plugin,
@@ -115,7 +124,9 @@ export class JiraSettingTab extends PluginSettingTab {
 			t('fm.title'),
 			this.plugin.settings.collapsedSections.fieldMappings,
 			'fieldMappings',
-		).getContentContainer();
+		)
+			.setDescription(t('sections.field-mappings'))
+			.getContentContainer();
 
 		new CollapsibleSection(
 			this.plugin,
@@ -124,7 +135,9 @@ export class JiraSettingTab extends PluginSettingTab {
 			t('fetch_issue.title'),
 			this.plugin.settings.collapsedSections.fetchIssue,
 			'fetchIssue',
-		).getContentContainer();
+		)
+			.setDescription(t('sections.fetch-issue'))
+			.getContentContainer();
 
 		new CollapsibleSection(
 			this.plugin,
@@ -133,7 +146,9 @@ export class JiraSettingTab extends PluginSettingTab {
 			t('tfm.title'),
 			this.plugin.settings.collapsedSections.testFieldMappings,
 			'testFieldMappings',
-		).getContentContainer();
+		)
+			.setDescription(t('sections.test-mappings'))
+			.getContentContainer();
 
 		new CollapsibleSection(
 			this.plugin,
@@ -142,7 +157,9 @@ export class JiraSettingTab extends PluginSettingTab {
 			t('statistics.title'),
 			this.plugin.settings.collapsedSections.statistics,
 			'statistics',
-		).getContentContainer();
+		)
+			.setDescription(t('sections.statistics'))
+			.getContentContainer();
 
 		const kanban = new CollapsibleSection(
 			null,
@@ -155,6 +172,19 @@ export class JiraSettingTab extends PluginSettingTab {
 			true,
 		);
 		kanban.getContainer().dataset.section = 'kanban-defaults';
+		kanban.setDescription(t('sections.kanban'));
+		const automation = new CollapsibleSection(
+			this.plugin,
+			containerEl,
+			this.automationSettings,
+			kanbanT('automation.title'),
+			this.plugin.settings.collapsedSections.automation ?? false,
+			'automation',
+			kanbanOwner,
+			true,
+		);
+		automation.getContainer().dataset.section = 'automation';
+		automation.setDescription(t('sections.automation'));
 	}
 
 	/**
@@ -164,6 +194,7 @@ export class JiraSettingTab extends PluginSettingTab {
 		this.kanbanOwner?.unload();
 		this.kanbanOwner = null;
 		this.kanbanSettings.hide();
+		this.automationSettings.hide();
 		// Call hide on components that need cleanup
 		if (this.fieldMappingsSettings.hide) {
 			this.fieldMappingsSettings.hide();

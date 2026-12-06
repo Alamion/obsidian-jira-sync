@@ -9,6 +9,7 @@ import { captureRequestContext } from '../tools/kanbanConnection';
 import { captureRegularSyncFile, kanbanMappings, kanbanMappingSignature } from '../tools/mapObsidianJiraFields';
 import { canonicalStatus } from '../file_operations/kanbanMove';
 import type { RegularSyncEvidence } from '../interfaces/kanban';
+import { assertJiraIssueResponse } from '../tools/jiraIssueIdentity';
 
 const t = useTranslations('commands.get_issue').t;
 
@@ -78,6 +79,7 @@ export async function fetchAndOpenIssue(plugin: JiraPlugin, file: TFile | null, 
 		);
 	}
 	const issue = await fetchIssue(plugin, issueKey, context);
+	if (context) assertJiraIssueResponse(issue, context, issueKey);
 	if (evidence && issue.key === issueKey)
 		evidence.canonicalStatus = canonicalStatus(issue.fields?.status) ?? undefined;
 	await createOrUpdateIssueNote(plugin, issue, file?.path, evidence, context);

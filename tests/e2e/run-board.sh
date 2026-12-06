@@ -31,7 +31,13 @@ JS
 		trap 'exit 130' INT
 		trap 'exit 143' TERM
 		while IFS= read -r suite; do
-			SKIP_BUILD=1 E2E_WORKDIR="$ALL_DIR/$suite" bash "$ROOT/tests/e2e/run-board.sh" --suite "$suite" > "$ALL_DIR/$suite.log" 2>&1 &
+			# The real-minute UI progress sampler refreshes once per second.
+			# Keep that suite's real HTTP request visible; retain ordinary suite latency.
+			latency="${JIRA_LATENCY_MS:-300}"
+			if [[ "$suite" = 'v2-folder-automation' && -z "${JIRA_LATENCY_MS+x}" ]]; then latency=2000; fi
+			# Import's stale-intent cases must act while its physical GET is pending.
+			if [[ "$suite" = 'v2-issue-import' && -z "${JIRA_LATENCY_MS+x}" ]]; then latency=1000; fi
+			SKIP_BUILD=1 JIRA_LATENCY_MS="$latency" E2E_WORKDIR="$ALL_DIR/$suite" bash "$ROOT/tests/e2e/run-board.sh" --suite "$suite" > "$ALL_DIR/$suite.log" 2>&1 &
 			ALL_CHILD=$!
 			status=0
 			wait "$ALL_CHILD" || status=$?
@@ -177,6 +183,9 @@ if [ -n "${E2E_APP_ASAR:-}" ]; then
 		echo 'E2E_APP_ASAR must point to an obsidian-x.y.z.asar app package' >&2; exit 1;
 	}
 	cp "$E2E_APP_ASAR" "$USERDATA/${E2E_APP_ASAR##*/}"
+	ASAR_VERSION="${E2E_APP_ASAR##*/}"
+	ASAR_VERSION="${ASAR_VERSION#obsidian-}"
+	export OBSIDIAN_EXPECTED_VERSION="${OBSIDIAN_EXPECTED_VERSION:-${ASAR_VERSION%.asar}}"
 fi
 node "$ROOT/tests/e2e/fixtures/board/generate.mjs" "$VAULT" --seed "${E2E_SEED:-20261110}" --jira-url "$JIRA_ORIGIN"
 if [ -n "${E2E_THEME_CSS:-}" ]; then

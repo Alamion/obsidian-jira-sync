@@ -57,6 +57,11 @@ export function snapshotResultsV2(
 			connectionIds,
 		);
 		card.membership = membership;
+		card.unboundJiraWarning =
+			config.mode === 'jira' &&
+			config.showUnboundJiraIndicator !== false &&
+			!!card.issueKey &&
+			membership.kind !== 'resolved';
 		card.issueRef =
 			membership.kind === 'resolved'
 				? {

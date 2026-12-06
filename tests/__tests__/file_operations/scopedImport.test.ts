@@ -8,6 +8,7 @@ import { createOrUpdateIssueNote } from '../../../src/file_operations/getIssue';
 import { captureRequestContext } from '../../../src/tools/kanbanConnection';
 import { scopedIssueCacheKey } from '../../../src/tools/cacheUtils';
 import { batchFetchAndCreateIssues } from '../../../src/commands/batchFetchIssues';
+import { withIssueImport } from '../../../src/file_operations/issueImportCoordinator';
 import type { JiraIssue } from '../../../src/interfaces';
 
 const notices = vi.hoisted(() => [] as string[]);
@@ -120,6 +121,27 @@ async function harness() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('ordinary import account isolation (real entry point and writer)', () => {
+	it('creates and updates numeric-self responses through the ordinary writer', async () => {
+		const h = await harness();
+		const response = { ...h.issue('a'), id: '108205', self: 'https://jira.invalid/a/rest/api/2/issue/108205' };
+		await createOrUpdateIssueNote(h.plugin, response, undefined, undefined, h.context('a'));
+		const path = h.plugin.getFilePathForIssueKey(response.key, h.context('a'))!;
+		expect(path).toBeTruthy();
+		await createOrUpdateIssueNote(
+			h.plugin,
+			{
+				...response,
+				fields: { ...response.fields, summary: 'numeric updated' },
+			},
+			path,
+			undefined,
+			h.context('a'),
+		);
+		expect(await h.vault.read(h.vault.getFileByPath(path)!)).toContain('numeric updated');
+		await expect(
+			createOrUpdateIssueNote(h.plugin, { ...response, id: '999' }, path, undefined, h.context('a')),
+		).rejects.toThrow('issue-response-scope-mismatch');
+	});
 	it('batch reports failed local writes instead of counting them as successful imports', async () => {
 		const h = await harness();
 		vi.spyOn(h.vault, 'create').mockRejectedValueOnce(new Error('fixture disk failure'));
@@ -133,6 +155,22 @@ describe('ordinary import account isolation (real entry point and writer)', () =
 		expect(h.errors).toHaveBeenCalled();
 		expect(notices.some((message) => /0.*1/.test(message))).toBe(true);
 		expect(notices.some((message) => message.includes('imported successfully'))).toBe(false);
+	});
+	it('batch reports an occupied board import lease as failure, not successful void', async () => {
+		const h = await harness();
+		vi.mocked(requestUrl).mockResolvedValue({
+			status: 200,
+			text: '',
+			json: { issues: [h.issue('a')], isLast: true },
+		} as Awaited<ReturnType<typeof requestUrl>>);
+		notices.length = 0;
+		await withIssueImport(h.plugin, h.context('a'), 'DUP-1', async () => {
+			await batchFetchAndCreateIssues(h.plugin, 'key = DUP-1');
+		});
+		expect(h.errors).toHaveBeenCalled();
+		expect(notices.some((message) => /0.*1/.test(message))).toBe(true);
+		expect(notices.some((message) => message.includes('imported successfully'))).toBe(false);
+		expect(h.vault.getMarkdownFiles()).toHaveLength(0);
 	});
 	it('retains one captured account across batch search and all local imports after selection changes', async () => {
 		const h = await harness(),

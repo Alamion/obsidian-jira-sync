@@ -1,11 +1,35 @@
 view-name: Jira Kanban
 v2:
+    unbound:
+        show: Show unbound Jira notes
+        setting-help: Show a small warning on notes with a Jira key whose connection is not confirmed for this board. This changes display only.
+        description: This note has a Jira key, but its connection is not confirmed for this board. Confirm the note binding in this board's settings.
     load-more-cards: 'Show more cards ({count} remaining)'
     transition-fields:
         required: Fill in all required transition fields.
         help: Fill in the transition screen fields. These values are sent to Jira together with this transition, not saved as note properties.
         submit: Confirm transition
     creation:
+        add-title: Add a card
+        mode: Mode
+        mode-local: Local note
+        mode-jira-create: New Jira issue and note
+        mode-jira-import: Import from Jira
+        mode-unavailable: This mode requires a Jira board grouped by its status property.
+        import-key: Jira issue key
+        import-key-required: Enter a Jira issue key.
+        import-name-default: Optional — use the configured issue filename
+        import-action: Import issue
+        import-no-connection: Configure an available Jira connection before importing.
+        imported: 'Imported and bound: {path}. The card follows its actual Jira status and the current board filters.'
+        import-not-visible: 'Imported and bound: {path}, but the card is not visible in this view. Check its filters and status columns, or open the note. Do not import another copy.'
+        import-note-changed: 'The note changed during import. Its current content was preserved; inspect it before confirming its binding.'
+        import-existing: 'This issue already has a note: {path}. Open it instead of creating another copy.'
+        import-partial: 'Note created: {path}. Its Jira binding could not be confirmed. Do not import another copy; open the note and confirm its binding in the board settings.'
+        import-failed: Import failed. Check the key, connection and note settings, then try again.
+        import-mapping-failed: 'Field conversion failed for “{field}”. Check its Jira-to-note mapping, including empty values. No note was created.'
+        import-ambiguous: An existing note cannot be identified safely. Check its Jira identity and connection before importing another copy.
+        import-preferences-unavailable: The saved import preferences cannot be read safely. Import was stopped without replacing them.
         name-from-summary: Optional — use the Jira summary
         jira-initial-auto: Jira assigns the initial status. The card will appear in its actual status column; no transition will be made.
         invalid-default: The Jira default cannot be safely represented here. Choose an explicit current value; omitted optional fields may use Jira's server-side default.
@@ -195,13 +219,32 @@ v2:
             duplicate-membership: A local status value belongs to more than one column. Resolve the duplicate in Columns.
             invalid-rule: Choose an existing status column and specify a status or transition ID. Optional IDs cannot be blank.
             duplicate-rule: Only one rule is allowed for each connection, column and issue-type scope.
-            unbound-target: Bind a represented value of this column to a Jira status for this connection first. A target status must belong to that binding.
+    jql-addition:
+        enable: Add missing notes from JQL
+        help: 'Existing notes are still refreshed independently of JQL. Existing notes anywhere in the vault are never copied or moved. Each query must match at most {limit} issues.'
+        unavailable: Unavailable saved connection — choose again
+        preset: Saved JQL preset
+        check: Check JQL
+        add: Add connection and JQL
+        remove: Remove query
+        invalid: Choose an available connection and enter JQL for every row.
+        running: Looking for missing notes from JQL…
+        confirmed: Created and bound. Visibility depends on this board’s filters and status columns.
+        existing: A verified note already exists; no copy or move was made.
+        blocked: Import blocked. Check the issue identity, connection and import settings.
+        note-created-unbound: Note preserved, but its binding is unconfirmed. Open it and review its binding; do not import another copy.
+        too-many: A query matched too many issues. Narrow its JQL before retrying.
+        failed: JQL additions could not finish. Check the query and connection; confirmed notes were preserved.
+        done: 'New notes created and bound: {count}.'
     board-refresh:
+        created: Note created and bound
+        help: What this refresh does
+        preference-save-failed: Could not save the refresh preference. This run uses your selected value; reopen the dialog to verify the saved choice.
         only-changed: Only changed in Jira
         only-changed-description: Check Jira update dates in batches. Notes without a verified baseline, with local edits or changed mappings are refreshed fully. Search may lag behind Jira; leave this off for a full reconciliation.
         title: Refresh board from Jira
         changes-title: Synchronized fields will be replaced
-        changes: Updates existing Jira-bound notes using all current field mappings, including synchronized text sections. Jira is not changed and no notes are created.
+        changes: Updates existing Jira-bound notes using all current field mappings, including synchronized text sections. Jira is not changed. New notes are created only when you explicitly enable JQL additions.
         preserved-title: Independent content stays unchanged
         preserved: Unmarked note text and independent local stages are preserved.
         caution: Closing stops remaining work. Completed note updates are not rolled back.
@@ -210,6 +253,7 @@ v2:
         current: Note already current
         failed: Could not complete note refresh
     result-list:
+        created: Created
         preparing: Checking changes in Jira…
         preparing-description: Comparing Jira update dates and local note state. Only notes needing a full refresh will enter synchronization; notes without a verified baseline are included.
         filter: Synchronization result
@@ -666,6 +710,7 @@ move-reasons:
     invalid-target-column: This column cannot be used as a move target.
     issue-busy: An operation for this issue is still running. Wait for it to finish.
     transition-unavailable: Jira does not currently offer a transition to this status.
+    unbound-target: First map a represented value of this column to a Jira status for this connection in the board settings. A target status must belong to that binding.
     ambiguous-status: Several Jira statuses match. Bind a canonical status ID in Columns.
     action-choice-required: Choose the Jira transition action explicitly.
     invalid-field-target: This target is not valid for the current Jira field. Check its canonical binding.
@@ -708,3 +753,115 @@ quick-create:
     open-failed: 'The board was created at {path}, but could not be opened. Open that file instead of creating it again.'
     failed: 'Could not finish creating the board: {reason}'
     unknown-error: Unknown error
+automation:
+    created: '{count} created'
+    search-details: Search details…
+    no-matches: No matching details.
+    title: Folder refresh
+    help: Refresh existing Jira notes in a folder and its subfolders while Obsidian is running. Local edits and open editors are never overwritten. No notes are created and nothing is sent to Jira.
+    store-unavailable: Saved folder rules are unsupported or damaged. They have been preserved; automatic refresh is paused.
+    add: Add folder rule
+    empty: No folder rules yet. Add a rule, choose its folder and schedule, then enable it when ready.
+    new-title: New folder rule
+    edit-title: Edit folder rule
+    draft-help: Changes only take effect after Apply. New rules are created disabled; enable them from the list when ready.
+    folder-placeholder: Search existing folders…
+    remove-question: 'Remove the refresh rule for “{folder}”? Notes will not be deleted.'
+    waiting: Enabled · waiting for the next scheduled time
+    no-runs: This rule has not run yet.
+    last-attempt-label: Last attempt
+    last-success-label: Last full success
+    count-updated: Updated
+    count-current: Already current
+    count-skipped: Skipped
+    count-failed: Failed
+    count-unprocessed: Not processed
+    omitted: '{count} additional problems are not shown.'
+    schedule:
+        editor-mode: Schedule editor
+        simple: Simple
+        advanced: Cron (advanced)
+        complex: Custom cron schedule
+        frequency: Frequency
+        invalid-simple: Choose a valid interval and time, and at least one weekday when using a weekly schedule.
+        unit-minutes: Minutes
+        unit-hours: Hours
+        unit-days: Days
+        unit-weeks: Weekdays
+        unit-months: Months
+        every: Every
+        minute: Minute of the hour
+        month-day: Day of the month
+        weekdays: Days of the week
+        time: Time
+        weekday-0: Sun
+        weekday-1: Mon
+        weekday-2: Tue
+        weekday-3: Wed
+        weekday-4: Thu
+        weekday-5: Fri
+        weekday-6: Sat
+        next-three: 'Next three scheduled times · {zone}'
+        summary-one-minutes: Every minute
+        summary-one-hours: 'Every hour, at :{minute}'
+        summary-one-days: 'Daily at {time}'
+        summary-one-months: 'Monthly, day {day} at {time}'
+        summary-minutes: 'Every {step} minutes, on the clock'
+        summary-hours: 'Every {step} hours, at :{minute}'
+        summary-days: 'Every {step} days from the 1st, at {time}'
+        summary-weeks: '{days} · {time}'
+        summary-months: 'Every {step} months from January, day {day} at {time}'
+        calendar-minutes: Calendar minutes start at 0 each hour, not at the moment you apply this rule.
+        calendar-hours: Selected hours start at midnight each day. The minute is the same for every selected hour.
+        calendar-days: For steps above 1, counting restarts on day 1 of each month; this is not an elapsed-hour timer.
+        calendar-weeks: Runs every week on the selected days. Intervals of multiple weeks are not offered.
+        calendar-months: Counting starts in January each year. Months without the selected day are skipped.
+        replace-title: This cron cannot be represented exactly by simple controls.
+        replace-help: Keep it unchanged, or explicitly replace it with a new daily schedule and adjust the controls.
+        replace: Replace with a daily schedule
+        keep-cron: Keep existing cron
+    root: Vault root
+    folder: Folder
+    folder-help: Vault-relative path, including subfolders. Leave empty to explicitly select the entire vault.
+    folder-missing: Select an existing folder.
+    enabled: Enabled
+    cron: Schedule (cron)
+    cron-help: 'Five fields: minute hour day-of-month month weekday. Example: 0 9 * * * for daily at 09:00 in the device timezone.'
+    catch-up: Refresh once after inactivity
+    catch-up-help: After startup or at least 90 seconds without checks, run one missed refresh. Otherwise wait for the next scheduled time.
+    preview: 'Next three runs ({zone}): {dates}'
+    day-or: A restricted day-of-month OR weekday matches the schedule.
+    invalid-cron: Enter a valid five-field schedule with reachable future dates.
+    save: Save rule
+    remove: Remove rule
+    saved: Folder rule saved.
+    removed: Folder rule removed.
+    save-failed: Could not save this rule. Previous settings remain unchanged; reopen settings before retrying.
+    disabled: Automatic refresh is disabled for this rule.
+    next: 'Next run: {date}'
+    progress: 'Refreshing: {done} / {total}'
+    last-attempt: 'Last attempt: {date}'
+    last-success: 'Last full success: {date}'
+    result: '{kind}: {updated} updated, {current} current, {skipped} skipped, {failed} failed, {unprocessed} unprocessed.'
+    runtime-problem: Automatic refresh could not safely continue. Check saved settings and restart the plugin after resolving the problem.
+    details: Details
+    kinds:
+        success: Complete
+        partial: Partial
+        failed: Failed
+        cancelled: Cancelled
+        interrupted: Interrupted
+    reasons:
+        jql-account-unavailable: Saved JQL connection changed or is unavailable. Edit the rule and select it again.
+        jql-addition-too-many: JQL matched more than 1000 issues. Narrow the query; nothing from this query was imported.
+        jql-search-http-failed: Jira search or import request failed. Check the connection and permissions.
+        jql-import-unconfirmed: A note was created but could not be fully confirmed. Inspect the listed note before retrying.
+        jql-import-blocked: A JQL note could not be safely imported. Check identity, mappings and filename conflicts.
+        initial-pull-required: Fetch this note explicitly from Jira first.
+        locally-modified: Local changes since the last verified pull.
+        note-being-edited: This note is open in an editor.
+        note-scope-unproven: Jira account ownership is not confirmed.
+        account-cooldown: Requests for this account are paused.
+        mapping-failed: A field conversion failed.
+        automation-folder-missing: The folder no longer exists.
+        other: Refresh could not be safely completed.

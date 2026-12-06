@@ -161,6 +161,7 @@ export async function run(h, { manifest }) {
 	assert.equal(scrollAfter.filter((value, index) => value !== scrollBefore[index]).length, 1);
 	h.check('actual wheel input scrolls one column independently', true);
 	await menu();
+	await h.click('[data-section="presentation"] > .jira-collapsible-header');
 	await h.evaluate(
 		`(()=>{const select=document.querySelector('.jira-kanban-settings-v2 select[aria-label="Unlisted notes"]');select.value='hidden';select.dispatchEvent(new Event('change',{bubbles:true}));return null;})()`,
 	);
@@ -181,6 +182,7 @@ export async function run(h, { manifest }) {
 	await h.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', windowsVirtualKeyCode: 27 });
 	h.check('hidden policy exposes a visible count and exact current-query note inspector', true);
 	await menu();
+	await h.click('[data-section="presentation"] > .jira-collapsible-header');
 	await h.evaluate(
 		`(()=>{const select=document.querySelector('.jira-kanban-settings-v2 select[aria-label="Unlisted notes"]');select.value='column';select.dispatchEvent(new Event('change',{bubbles:true}));return null;})()`,
 	);

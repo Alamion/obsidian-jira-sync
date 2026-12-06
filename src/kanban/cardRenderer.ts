@@ -1,4 +1,4 @@
-import { Component, DateValue, ListValue, NullValue, StringValue, setIcon } from 'obsidian';
+import { Component, DateValue, ListValue, NullValue, StringValue, Notice, setIcon } from 'obsidian';
 import type { App, Value } from 'obsidian';
 import type { CardLayoutV2, CardSnapshot, DisplayValue } from '../interfaces/kanban';
 import { isSuppressedDragClick } from './boardDrag';
@@ -326,7 +326,7 @@ export class KanbanCard extends Component {
 			});
 			(this.diagnosticHost ?? this.el).insertBefore(
 				button,
-				this.diagnosticHost?.querySelector('[data-action="note-menu"]') ?? null,
+				this.diagnosticHost?.querySelector(':scope > .jira-kanban-card-actions') ?? null,
 			);
 			owner.register(() => button.remove());
 			return;
@@ -565,12 +565,35 @@ export class KanbanCard extends Component {
 			titleSlot.className = 'jira-kanban-card-title-slot';
 			titleSlot.append(title);
 			this.el.append(titleSlot, fields, this.relationsEl);
-			if (context.openNoteMenu || context.inspectDiagnostics) {
+			if (context.openNoteMenu || context.inspectDiagnostics || card.unboundJiraWarning) {
 				const header = document.createElement('div');
 				header.className = 'jira-kanban-card-heading';
 				this.diagnosticHost = header;
 				titleSlot.replaceWith(header);
 				header.append(titleSlot);
+				const actions = document.createElement('div');
+				actions.className = 'jira-kanban-card-actions';
+				actions.classList.toggle('has-menu', !!context.openNoteMenu);
+				if (context.openNoteMenu || card.unboundJiraWarning) header.append(actions);
+				if (card.unboundJiraWarning) {
+					const warning = document.createElement('button');
+					warning.className = 'clickable-icon jira-kanban-unbound-indicator';
+					warning.dataset.action = 'unbound-jira-warning';
+					const description = t('v2.unbound.description');
+					warning.setAttribute('aria-label', description);
+					warning.title = description;
+					setIcon(warning, 'unlink');
+					const explain = (event: Event): void => {
+						event.preventDefault();
+						event.stopPropagation();
+						new Notice(description);
+					};
+					owner.registerDomEvent(warning, 'click', explain);
+					owner.registerDomEvent(warning, 'keydown', (event) => {
+						if (event.key === 'Enter' || event.key === ' ') explain(event);
+					});
+					actions.append(warning);
+				}
 				const openNoteMenu = context.openNoteMenu;
 				if (openNoteMenu) {
 					const button = document.createElement('button');
@@ -597,7 +620,7 @@ export class KanbanCard extends Component {
 						)
 							open(event);
 					});
-					header.append(button);
+					actions.prepend(button);
 				}
 			}
 			this.setRelations(card);

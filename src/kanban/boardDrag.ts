@@ -158,6 +158,13 @@ export class BoardDrag {
 					},
 					onStart: () => {
 						if (this.session) this.session.started = true;
+						const ghost = Sortable.ghost;
+						if (ghost && ghost !== this.session?.card) {
+							ghost.inert = true;
+							ghost.setAttribute('aria-hidden', 'true');
+							for (const control of ghost.querySelectorAll<HTMLElement>(DRAG_CONTROLS + ',[tabindex]'))
+								control.tabIndex = -1;
+						}
 					},
 					onEnd: (event) =>
 						this.finish(

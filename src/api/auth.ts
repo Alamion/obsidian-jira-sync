@@ -2,10 +2,15 @@ import { Notice, requestUrl } from 'obsidian';
 import JiraPlugin from '../main';
 import type { RequestContext, ScopedAuthError } from '../interfaces/kanban';
 import { resolveContextConnection } from '../tools/kanbanConnection';
+import { retryAfterTimestamp } from './retryAfter';
 
 export class ScopedAuthenticationError extends Error implements ScopedAuthError {
 	readonly kind = 'scoped-auth-error';
-	constructor(readonly code: ScopedAuthError['code']) {
+	constructor(
+		readonly code: ScopedAuthError['code'],
+		readonly status?: 401 | 403 | 429,
+		readonly retryAfterAtUtc?: number,
+	) {
 		super(code);
 	}
 }
@@ -14,10 +19,15 @@ export function scopedAuthMessageKey(error: ScopedAuthError): `auth.${ScopedAuth
 	return `auth.${error.code}`;
 }
 
-async function authenticateScoped(plugin: JiraPlugin, context: RequestContext): Promise<boolean> {
+async function authenticateScoped(
+	plugin: JiraPlugin,
+	context: RequestContext,
+	beforeDispatch?: () => void,
+): Promise<boolean> {
 	const connection = resolveContextConnection(plugin.settings.connections, context);
 	if (!connection.username || !connection.password) throw new ScopedAuthenticationError('session-expired');
 	let cookie: unknown;
+	beforeDispatch?.();
 	try {
 		const response = await requestUrl({
 			url: `${context.expectedBaseUrl}/rest/auth/1/session`,
@@ -27,12 +37,22 @@ async function authenticateScoped(plugin: JiraPlugin, context: RequestContext): 
 			headers: { 'Content-type': 'application/json', Origin: new URL(context.expectedBaseUrl).origin },
 			throw: false,
 		});
+		if (response.status === 429)
+			throw new ScopedAuthenticationError(
+				'authentication-failed',
+				429,
+				retryAfterTimestamp(response.headers, Date.now()),
+			);
+		if (response.status === 401 || response.status === 403)
+			throw new ScopedAuthenticationError('authentication-failed', response.status);
 		if (response.status < 200 || response.status >= 300) throw new Error();
 		cookie = response.json?.session?.value as unknown;
 		if (typeof cookie !== 'string' || !cookie || /[\r\n;]/.test(cookie)) throw new Error();
-	} catch {
+	} catch (error) {
+		if (error instanceof ScopedAuthenticationError) throw error;
 		throw new ScopedAuthenticationError('authentication-failed');
 	}
+	beforeDispatch?.();
 	const current = resolveContextConnection(plugin.settings.connections, context);
 	current.sessionCookie = cookie;
 	try {
@@ -45,8 +65,12 @@ async function authenticateScoped(plugin: JiraPlugin, context: RequestContext): 
 }
 
 // Session cookie only
-export async function authenticate(plugin: JiraPlugin, context?: RequestContext): Promise<boolean> {
-	if (context) return authenticateScoped(plugin, context);
+export async function authenticate(
+	plugin: JiraPlugin,
+	context?: RequestContext,
+	beforeDispatch?: () => void,
+): Promise<boolean> {
+	if (context) return authenticateScoped(plugin, context, beforeDispatch);
 	try {
 		if (!validateSettings(plugin)) {
 			return false;
@@ -109,7 +133,11 @@ function createBasicAuthHeader(email: string, token: string): string {
 	return `Basic ${base64Credentials}`;
 }
 
-export async function getAuthHeaders(plugin: JiraPlugin, context?: RequestContext): Promise<Record<string, string>> {
+export async function getAuthHeaders(
+	plugin: JiraPlugin,
+	context?: RequestContext,
+	beforeDispatch?: () => void,
+): Promise<Record<string, string>> {
 	if (context) {
 		validateSettings(plugin, context);
 		let connection = resolveContextConnection(plugin.settings.connections, context);
@@ -118,7 +146,7 @@ export async function getAuthHeaders(plugin: JiraPlugin, context?: RequestContex
 			Origin: new URL(context.expectedBaseUrl).origin,
 		};
 		if (connection.authMethod === 'session') {
-			if (!connection.sessionCookie) await authenticate(plugin, context);
+			if (!connection.sessionCookie) await authenticate(plugin, context, beforeDispatch);
 			connection = resolveContextConnection(plugin.settings.connections, context);
 			if (/[\r\n;]/.test(connection.sessionCookie) || /[\r\n;=]/.test(plugin.settings.sessionCookieName))
 				throw new ScopedAuthenticationError('authentication-failed');

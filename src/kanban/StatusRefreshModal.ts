@@ -1,16 +1,25 @@
-import { Modal, Setting } from 'obsidian';
+import { Modal, Notice, Setting } from 'obsidian';
 import type { App, ButtonComponent, DropdownComponent } from 'obsidian';
 import { inspectorLayout } from './inspectorLayout';
 import type { StatusRefreshResult, StatusRefreshTarget } from './statusRefresh';
 import { useTranslations } from '../localization/translator';
 import { moveReason } from './moveMessages';
+import type JiraPlugin from '../main';
+import type { BoardIssueImportResult } from './creation/boardIssueImport';
+import { JqlAdditionEditor } from './JqlAdditionEditor';
+import { runJqlAddition } from '../sync/jqlAddition';
+import type { JqlAdditionDraft } from '../sync/jqlAdditionConfig';
 
 const t = useTranslations('kanban').t;
+type RefreshDisplayResult = Omit<StatusRefreshResult, 'kind'> & {
+	kind: StatusRefreshResult['kind'] | 'created';
+};
 
 /** A separate modal survives the native result updates caused by its own writes. */
 export class StatusRefreshModal extends Modal {
 	private alive = false;
 	private started = false;
+	private additionEditor: JqlAdditionEditor | null = null;
 	constructor(
 		app: App,
 		private readonly targets: readonly StatusRefreshTarget[],
@@ -23,6 +32,16 @@ export class StatusRefreshModal extends Modal {
 		private readonly closed: () => void,
 		private readonly refreshScope: 'status' | 'all' = 'status',
 		private readonly finished?: (active: () => boolean) => Promise<void>,
+		private readonly preferences?: {
+			onlyChanged: boolean;
+			save(value: boolean): Promise<void>;
+			additions?: JqlAdditionDraft;
+			saveAdditions?(value: JqlAdditionDraft): Promise<void>;
+		},
+		private readonly additions?: {
+			plugin: JiraPlugin;
+			importIssue(connectionId: string, key: string, active: () => boolean): Promise<BoardIssueImportResult>;
+		},
 	) {
 		super(app);
 	}
@@ -38,6 +57,7 @@ export class StatusRefreshModal extends Modal {
 				| 'caution'
 				| 'start'
 				| 'updated'
+				| 'created'
 				| 'current'
 				| 'failed',
 		): string => t(`v2.${this.refreshScope === 'all' ? 'board-refresh' : 'status-refresh'}.${key}`);
@@ -49,31 +69,66 @@ export class StatusRefreshModal extends Modal {
 			text: t('v2.status-refresh.confirm', { count: this.targets.length }),
 		});
 		summary.setAttribute('role', 'status');
+		const help = this.refreshScope === 'all' ? list.createEl('details') : list;
+		if (help !== list) {
+			help.dataset.refreshHelp = '';
+			help.createEl('summary', { text: t('v2.board-refresh.help') });
+		}
 		for (const section of ['changes', 'preserved', 'skips'] as const)
-			new Setting(list)
+			new Setting(help)
 				.setName(section === 'skips' ? t('v2.status-refresh.skips-title') : copy(`${section}-title`))
 				.setDesc(section === 'skips' ? t('v2.status-refresh.skips') : copy(section));
-		const caution = list.createEl('p', {
+		const caution = help.createEl('p', {
 			text: copy('caution'),
 			cls: 'jira-kanban-status-refresh-caution',
 		});
 		caution.setAttribute('role', 'note');
-		let onlyChanged = false;
+		let onlyChanged = this.refreshScope === 'all' && (this.preferences?.onlyChanged ?? false);
+		let startButton: ButtonComponent | undefined;
+		let pendingSaves = 0;
+		const persist = async (save: () => Promise<void>): Promise<void> => {
+			pendingSaves++;
+			startButton?.setDisabled(true);
+			try {
+				await save();
+			} catch {
+				new Notice(t('v2.board-refresh.preference-save-failed'));
+			} finally {
+				pendingSaves--;
+				if (this.alive) startButton?.setDisabled(pendingSaves > 0);
+			}
+		};
 		if (this.refreshScope === 'all') {
-			const mode = new Setting(list)
+			new Setting(help)
 				.setName(t('v2.board-refresh.only-changed'))
-				.setDesc(t('v2.board-refresh.only-changed-description'))
-				.addToggle((toggle) => {
-					toggle.setValue(false).onChange((value) => {
-						onlyChanged = value;
-						toggle.toggleEl.setAttribute('aria-checked', String(value));
-					});
-					toggle.toggleEl.dataset.action = 'only-changed-refresh';
-					toggle.toggleEl.setAttribute('role', 'switch');
-					toggle.toggleEl.setAttribute('aria-label', t('v2.board-refresh.only-changed'));
-					toggle.toggleEl.setAttribute('aria-checked', 'false');
+				.setDesc(t('v2.board-refresh.only-changed-description'));
+			const mode = new Setting(list).setName(t('v2.board-refresh.only-changed')).addToggle((toggle) => {
+				toggle.setValue(onlyChanged).onChange(async (value) => {
+					onlyChanged = value;
+					toggle.toggleEl.setAttribute('aria-checked', String(value));
+					if (!this.preferences) return;
+					toggle.setDisabled(true);
+					await persist(() => this.preferences!.save(value));
+					if (this.alive) toggle.setDisabled(false);
 				});
+				toggle.toggleEl.dataset.action = 'only-changed-refresh';
+				toggle.toggleEl.setAttribute('role', 'switch');
+				toggle.toggleEl.setAttribute('aria-label', t('v2.board-refresh.only-changed'));
+				toggle.toggleEl.setAttribute('aria-checked', String(onlyChanged));
+			});
 			list.prepend(mode.settingEl);
+			if (this.additions) {
+				this.additionEditor = new JqlAdditionEditor(
+					this.additions.plugin,
+					this.preferences?.additions,
+					(value) => {
+						if (this.preferences?.saveAdditions)
+							void persist(() => this.preferences!.saveAdditions!(value));
+					},
+				);
+				this.additionEditor.load();
+				help.before(this.additionEditor.el);
+			}
 		}
 		const actions = new Setting(footer);
 		let closeButton: ButtonComponent;
@@ -84,23 +139,28 @@ export class StatusRefreshModal extends Modal {
 			button.onClick(() => this.close());
 		});
 		actions.addButton((button) => {
+			startButton = button;
 			button.setButtonText(copy('start'));
 			button.setCta();
 			button.buttonEl.dataset.action = 'confirm-status-refresh';
 			button.onClick(async () => {
-				if (!this.alive || this.started) return;
+				if (!this.alive || this.started || pendingSaves) return;
+				const sources = this.additionEditor ? this.additionEditor.capture() : [];
+				if (sources === null) return;
 				this.started = true;
+				this.additionEditor?.unload();
+				this.additionEditor = null;
 				button.buttonEl.remove();
 				closeButton.setButtonText(t('v2.status-refresh.stop'));
 				this.modalEl.classList.remove('is-confirming');
 				list.replaceChildren();
-				const results: StatusRefreshResult[] = [];
+				const results: RefreshDisplayResult[] = [];
 				let processed = 0;
-				const entries: { row: HTMLElement; kind: StatusRefreshResult['kind']; text: string }[] = [];
+				const entries: { row: HTMLElement; kind: RefreshDisplayResult['kind']; text: string }[] = [];
 				let query = '';
 				let selected = '';
 				let shown = 0;
-				const counts = { updated: 0, current: 0, skipped: 0, failed: 0 };
+				const counts = { updated: 0, current: 0, skipped: 0, failed: 0, created: 0 };
 				const filters = controls.createDiv();
 				let select: HTMLSelectElement;
 				let outcomeControl: DropdownComponent;
@@ -127,7 +187,15 @@ export class StatusRefreshModal extends Modal {
 					outcomeControl = dropdown;
 					dropdown.selectEl.dataset.refreshResultFilter = '';
 					dropdown.selectEl.setAttribute('aria-label', t('v2.result-list.filter'));
-					for (const value of ['', 'failed', 'updated', 'current', 'skipped']) dropdown.addOption(value, '');
+					for (const value of [
+						'',
+						'failed',
+						'updated',
+						'current',
+						'skipped',
+						...(sources.length ? ['created'] : []),
+					])
+						dropdown.addOption(value, '');
 					dropdown.onChange((value) => {
 						selected = value;
 						applyFilters();
@@ -153,8 +221,13 @@ export class StatusRefreshModal extends Modal {
 				};
 				updateOptions();
 				updateScope();
-				const showResult = (target: StatusRefreshTarget, result: StatusRefreshResult): void => {
+				const showResult = (
+					target: StatusRefreshTarget,
+					result: RefreshDisplayResult,
+					additionText?: string,
+				): Setting | undefined => {
 					if (
+						!additionText &&
 						onlyChanged &&
 						(result.kind === 'current' ||
 							(result.kind === 'skipped' && result.reason === 'note-not-jira-bound'))
@@ -167,12 +240,13 @@ export class StatusRefreshModal extends Modal {
 					const row = new Setting(list)
 						.setName(result.path)
 						.setDesc(
-							[
-								result.kind === 'skipped' ? t('v2.status-refresh.skipped') : copy(result.kind),
-								result.reason ? moveReason(result.reason) : '',
-							]
-								.filter(Boolean)
-								.join(' · '),
+							additionText ??
+								[
+									result.kind === 'skipped' ? t('v2.status-refresh.skipped') : copy(result.kind),
+									result.reason ? moveReason(result.reason) : '',
+								]
+									.filter(Boolean)
+									.join(' · '),
 						);
 					row.settingEl.dataset.statusRefreshResult = result.kind;
 					const entry = {
@@ -190,6 +264,7 @@ export class StatusRefreshModal extends Modal {
 					updateOptions();
 					updateScope();
 					list.scrollTop = previousTop <= 1 ? 0 : previousTop + list.scrollHeight - previousHeight;
+					return row;
 				};
 				let runTargets = this.targets;
 				if (onlyChanged) {
@@ -235,6 +310,58 @@ export class StatusRefreshModal extends Modal {
 					if (onlyChanged && result.unchangedInJira) continue;
 					showResult(target, result);
 				}
+				if (this.alive && sources.length && this.additions) {
+					summary.textContent = t('v2.jql-addition.running');
+					try {
+						await runJqlAddition(
+							this.additions.plugin,
+							sources,
+							() => this.alive,
+							this.additions.importIssue,
+							({ key, result }) => {
+								const path = 'file' in result ? result.file.path : key;
+								const row = showResult(
+									{ path, fileCtime: 0, ref: null },
+									{
+										path,
+										kind:
+											result.kind === 'confirmed'
+												? 'created'
+												: result.kind === 'existing'
+													? 'skipped'
+													: 'failed',
+									},
+									t(`v2.jql-addition.${result.kind}`),
+								);
+								if (row && result.kind === 'note-created-unbound') {
+									const file = result.file,
+										ctime = file.stat.ctime;
+									row.addButton((button) =>
+										button.setButtonText(t('v2.creation.open-note')).onClick(() => {
+											if (
+												this.alive &&
+												this.app.vault.getFileByPath(path) === file &&
+												file.stat.ctime === ctime
+											)
+												void this.app.workspace.openLinkText(path, '', false);
+										}),
+									);
+								}
+							},
+						);
+					} catch (error) {
+						if (this.alive)
+							showResult(
+								{ path: 'JQL', fileCtime: 0, ref: null },
+								{ path: 'JQL', kind: 'failed' },
+								t(
+									error instanceof Error && error.message === 'jql-addition-too-many'
+										? 'v2.jql-addition.too-many'
+										: 'v2.jql-addition.failed',
+								),
+							);
+					}
+				}
 				// Optional cache checkpoint failure only loses optimization, not committed notes.
 				try {
 					await this.finished?.(() => this.alive);
@@ -248,6 +375,15 @@ export class StatusRefreshModal extends Modal {
 						skipped: results.filter((result) => result.kind === 'skipped').length,
 						failed: results.filter((result) => result.kind === 'failed').length,
 					});
+					if (sources.length)
+						summary.append(
+							document.createElement('br'),
+							document.createTextNode(
+								t('v2.jql-addition.done', {
+									count: results.filter((result) => result.kind === 'created').length,
+								}),
+							),
+						);
 					this.contentEl.dataset.complete = 'true';
 					if (onlyChanged && !results.length) empty.textContent = t('v2.result-list.no-changes');
 					closeButton.setButtonText(t('v2.status-refresh.close'));
@@ -257,6 +393,8 @@ export class StatusRefreshModal extends Modal {
 	}
 	onClose(): void {
 		this.alive = false;
+		this.additionEditor?.unload();
+		this.additionEditor = null;
 		this.contentEl.replaceChildren();
 		this.closed();
 	}

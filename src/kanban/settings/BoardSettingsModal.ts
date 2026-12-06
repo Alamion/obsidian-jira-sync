@@ -12,6 +12,7 @@ import { CreationSettingsEditor } from './CreationSettingsEditor';
 import { JiraBindingsEditor } from './JiraBindingsEditor';
 import { RoutingEditor } from './RoutingEditor';
 import { routingDraftError, type RoutingMetadataV2 } from './routingDraft';
+import { routingReason } from '../moveMessages';
 import { useTranslations } from '../../localization/translator';
 import type { NativeFieldKind } from '../fieldPresentation';
 
@@ -71,6 +72,28 @@ export class BoardSettingsModal extends Modal {
 				properties: this.context.layout?.properties ?? [],
 				sample: this.context.layout?.sample,
 				propertyKinds: this.context.layout?.propertyKinds,
+				renderViewAppearance: (container, active) => {
+					new Setting(container).setName(t('v2.unlisted-policy')).addDropdown((dropdown) => {
+						dropdown
+							.addOption('column', t('v2.unlisted-column'))
+							.addOption('hidden', t('v2.unlisted-hidden'))
+							.setValue(draft.unlistedPolicy);
+						dropdown.selectEl.dataset.viewUnlistedPolicy = '';
+						dropdown.selectEl.setAttribute('aria-label', t('v2.unlisted-policy'));
+						dropdown.onChange((value) => {
+							if (this.alive && active()) draft.unlistedPolicy = value as BoardConfigV2['unlistedPolicy'];
+						});
+					});
+					new Setting(container)
+						.setName(t('v2.unbound.show'))
+						.setDesc(t('v2.unbound.setting-help'))
+						.addToggle((toggle) => {
+							toggle.toggleEl.dataset.unboundJiraIndicator = '';
+							toggle.setValue(draft.showUnboundJiraIndicator !== false).onChange((value) => {
+								if (this.alive && active()) draft.showUnboundJiraIndicator = value;
+							});
+						});
+				},
 				onChange: () => columnsEditor?.refreshAppearance(),
 			}),
 		);
@@ -86,16 +109,6 @@ export class BoardSettingsModal extends Modal {
 					if (this.alive) draft.mode = value as BoardConfigV2['mode'];
 				});
 			});
-		new Setting(this.contentEl).setName(t('v2.unlisted-policy')).addDropdown((dropdown) => {
-			dropdown
-				.addOption('column', t('v2.unlisted-column'))
-				.addOption('hidden', t('v2.unlisted-hidden'))
-				.setValue(draft.unlistedPolicy);
-			dropdown.selectEl.setAttribute('aria-label', t('v2.unlisted-policy'));
-			dropdown.onChange((value) => {
-				if (this.alive) draft.unlistedPolicy = value as BoardConfigV2['unlistedPolicy'];
-			});
-		});
 		const section = (id: string, title: string, render: (container: HTMLElement) => void): CollapsibleSection => {
 			const section = new CollapsibleSection(
 				null,
@@ -226,7 +239,7 @@ export class BoardSettingsModal extends Modal {
 			const routingError = routingDraftError(draft);
 			if (routingError) {
 				routingErrorShown = true;
-				message.textContent = t(`v2.routing.errors.${routingError}`);
+				message.textContent = routingReason(routingError);
 				if (routingSection.getHeader().getAttribute('aria-expanded') === 'false')
 					routingSection.getHeader().click();
 				return;

@@ -44,6 +44,10 @@ vi.mock('obsidian', async (original) => {
 						toggleEl.checked = value;
 						return this;
 					},
+					setDisabled(value: boolean) {
+						toggleEl.disabled = value;
+						return this;
+					},
 					onChange(changed: (value: boolean) => void) {
 						toggleEl.addEventListener('change', () => changed(toggleEl.checked));
 						return this;
@@ -99,9 +103,10 @@ function setup(
 	scope: 'all' | 'status',
 	refresh = vi.fn(async (target: StatusRefreshTarget) => result(target, targets.indexOf(target))),
 	testTargets = targets,
+	preferences?: { onlyChanged: boolean; save(value: boolean): Promise<void> },
 ) {
 	const finished = vi.fn();
-	const modal = new StatusRefreshModal(new App(), testTargets, refresh, vi.fn(), scope, finished);
+	const modal = new StatusRefreshModal(new App(), testTargets, refresh, vi.fn(), scope, finished, preferences);
 	modals.push(modal);
 	modal.onOpen();
 	const select = (value: string) => {
@@ -119,6 +124,40 @@ function setup(
 	return { modal, refresh, finished, select, search, visible };
 }
 describe('shared refresh result filters', () => {
+	it('keeps reference information collapsed separately from the remembered preparation control', async () => {
+		const save = vi.fn(async () => {});
+		const h = setup('all', undefined, targets, { onlyChanged: true, save });
+		const help = h.modal.contentEl.querySelector<HTMLDetailsElement>('[data-refresh-help]')!;
+		expect(help.open).toBe(false);
+		expect(help.textContent).toContain('board-refresh.preserved');
+		const toggle = h.modal.contentEl.querySelector<HTMLInputElement>('[data-action="only-changed-refresh"]')!;
+		expect(help.contains(toggle)).toBe(false);
+		expect(toggle.checked).toBe(true);
+		toggle.checked = false;
+		toggle.dispatchEvent(new Event('change'));
+		await vi.waitFor(() => expect(save).toHaveBeenCalledWith(false));
+		h.modal.onClose();
+		expect(h.refresh).not.toHaveBeenCalled();
+	});
+	it('waits for the preference save before enabling Start and recovers after failure', async () => {
+		let reject!: (reason: Error) => void;
+		const h = setup('all', undefined, targets, {
+			onlyChanged: false,
+			save: () =>
+				new Promise((_resolve, fail) => {
+					reject = fail;
+				}),
+		});
+		const toggle = h.modal.contentEl.querySelector<HTMLInputElement>('[data-action="only-changed-refresh"]')!;
+		const start = h.modal.contentEl.querySelector<HTMLButtonElement>('[data-action="confirm-status-refresh"]')!;
+		toggle.checked = true;
+		toggle.dispatchEvent(new Event('change'));
+		expect(start.disabled).toBe(true);
+		expect(toggle.disabled).toBe(true);
+		reject(new Error('save-failed'));
+		await vi.waitFor(() => expect(start.disabled).toBe(false));
+		expect(toggle.disabled).toBe(false);
+	});
 	it('plans 500 checks first, then synchronizes only two required targets with a two-note progress total', async () => {
 		let release!: () => void;
 		const gate = new Promise<void>((resolve) => {

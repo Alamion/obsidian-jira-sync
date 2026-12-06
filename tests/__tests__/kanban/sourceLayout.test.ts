@@ -11,6 +11,32 @@ function files(root: string): string[] {
 }
 
 describe('source ownership and retired paths', () => {
+	it('keeps persisted JQL validation independent of its execution adapter', () => {
+		const result = buildSync({
+			entryPoints: ['src/sync/jqlAdditionConfig.ts'],
+			bundle: true,
+			write: false,
+			metafile: true,
+			packages: 'external',
+			platform: 'node',
+			format: 'cjs',
+		});
+		expect(Object.keys(result.metafile!.inputs)).toEqual(['src/sync/jqlAdditionConfig.ts']);
+		for (const path of ['src/automation/automationStore.ts', 'src/kanban/refreshPreferences.ts']) {
+			const source = readFileSync(path, 'utf8');
+			expect(source).toContain("from '../sync/jqlAdditionConfig'");
+			expect(source).not.toContain("from '../sync/jqlAddition'");
+		}
+	});
+	it('keeps mapping contracts out of the projector/receipt publisher dependency cycle', () => {
+		const mapper = readFileSync('src/tools/mapObsidianJiraFields.ts', 'utf8');
+		const contract = readFileSync('src/tools/mappingContract.ts', 'utf8');
+		const publisher = readFileSync('src/sync/pullEvidence.ts', 'utf8');
+		expect(mapper).not.toContain("from '../sync/pullEvidence'");
+		expect(contract).not.toMatch(/from ['"].*(?:mapObsidianJiraFields|pullEvidence)['"]/);
+		expect(publisher).not.toMatch(/import\s*\{[^}]*\}\s*from ['"].*mapObsidianJiraFields['"]/);
+		expect(publisher).toContain('import type { PullCommitReceipt }');
+	});
 	it('does not let ignored TypeScript emits mask removed or changed modules', () => {
 		expect(
 			files('src')
@@ -42,6 +68,7 @@ describe('source ownership and retired paths', () => {
 		for (const path of [
 			'src/spike/kanbanSpike.ts',
 			'src/kanban/config/migrateBoard.ts',
+			'src/kanban/creation/JiraCardModal.ts',
 			'tests/e2e/run-spike.sh',
 			'tests/e2e/cdp-spike.mjs',
 			'tests/e2e/fixtures/spike-kanban.base',

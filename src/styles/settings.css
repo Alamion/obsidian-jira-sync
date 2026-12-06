@@ -53,6 +53,41 @@
 	container-type: inline-size;
 	container-name: jira-sync-settings;
 }
+.jira-settings-section-description {
+	font-size: var(--font-ui-small, var(--font-text-size));
+	line-height: 1.5;
+	color: var(--text-normal);
+	margin: 8px 0 16px;
+	max-width: 75ch;
+}
+.jira-settings-section-actions {
+	flex-shrink: 0;
+	max-width: 100%;
+}
+.jira-settings-section-actions button {
+	max-width: 100%;
+	height: auto;
+	min-height: var(--input-height);
+	white-space: normal;
+}
+.jira-automation-details-search {
+	margin-block: var(--size-4-2);
+}
+.jira-automation-details-search .search-input-container {
+	width: min(100%, 22rem);
+}
+.jira-sync-settings .jira-automation-details-list {
+	max-height: min(18rem, 45vh);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	overflow-wrap: anywhere;
+	margin-top: 0;
+	padding-inline-end: var(--size-4-2);
+}
+.jira-automation-details-list > ul {
+	margin-block: var(--size-4-2);
+	padding-inline-start: var(--size-4-5);
+}
 @container jira-sync-settings (max-width: 600px) {
 	.jira-sync-settings .setting-item {
 		flex-direction: column;
@@ -77,5 +112,111 @@
 	}
 	.jira-sync-settings .jira-collapsible-content {
 		padding-left: 8px;
+	}
+}
+:is(.jira-automation-settings, .jira-automation-modal) .jira-automation-controls {
+	border: 0;
+	padding: 0;
+	margin: 0;
+	min-width: 0;
+}
+:is(.jira-automation-settings, .jira-automation-modal) :is(.setting-item-info, .setting-item-control) {
+	min-width: 0;
+}
+:is(.jira-automation-settings, .jira-automation-modal) :is(input, select) {
+	max-width: 100%;
+}
+:is(.jira-automation-settings, .jira-automation-modal)
+	:is(.setting-item-name, .jira-automation-preview, .jira-automation-history, summary) {
+	overflow-wrap: anywhere;
+}
+.jira-automation-error {
+	color: var(--text-error);
+}
+.jira-automation-error:empty {
+	display: none;
+}
+.modal.jira-automation-modal {
+	width: min(720px, calc(100vw - 32px));
+}
+.jira-automation-modal .jira-kanban-inspector-list {
+	padding-block: var(--size-4-3);
+}
+.jira-automation-rule {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	padding: 12px;
+	margin-block: 12px;
+}
+.jira-sync-settings .jira-automation-rule > .jira-automation-rule-heading {
+	padding-block: var(--size-4-3);
+}
+.jira-automation-result-counts {
+	overflow-wrap: anywhere;
+}
+.jira-automation-rule-heading .setting-item-description {
+	font-size: var(--font-ui-small, var(--font-text-size));
+}
+.jira-automation-rule-heading .setting-item-name {
+	font-size: var(--font-ui-medium, var(--font-text-size));
+	font-weight: 600;
+}
+.jira-automation-rule-state {
+	color: var(--text-muted);
+}
+.jira-automation-history {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 6px 16px;
+}
+.jira-automation-history :is(dt, dd) {
+	margin: 0;
+}
+.jira-automation-history dt {
+	color: var(--text-muted);
+}
+.jira-automation-preview ol {
+	padding-inline-start: 24px;
+	margin-block: 8px 16px;
+}
+.jira-automation-preview li {
+	padding-block: 3px;
+	font-variant-numeric: tabular-nums;
+}
+.jira-automation-weekdays {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+}
+.jira-automation-weekday {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+@media (max-width: 600px) {
+	:is(.jira-automation-settings, .jira-automation-modal) .setting-item {
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	:is(.jira-automation-settings, .jira-automation-modal) .setting-item-info {
+		flex-basis: 100%;
+	}
+	:is(.jira-automation-settings, .jira-automation-modal) .setting-item-control {
+		max-width: 100%;
+		flex-wrap: wrap;
+		justify-content: flex-start;
+	}
+	:is(.jira-automation-settings, .jira-automation-modal) .setting-item-control button {
+		max-width: 100%;
+		height: auto;
+		min-height: var(--input-height);
+		white-space: normal;
+	}
+	.jira-automation-history {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2px;
+	}
+	.jira-automation-history dd {
+		margin-bottom: 8px;
 	}
 }

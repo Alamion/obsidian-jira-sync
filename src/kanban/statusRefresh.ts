@@ -16,16 +16,15 @@ import { getKanbanCoordinator, kanbanProblem } from './moveService';
 import {
 	isLocalScalar,
 	kanbanMappings,
-	kanbanMappingSignature,
 	mapSingleJiraToLocal,
-	updateJiraToLocal,
 	captureRegularSyncFile,
 } from '../tools/mapObsidianJiraFields';
 import type { PendingSyncStore } from './pendingSyncStore';
 import { RefreshBaselines, refreshHash, remoteUpdated, type RefreshBaselineBatch } from './refreshBaselines';
 import { IncrementalRefreshRun } from './incrementalRefresh';
-import { getPropertyOwnership } from './moves/propertyOwnership';
-import { mappingFunctionIdentity } from '../tools/convertFunctionString';
+import { pullBaselineKey, pullContractInput, pullMappingSignature } from '../sync/pullEvidence';
+import { commitPull } from '../sync/pullService';
+import { assertJiraIssueResponse } from '../tools/jiraIssueIdentity';
 import { captureRequestContext } from '../tools/kanbanConnection';
 
 export interface StatusRefreshTarget extends ExactNoteIdentity {
@@ -105,41 +104,15 @@ export class StatusRefreshService {
 					return skipped('note-missing-or-reused');
 				if (scope === 'all') {
 					incremental?.assertContext(capture.context);
-					const syncPolicy = (): string =>
-						JSON.stringify([
-							this.plugin.settings.fetchIssue.expand,
-							Object.keys(getPropertyOwnership(this.plugin).state().properties).sort(),
-						]);
 					const signature = (): string =>
-						JSON.stringify([
-							kanbanMappingSignature(
-								this.plugin,
-								Object.keys(kanbanMappings(this.plugin)),
-								capture.context.apiVersion,
-								capture.keyProperty,
-							),
-							syncPolicy(),
-						]);
+						pullMappingSignature(this.plugin, capture.context, capture.keyProperty);
 					const mappings = signature();
 					const original = await this.plugin.app.vault.read(capture.file);
 					validateKanbanIdentity(this.plugin, this.environment, capture, parseKanbanFrontmatter(original));
 					if (signature() !== mappings) throw new Error('mapping-changed');
 					const baselines = batch ?? this.baselines;
-					const baselineKey = JSON.stringify([capture.context, target.path, target.fileCtime, ref.issueKey]);
-					const contractInput = JSON.stringify([
-						'full-refresh-v2',
-						capture.keyProperty,
-						capture.statusProperty,
-						syncPolicy(),
-						Object.entries(kanbanMappings(this.plugin))
-							.sort(([a], [b]) => a.localeCompare(b))
-							.map(([key, mapping]) => [
-								key,
-								mapping.jiraFieldName,
-								mappingFunctionIdentity(mapping.fromJira),
-								mappingFunctionIdentity(mapping.toJira),
-							]),
-					]);
+					const baselineKey = pullBaselineKey(capture.context, target.path, target.fileCtime, ref.issueKey);
+					const contractInput = pullContractInput(this.plugin, capture.keyProperty, capture.statusProperty);
 					const contract = incremental
 						? await incremental.contractHash(contractInput)
 						: await refreshHash(contractInput);
@@ -172,11 +145,18 @@ export class StatusRefreshService {
 					if (!active()) return skipped('stale-source');
 					const issue = await fetchIssue(this.plugin, ref.issueKey, capture.context, ['*all']);
 					if (issue.key !== ref.issueKey) throw new Error('note-key-or-roles-changed');
+					assertJiraIssueResponse(issue, capture.context, ref.issueKey);
 					if (!canonicalStatus(issue.fields.status)) throw new Error('canonical-status-unavailable');
 					if (!active()) return skipped('stale-source');
-					const committed = await updateJiraToLocal(
+					const committed = await commitPull(
 						this.plugin,
-						capture.file,
+						{
+							file: capture.file,
+							path: capture.file.path,
+							fileCtime: capture.fileCtime,
+							issueKey: capture.issueKey,
+							context: capture.context,
+						},
 						issue,
 						captureRegularSyncFile(
 							{
@@ -206,6 +186,7 @@ export class StatusRefreshService {
 								parseKanbanFrontmatter(content),
 							);
 						},
+						false,
 					);
 					if (!(await this.store.clearOutdatedAfterRepair(capture, issue)))
 						throw new Error('status-repair-unconfirmed');

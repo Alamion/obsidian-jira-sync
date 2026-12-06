@@ -2,6 +2,7 @@ import { Component, Setting } from 'obsidian';
 import type { BoardConfigV2, CardSnapshot, StatusRoutingRuleV2 } from '../../interfaces/kanban';
 import { CollapsibleSection } from '../../settings/CollapsibleSection';
 import { scalarId } from '../boardConfig';
+import { routingReason } from '../moveMessages';
 import { useTranslations } from '../../localization/translator';
 import {
 	addRoutingBinding,
@@ -87,7 +88,7 @@ export class RoutingEditor extends Component {
 	}
 	private changed(): void {
 		const error = routingDraftError(this.draft);
-		this.message.textContent = error ? t(`v2.routing.errors.${error}`) : '';
+		this.message.textContent = error ? routingReason(error) : '';
 		this.context.changed?.();
 	}
 	private attempt(owner: Component, operation: () => void): void {
@@ -96,9 +97,7 @@ export class RoutingEditor extends Component {
 			operation();
 			this.render();
 		} catch (error) {
-			this.message.textContent = t(
-				`v2.routing.errors.${error instanceof Error ? error.message : 'invalid-rule'}`,
-			);
+			this.message.textContent = routingReason(error instanceof Error ? error.message : 'invalid-rule');
 		}
 	}
 	private text(

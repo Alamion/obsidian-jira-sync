@@ -10,8 +10,19 @@ import type { RegularSyncEvidence } from '../interfaces/kanban';
 import { getPropertyOwnership } from '../kanban/moves/propertyOwnership';
 import type { RequestContext } from '../interfaces/kanban';
 import { assertIssueNoteScope, currentIssueContext, noteIssueResolution } from '../tools/cacheUtils';
-import { resolveContextConnection, resolveKanbanConnection } from '../tools/kanbanConnection';
+import { resolveContextConnection } from '../tools/kanbanConnection';
+import { assertJiraIssueResponse } from '../tools/jiraIssueIdentity';
 import { parseDocument } from 'yaml';
+import { withIssueImport, assertImportLease, type IssueImportLease } from './issueImportCoordinator';
+import { projectJiraNote } from '../tools/mapObsidianJiraFields';
+import { localCardContent, localCardPath } from '../kanban/creation/localCard';
+import { ensureVaultFolder } from '../tools/filesUtils';
+import { parseKanbanFrontmatter } from './kanbanMove';
+import type { PullCommitReceipt } from '../tools/mapObsidianJiraFields';
+import { publishPullReceipt, pullContractInput } from '../sync/pullEvidence';
+import { isCompletePullResponse } from '../api/issues';
+import { noteActionPath } from './kanbanNoteActions';
+import { validateCreationSettingsV2 } from '../kanban/config/boardCodec';
 
 export function generateFilenameFromTemplate(
 	template: string,
@@ -90,20 +101,31 @@ export async function createOrUpdateIssueNote(
 	context: RequestContext = currentIssueContext(plugin),
 	notify = true,
 ): Promise<void> {
+	const completion: Array<() => Promise<void>> = [];
+	await withIssueImport(plugin, context, issue.key, () =>
+		writeOrdinaryIssueNote(plugin, issue, filePath, evidence, context, notify, completion),
+	);
+	// Completion observers acquire the same issue gate for diagnostic reconciliation.
+	for (const complete of completion) await complete();
+}
+
+async function writeOrdinaryIssueNote(
+	plugin: JiraPlugin,
+	issue: JiraIssue,
+	filePath: string | undefined,
+	evidence: RegularSyncEvidence | undefined,
+	context: RequestContext,
+	notify: boolean,
+	completion: Array<() => Promise<void>>,
+): Promise<void> {
 	resolveContextConnection(plugin.settings.connections, context);
-	if (issue.self) {
-		const responseScope = resolveKanbanConnection(
-			{ filePath: filePath || issue.key, issueKey: issue.key, urls: [issue.self] },
-			[resolveContextConnection(plugin.settings.connections, context)],
-			[],
-		);
-		if (responseScope.kind !== 'resolved') throw new Error('issue-response-scope-mismatch');
-	}
+	assertJiraIssueResponse(issue, context);
 	getPropertyOwnership(plugin).state();
 	await ensureIssuesFolder(plugin);
 
 	let targetFile: TFile | null;
 	let targetPath: string = '';
+	let receipt: PullCommitReceipt | undefined;
 
 	if (filePath) {
 		targetPath = filePath;
@@ -153,15 +175,30 @@ export async function createOrUpdateIssueNote(
 			},
 			context,
 			'ordinary',
+			completion,
+			{
+				receipt: (value) => {
+					receipt = value;
+				},
+			},
 		);
 		await plugin.app.workspace.openLinkText(targetFile.path, '');
 		await plugin.setFilePathForIssueKey(issue.key, targetFile.path, context);
 	} else {
 		resolveContextConnection(plugin.settings.connections, context);
 		const newFile = await createNewIssueFile(plugin, targetPath);
-		await updateJiraToLocal(plugin, newFile, issue, evidence, undefined, context);
+		await updateJiraToLocal(plugin, newFile, issue, evidence, undefined, context, 'ordinary', completion, {
+			receipt: (value) => {
+				receipt = value;
+			},
+		});
 		await plugin.app.workspace.openLinkText(newFile.path, '');
 		await plugin.setFilePathForIssueKey(issue.key, newFile.path, context);
+	}
+	try {
+		await publishPullReceipt(plugin, receipt);
+	} catch {
+		/* Optional evidence never changes manual command success. */
 	}
 	if (notify) new Notice(`Issue ${issue.key} imported successfully`);
 }
@@ -193,14 +230,21 @@ async function createNewIssueFile(plugin: JiraPlugin, filePath: string): Promise
 	return newFile;
 }
 
-async function findFileByIssueKey(
+export async function findFileByIssueKey(
 	plugin: JiraPlugin,
 	issueKey: string,
 	context: RequestContext,
 ): Promise<TFile | null> {
 	const candidates = new Map<string, TFile>();
-	const inspect = (file: TFile): void => {
-		const fm = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+	const inspect = async (file: TFile): Promise<void> => {
+		let fm: Record<string, unknown>;
+		try {
+			fm = parseKanbanFrontmatter(await plugin.app.vault.read(file), true);
+		} catch {
+			if (plugin.app.metadataCache.getFileCache(file)?.frontmatter?.key === issueKey)
+				throw new Error('issue-note-scope-ambiguous');
+			return;
+		}
 		if (fm?.key !== issueKey) return;
 		const resolution = noteIssueResolution(plugin, file, fm);
 		if (resolution.kind !== 'resolved') throw new Error('issue-note-scope-ambiguous');
@@ -208,17 +252,142 @@ async function findFileByIssueKey(
 	};
 	const cached = plugin.getFilePathForIssueKey(issueKey, context);
 	const cachedFile = cached ? plugin.app.vault.getFileByPath(cached) : null;
-	if (cachedFile) inspect(cachedFile);
-	const issuesFolder = plugin.app.vault.getAbstractFileByPath(plugin.settings.global.issuesFolder);
-	if (issuesFolder instanceof TFolder) {
-		const scan = (folder: TFolder): void => {
-			for (const child of folder.children) {
-				if (child instanceof TFile && child.extension === 'md') inspect(child);
-				else if (child instanceof TFolder) scan(child);
-			}
-		};
-		scan(issuesFolder);
-	}
+	if (cachedFile) await inspect(cachedFile);
+	for (const file of plugin.app.vault.getMarkdownFiles()) if (file !== cachedFile) await inspect(file);
 	if (candidates.size > 1) throw new Error('issue-note-scope-ambiguous');
 	return candidates.values().next().value ?? null;
+}
+
+export async function materializeImportedIssue(
+	plugin: JiraPlugin,
+	issue: JiraIssue,
+	context: RequestContext,
+	lease: IssueImportLease,
+	options: {
+		name: string;
+		folder: string;
+		templatePath: string;
+		sourceRevision?: string;
+		folderTarget?: TFolder;
+		keyProperty?: string;
+		statusProperty?: string;
+		current(): Promise<void>;
+		created?(file: TFile, content: string): void;
+		receipt?(value: PullCommitReceipt): void;
+	},
+): Promise<TFile> {
+	assertImportLease(plugin, context, issue.key, lease);
+	await options.current();
+	const checkFolder = (): void => {
+		if (!options.folderTarget) return;
+		validateCreationSettingsV2({ folder: options.folder });
+		const actual =
+			options.folder === '' ? plugin.app.vault.getRoot() : plugin.app.vault.getAbstractFileByPath(options.folder);
+		if (
+			options.sourceRevision !== undefined ||
+			!(options.folderTarget instanceof TFolder) ||
+			actual !== options.folderTarget ||
+			options.folder.split('/').some((part) => part.toLowerCase() === '.obsidian')
+		)
+			throw new Error('creation-source-changed');
+	};
+	checkFolder();
+	let template = defaultTemplate,
+		templateFile: TFile | null = null,
+		templateCtime: number | undefined;
+	if (options.templatePath) {
+		templateFile = plugin.app.vault.getFileByPath(options.templatePath);
+		if (!templateFile || templateFile.extension !== 'md') throw new Error('creation-template-missing');
+		templateCtime = templateFile.stat.ctime;
+		template = await plugin.app.vault.read(templateFile);
+		if (plugin.app.vault.getFileByPath(options.templatePath) !== templateFile)
+			throw new Error('creation-source-changed');
+	}
+	const keyProperty = options.keyProperty ?? 'key',
+		statusProperty = options.statusProperty ?? 'status';
+	const clean = localCardContent(template, issue.fields.summary || issue.key, [
+		'note.' + keyProperty,
+		'note.' + statusProperty,
+	]);
+	const match = /^---\n([\s\S]*?)\n---\n/.exec(clean)!;
+	const document = parseDocument(match[1]);
+	document.set('key', issue.key);
+	document.set(keyProperty, issue.key);
+	document.set(statusProperty, null);
+	document.set(
+		'self',
+		`${context.expectedBaseUrl}/rest/api/${context.apiVersion}/issue/${encodeURIComponent(issue.key)}`,
+	);
+	const ownership = getPropertyOwnership(plugin);
+	const receiptContract = pullContractInput(plugin, keyProperty, statusProperty);
+	ownership.assertJiraWrite(['note.key', 'note.' + keyProperty, 'note.' + statusProperty]);
+	for (const property of Object.keys(ownership.state().properties)) document.delete(property.slice(5));
+	const projected = projectJiraNote(
+		plugin,
+		`---\n${document.toString()}---\n${clean.slice(match[0].length)}`,
+		issue,
+		context.apiVersion,
+	);
+	if (
+		projected.frontmatter.key !== issue.key ||
+		projected.frontmatter[keyProperty] !== issue.key ||
+		projected.frontmatter[statusProperty] == null
+	)
+		throw new Error('mapping-unavailable');
+	const name =
+		options.name.trim() ||
+		generateFilenameFromTemplate(plugin.settings.fetchIssue.filenameTemplate || '{summary} ({key})', issue);
+	const path = options.folderTarget
+		? noteActionPath((options.folder ? options.folder + '/' : '') + 'card.md', name)
+		: localCardPath(options.sourceRevision ?? '', options.folder, name);
+	checkFolder();
+	if (!options.folderTarget) await ensureVaultFolder(plugin.app.vault, options.folder);
+	await options.current();
+	assertImportLease(plugin, context, issue.key, lease);
+	if (await findFileByIssueKey(plugin, issue.key, context)) throw new Error('issue-note-already-exists');
+	if (plugin.app.vault.getAbstractFileByPath(path)) throw new Error('creation-path-exists');
+	const properties = Object.keys(projected.frontmatter).map((key) => 'note.' + key);
+	return getPropertyOwnership(plugin).withSyncWrite(properties, async () => {
+		await options.current();
+		if (
+			templateFile &&
+			(plugin.app.vault.getFileByPath(options.templatePath) !== templateFile ||
+				templateFile.stat.ctime !== templateCtime ||
+				(await plugin.app.vault.read(templateFile)) !== template)
+		)
+			throw new Error('creation-source-changed');
+		await options.current();
+		assertImportLease(plugin, context, issue.key, lease);
+		checkFolder();
+		if (plugin.app.vault.getAbstractFileByPath(path)) throw new Error('creation-path-exists');
+		const file = await plugin.app.vault.create(path, projected.content);
+		const createdCtime = file.stat.ctime;
+		options.created?.(file, projected.content);
+		const readback = await plugin.app.vault.read(file);
+		if (plugin.app.vault.getFileByPath(path) !== file || file.path !== path || file.stat.ctime !== createdCtime)
+			throw new Error('note-missing-or-reused');
+		if (readback !== projected.content) throw new Error('import-note-changed');
+		if (options.receipt) {
+			if (
+				readback === projected.content &&
+				keyProperty === 'key' &&
+				statusProperty === 'status' &&
+				isCompletePullResponse(plugin, issue, context) &&
+				pullContractInput(plugin, keyProperty, statusProperty) === receiptContract
+			)
+				options.receipt({
+					kind: 'verified',
+					file,
+					path,
+					fileCtime: file.stat.ctime,
+					issueKey: issue.key,
+					context,
+					contractInput: receiptContract,
+					updated: issue.fields.updated,
+					committedContent: projected.content,
+				});
+			else options.receipt({ kind: 'unavailable', reason: 'commit-unverifiable' });
+		}
+		return file;
+	});
 }

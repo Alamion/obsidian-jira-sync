@@ -178,6 +178,33 @@
 	background: transparent;
 	border: 0;
 }
+.jira-kanban-card-actions {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	flex: 0 0 44px;
+	width: 44px;
+}
+.jira-kanban-card-actions.has-menu {
+	margin: -8px -8px 0 0;
+}
+.jira-kanban-card-actions .jira-kanban-card-menu {
+	margin: 0;
+}
+.jira-kanban-unbound-indicator {
+	flex: 0 0 28px;
+	width: 28px;
+	height: 28px;
+	padding: 6px;
+	color: var(--text-warning);
+	box-shadow: none;
+	background: transparent;
+	border: 0;
+}
+.jira-kanban-unbound-indicator:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
+}
 .jira-kanban-v2 .jira-kanban-card[data-can-drag='true'] {
 	cursor: grab;
 }

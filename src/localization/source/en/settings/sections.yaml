@@ -1,0 +1,8 @@
+connection: Connect to your Jira accounts and choose how to sign in.
+general: Choose where imported issue notes are stored and which template they use.
+field-mappings: Define how Jira fields and note properties are converted in each direction.
+fetch-issue: Choose the data and filenames used when fetching Jira issues.
+test-mappings: Preview field conversions against an issue before using them on your notes.
+statistics: Review tracked time and choose which entries appear in the report.
+kanban: Set default card appearance, layout and creation options for Kanban boards.
+automation: Keep existing Jira notes in selected folders up to date on a schedule while Obsidian is running. Local changes are protected; nothing is sent to Jira.

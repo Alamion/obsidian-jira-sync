@@ -97,7 +97,7 @@ export async function run(h, { vaultPath }) {
 			await h.waitFor(`!!${view}.v2.saveHost.readOrigin()`);
 			await h.click(surface + ` [data-column-id="${column}"] [data-action="add-card"]`);
 			await h.waitFor(`!!document.querySelector('.jira-kanban-create-modal')`);
-			await h.click('[data-action="open-jira-creation"]');
+			await select('[data-creation-mode]', 'jira-create');
 			await h.waitFor(`!!document.querySelector(${JSON.stringify(modal)})`);
 			await select('[data-create-connection]', initial.connections[index].connectionId);
 			await h.waitFor(`document.querySelector('[data-create-project] option[value="100"]')`);
@@ -399,7 +399,7 @@ export async function run(h, { vaultPath }) {
 		});
 		await h.click('[data-action="create-jira-card"]');
 		await h.waitFor(
-			`document.querySelector(${JSON.stringify(modal + ' [role="status"]')}).textContent.includes('outcome is unknown')`,
+			`document.querySelector(${JSON.stringify(modal + ' [data-jira-create-message]')}).textContent.includes('outcome is unknown')`,
 			30000,
 		);
 		assert.equal(await h.evaluate(`${runtime}.creations.read()[0].state`), 'unknown');

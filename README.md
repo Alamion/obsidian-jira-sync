@@ -40,6 +40,14 @@ _Real Obsidian screenshot with fictional Jira Cloud-mode notes; no live Jira dat
 Detailed setup, examples and safety limits: **[English](docs/kanban_en.md)** ·
 **[Русский](docs/kanban_ru.md)**.
 
+### New in 1.9.0
+
+Version 1.9.0 adds a unified local/create/import dialog,
+scheduled folder refresh with simple and cron editors, optional JQL imports,
+per-table refresh preferences and clearer unbound-note warnings.
+Schedules run only while Obsidian is running; new rules start disabled.
+See the guides above for duplicate prevention, local-edit protection and query limits.
+
 ## Quick start
 
 ### Development vault layout

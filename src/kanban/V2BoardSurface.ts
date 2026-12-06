@@ -2,6 +2,7 @@ import { Component, Menu, Modal, Notice, setIcon } from 'obsidian';
 import { HiddenNotesModal } from './HiddenNotesModal';
 import { inspectorNoteInfo } from './inspectorNoteRow';
 import { StatusRefreshModal } from './StatusRefreshModal';
+import { tableRefreshPreferences, rememberTableRefresh } from './refreshPreferences';
 import type { StatusRefreshTarget } from './statusRefresh';
 import type { App, BasesQueryResult, BasesViewConfig, TFile, Value } from 'obsidian';
 import type {
@@ -70,6 +71,10 @@ import { LocalCardModal } from './creation/LocalCardModal';
 import { localCardContent, localCardPath } from './creation/localCard';
 import { ensureVaultFolder } from '../tools/filesUtils';
 import { boardJiraCreation } from './creation/boardJiraCreation';
+import type { JiraCardContext } from './creation/JiraCardForm';
+import { importBoardIssue } from './creation/boardIssueImport';
+import { importConnections, preferredImportConnection } from './creation/importPreferences';
+import { bindNoteJira } from './creation/noteJiraBinding';
 import { nativeFieldKind, type NativeFieldKind, type FieldSearch } from './fieldPresentation';
 import { openFieldSearch } from './fieldSearch';
 
@@ -1178,7 +1183,78 @@ export class V2BoardSurface extends Component {
 		const modal = new LocalCardModal(this.app, {
 			jira:
 				config.mode === 'jira' && property === config.jira.fields.status
-					? () => this.openJiraCreation(columnId)
+					? () => this.jiraCreationContext(columnId)
+					: undefined,
+			issueImport:
+				config.mode === 'jira' && property === config.jira.fields.status
+					? {
+							connections: importConnections(runtime.plugin),
+							connectionId: preferredImportConnection(runtime.plugin),
+							submit: (connectionId, key, name, active) =>
+								importBoardIssue(runtime.plugin, {
+									connectionId,
+									key,
+									name,
+									folder: settings.folder,
+									templatePath: settings.templatePath,
+									sourceRevision: origin.sourceRevision,
+									keyProperty: config.jira.fields.key.slice(5),
+									statusProperty: config.jira.fields.status.slice(5),
+									current: () => {
+										try {
+											assertCurrent();
+											return active();
+										} catch {
+											return false;
+										}
+									},
+									verifyOrigin: () => verifySavedBoardOrigin(this.app, origin),
+									visible: async (file) => {
+										const path = file.path,
+											ctime = file.stat.ctime;
+										const deadline = performance.now() + 1000;
+										while (!this.disposed && active() && performance.now() < deadline) {
+											if (
+												this.app.vault.getFileByPath(path) !== file ||
+												file.stat.ctime !== ctime
+											)
+												return false;
+											const card = this.snapshot?.cards.get(path);
+											if (
+												card?.file === file &&
+												card.membership?.kind === 'resolved' &&
+												card.membership.binding.connectionId === connectionId
+											) {
+												return (
+													!!this.model?.cards.has(path) &&
+													!this.model.hidden.paths.includes(path)
+												);
+											}
+											await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
+										}
+										return false;
+									},
+									bind: (file, issueKey, context) =>
+										bindNoteJira(
+											{
+												app: this.app,
+												config,
+												current: () => {
+													try {
+														assertCurrent();
+														return active();
+													} catch {
+														return false;
+													}
+												},
+												save: (draft) => saveBoardDraftV2(this.saveHost, origin, draft),
+											},
+											file,
+											issueKey,
+											context.connectionId,
+										),
+								}),
+						}
 					: undefined,
 			column: column.label,
 			folder: settings.folder,
@@ -1273,7 +1349,7 @@ export class V2BoardSurface extends Component {
 		this.activeModal = modal;
 		modal.open();
 	}
-	private openJiraCreation(columnId: string): void {
+	private jiraCreationContext(columnId: string): JiraCardContext | undefined {
 		const runtime = this.runtime,
 			config = this.currentConfig(),
 			property = this.snapshot?.property;
@@ -1312,7 +1388,7 @@ export class V2BoardSurface extends Component {
 				!runtime.plugin.kanbanDefaultsStore.unconfirmed
 			);
 		};
-		const modal = boardJiraCreation({
+		return boardJiraCreation({
 			app: this.app,
 			runtime,
 			config,
@@ -1328,9 +1404,6 @@ export class V2BoardSurface extends Component {
 				return result;
 			},
 		});
-		this.activeModal?.close();
-		this.activeModal = modal;
-		modal.open();
 	}
 	private validPlacement(captured: PlacementCaptureV2): boolean {
 		const config = this.currentConfig(),
@@ -2683,11 +2756,29 @@ export class V2BoardSurface extends Component {
 	}
 	private refreshStatuses(targets: readonly StatusRefreshTarget[], scope: 'status' | 'all' = 'status'): void {
 		const runtime = this.runtime;
-		if (!runtime || this.disposed || !targets.length) return;
+		if (!runtime || this.disposed || (!targets.length && scope !== 'all')) return;
 		this.statusModal?.close();
 		const files = new Map(targets.map((target) => [target.path, this.snapshot?.cards.get(target.path)?.file]));
 		const incremental = runtime.statusRefresh.createIncrementalRun(targets);
 		let baselines: ReturnType<typeof runtime.statusRefresh.createBaselineBatch> | undefined;
+		const importContract = (): string => {
+			const origin = this.saveHost.readOrigin(),
+				config = origin ? decodeBoardConfig(origin.raw).config : null;
+			return JSON.stringify([
+				origin && [origin.basePath, origin.baseCtime, origin.viewName, origin.sourceRevision],
+				config && { ...config, jira: { ...config.jira, connectionBindings: [] } },
+				this.snapshot?.property,
+				runtime.plugin.settings.kanbanDefaults,
+				runtime.plugin.settings.global,
+			]);
+		};
+		const expectedImportContract = importContract();
+		const preferenceScope = this.saveHost.readOrigin();
+		const preferences = preferenceScope ? tableRefreshPreferences(runtime.plugin, preferenceScope) : undefined;
+		const canImport =
+			scope === 'all' &&
+			this.currentConfig()?.mode === 'jira' &&
+			this.snapshot?.property === this.currentConfig()?.jira.fields.status;
 		const modal = new StatusRefreshModal(
 			this.app,
 			targets,
@@ -2742,6 +2833,69 @@ export class V2BoardSurface extends Component {
 				const batch = await baselines;
 				await batch?.finish(() => active() && !this.disposed);
 			},
+			preferenceScope && preferences
+				? {
+						onlyChanged: preferences.onlyChanged,
+						additions: preferences.additions,
+						save: (value) => rememberTableRefresh(runtime.plugin, preferenceScope, { onlyChanged: value }),
+						saveAdditions: (additions) =>
+							rememberTableRefresh(runtime.plugin, preferenceScope, { additions }),
+					}
+				: undefined,
+			canImport
+				? {
+						plugin: runtime.plugin,
+						importIssue: async (connectionId, key, active) => {
+							const origin = this.saveHost.readOrigin(),
+								config = origin ? decodeBoardConfig(origin.raw).config : null;
+							const defaults = readKanbanDefaults(
+								runtime.plugin.settings.kanbanDefaults,
+								Object.prototype.hasOwnProperty.call(runtime.plugin.settings, 'kanbanDefaults'),
+							);
+							if (!config || !origin || defaults.kind !== 'ready')
+								return { kind: 'blocked', reason: 'creation-source-changed' };
+							const current = (): boolean =>
+								active() &&
+								!this.disposed &&
+								!this.placementQueue.active &&
+								!this.collapseSaving &&
+								!runtime.plugin.kanbanDefaultsStore?.unconfirmed &&
+								importContract() === expectedImportContract &&
+								JSON.stringify(this.saveHost.readOrigin()) === JSON.stringify(origin);
+							const settings = new CreationSettingsDraftV2(
+								config,
+								'view',
+								defaults.value,
+								runtime.plugin.settings.global.issuesFolder,
+								runtime.plugin.settings.global.templatePath,
+							).effective();
+							return importBoardIssue(runtime.plugin, {
+								connectionId,
+								key,
+								name: '',
+								folder: settings.folder,
+								templatePath: settings.templatePath,
+								sourceRevision: origin.sourceRevision,
+								keyProperty: config.jira.fields.key.slice(5),
+								statusProperty: config.jira.fields.status.slice(5),
+								current,
+								verifyOrigin: () => verifySavedBoardOrigin(this.app, origin),
+								bind: (file, issueKey, context) =>
+									bindNoteJira(
+										{
+											app: this.app,
+											config,
+											current,
+											save: (draft) => saveBoardDraftV2(this.saveHost, origin, draft),
+										},
+										file,
+										issueKey,
+										context.connectionId,
+									),
+							});
+						},
+					}
+				: undefined,
 		);
 		this.statusModal = modal;
 		modal.open();

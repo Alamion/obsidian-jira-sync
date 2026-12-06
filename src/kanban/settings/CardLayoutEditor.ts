@@ -242,6 +242,7 @@ export class CardLayoutEditor extends Component {
 				),
 				searchField: () => undefined,
 				noteFirst: true,
+				openNoteMenu: () => undefined,
 				layout: this.value,
 				canMove: false,
 			}),

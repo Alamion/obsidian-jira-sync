@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { resolveStatusCandidates, type StatusRoutingContextV2 } from '../../../src/kanban/moves/statusRouting';
+import {
+	resolveStatusCandidates,
+	statusRoutingPermission,
+	type StatusRoutingContextV2,
+} from '../../../src/kanban/moves/statusRouting';
+import { moveReason, routingReason } from '../../../src/kanban/moveMessages';
 import type { ColumnDefinitionV2, StatusRoutingRuleV2 } from '../../../src/interfaces/kanban';
 import type { TransitionOffer } from '../../../src/kanban/movePermissions';
 
@@ -46,6 +51,48 @@ const choice = (value = {}) => ({
 });
 
 describe('pure aggregated V2 status routing', () => {
+	it('preserves missing-binding identity through permission projection and shares draft/move wording', () => {
+		const result = resolveStatusCandidates(column(), { ...context(), statusBindings: [] }, [offer()], []);
+		expect(statusRoutingPermission('finished', result)).toMatchObject({
+			state: 'blocked',
+			reason: 'unbound-target',
+			actionIds: [],
+		});
+		expect(routingReason('unbound-target')).toBe(moveReason('unbound-target'));
+		expect(moveReason('unbound-target')).not.toBe(moveReason('kanban-operation-failed'));
+	});
+	it.each(['absent', 'other-account'] as const)(
+		'distinguishes %s status bindings from missing Jira transitions',
+		(kind) => {
+			const ctx = context();
+			ctx.statusBindings =
+				kind === 'absent' ? [] : ctx.statusBindings.map((binding) => ({ ...binding, connectionId: 'b' }));
+			expect(resolveStatusCandidates(column(), ctx, [offer()], [])).toMatchObject({
+				state: 'blocked',
+				reason: 'unbound-target',
+			});
+			expect(resolveStatusCandidates(column(), ctx, [], [])).toMatchObject({
+				state: 'blocked',
+				reason: 'unbound-target',
+			});
+			expect(resolveStatusCandidates(column(), context(), [], [])).toMatchObject({
+				state: 'blocked',
+				reason: 'transition-unavailable',
+			});
+		},
+	);
+	it('keeps invalid routing, stale choice and duplicate binding priorities before missing binding feedback', () => {
+		const ctx: StatusRoutingContextV2 = { ...context(), statusBindings: [] };
+		expect(resolveStatusCandidates(column(), ctx, [], [rule({ statusId: undefined })]).reason).toBe(
+			'invalid-field-target',
+		);
+		expect(resolveStatusCandidates(column(), ctx, [], [], choice({ generation: 1 })).reason).toBe('stale-source');
+		ctx.statusBindings = [
+			{ connectionId: 'a', localValue: 'Elsewhere', statusId: '7' },
+			{ connectionId: 'a', localValue: 'Elsewhere', statusId: '8' },
+		];
+		expect(resolveStatusCandidates(column(), ctx, [], []).reason).toBe('ambiguous-status');
+	});
 	it('recognizes canonical remote membership as read-only repair without inventing a transition', () => {
 		expect(resolveStatusCandidates(column(), { ...context(), currentStatusId: '4' }, [], [])).toEqual({
 			state: 'already-current',

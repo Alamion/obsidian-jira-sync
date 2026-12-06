@@ -4,12 +4,12 @@ import type { App, TFile } from 'obsidian';
 import type { BoardConfigV2, KanbanDefaultsV1, RequestContext } from '../../interfaces/kanban';
 import type { KanbanRuntime, SavedBoardOriginV2 } from '../kanbanRuntime';
 import type { BoardDraftSaveResultV2 } from '../config/boardDraft';
-import { createBoardDraft } from '../config/boardDraft';
+import { bindNoteJira } from './noteJiraBinding';
 import { verifySavedBoardOrigin } from '../config/savedOrigin';
 import { CreationSettingsDraftV2 } from '../config/creationSettings';
 import { captureRequestContext, resolveContextConnection } from '../../tools/kanbanConnection';
 import { createMetadataClient } from './createMetadata';
-import { JiraCardModal, type JiraCardScope } from './JiraCardModal';
+import type { JiraCardContext, JiraCardScope } from './JiraCardForm';
 import { localCardContent, localCardPath } from './localCard';
 import { JiraCreateService, type JiraCreateIntent } from './createService';
 import { ensureVaultFolder } from '../../tools/filesUtils';
@@ -39,7 +39,7 @@ export interface BoardJiraCreationContext {
 }
 
 /** New-issue authority is the reviewed create scope, never a borrowed existing-card/source pin. */
-export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardModal {
+export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardContext {
 	const { app, runtime, config, origin, property, columnId } = context,
 		plugin = runtime.plugin;
 	const contexts = new Map<string, RequestContext>();
@@ -227,26 +227,10 @@ export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardMo
 				!context.current()
 			)
 				return false;
-			const draft = createBoardDraft(config);
-			const existing = draft.jira.connectionBindings.filter((binding) => binding.path === note.path);
-			if (existing.length)
-				return (
-					existing.length === 1 &&
-					existing[0].fileCtime === note.ctime &&
-					existing[0].issueKey === issueKey &&
-					existing[0].connectionId === intent.context.connectionId
-				);
-			draft.jira.connectionBindings.push({
-				path: note.path,
-				fileCtime: note.ctime,
-				issueKey,
-				connectionId: intent.context.connectionId,
-			});
-			const result = await context.save(draft);
-			return result.kind === 'confirmed';
+			return bindNoteJira(context, file, issueKey, intent.context.connectionId);
 		},
 	});
-	return new JiraCardModal(app, {
+	return {
 		destination: { folder: settings.folder, sourceRevision: origin.sourceRevision },
 		connections: plugin.settings.connections.map((connection) => ({
 			id: connection.connectionId,
@@ -454,5 +438,5 @@ export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardMo
 				new Notice(moveReason('creation-open-failed'));
 			}
 		},
-	});
+	};
 }

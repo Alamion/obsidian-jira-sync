@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { connect } from './cdp-client.mjs';
+import { createBoardHelpers } from './board/helpers.mjs';
+
+test('native helpers reject a newer bundled host before installing renderer capture or running a suite', async () => {
+	const expressions = [];
+	const client = {
+		send: async () => {},
+		waitFor: async () => {},
+		evaluate: async (expression) => {
+			expressions.push(expression);
+			return '1.12.7';
+		},
+	};
+	await assert.rejects(
+		createBoardHelpers(client, {
+			jiraUrl: 'http://127.0.0.1:19090',
+			expectedHostVersion: '1.10.3',
+		}),
+		/Compatibility run must keep the requested Obsidian version/,
+	);
+	assert.deepEqual(expressions, ["require('electron').ipcRenderer.sendSync('version')"]);
+});
 
 test('CDP waits for resolved async predicates, including false and rejected values', async (t) => {
 	t.mock.method(globalThis, 'fetch', async () => ({

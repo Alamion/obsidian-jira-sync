@@ -334,24 +334,39 @@ export async function putIssueField(
  * @param issueKey The issue key to fetch
  * @returns The issue data
  */
+const fullPullResponses = new WeakMap<JiraIssue, { context: string; expand: string }>();
+export function isCompletePullResponse(plugin: JiraPlugin, issue: JiraIssue, context: RequestContext): boolean {
+	const captured = fullPullResponses.get(issue);
+	return (
+		captured?.context === JSON.stringify(context) &&
+		captured.expand === JSON.stringify(plugin.settings.fetchIssue.expand)
+	);
+}
 export async function fetchIssue(
 	plugin: JiraPlugin,
 	issueKey: string,
 	context?: RequestContext,
 	fields?: readonly string[],
+	beforeDispatch?: () => void,
 ): Promise<JiraIssue> {
-	return (await baseRequest(
+	const requested = fields ?? (plugin.settings.fetchIssue.fields || ['*all']);
+	const expand = [...plugin.settings.fetchIssue.expand];
+	const result = (await baseRequest(
 		plugin,
 		'get',
 		context ? scopedIssuePath(issueKey) : `/issue/${issueKey}`,
 		undefined,
 		{
-			fields: fields ?? (plugin.settings.fetchIssue.fields || ['*all']),
-			expand: plugin.settings.fetchIssue.expand.join(',') || '',
+			fields: requested,
+			expand: expand.join(',') || '',
 		},
 		1,
 		context,
+		beforeDispatch,
 	)) as JiraIssue;
+	if (context && requested.includes('*all') && result && typeof result === 'object')
+		fullPullResponses.set(result, { context: JSON.stringify(context), expand: JSON.stringify(expand) });
+	return result;
 }
 
 /**
@@ -364,6 +379,7 @@ export async function fetchIssuesByJQL(
 	limit?: number,
 	fields?: string[],
 	context = captureRequestContext(plugin.settings.connections, plugin.getCurrentConnection()?.connectionId ?? ''),
+	beforeDispatch?: () => void,
 ): Promise<JiraIssue[]> {
 	if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) throw new Error('invalid-search-limit');
 	if (limit === 0) return [];
@@ -387,6 +403,7 @@ export async function fetchIssuesByJQL(
 			useNextPageToken ? undefined : startAt,
 			nextPageToken,
 			context,
+			beforeDispatch,
 		);
 		if (!isRecord(result) || !Array.isArray(result.issues) || result.issues.length > maxResults)
 			throw new Error('invalid-search-page');
@@ -455,6 +472,7 @@ export async function fetchIssuesByJQLRaw(
 	startAt?: number,
 	nextPageToken?: string,
 	context = captureRequestContext(plugin.settings.connections, plugin.getCurrentConnection()?.connectionId ?? ''),
+	beforeDispatch?: () => void,
 ): Promise<any> {
 	const requestBody: any = {
 		jql,
@@ -471,16 +489,23 @@ export async function fetchIssuesByJQLRaw(
 		requestBody.expand = plugin.settings.fetchIssue.expand || [];
 	}
 	const body = JSON.stringify(sanitizeObject(requestBody));
-	return await postScopedSearch(plugin, context.apiVersion === '3' ? '/search/jql' : '/search', body, context);
+	return await postScopedSearch(
+		plugin,
+		context.apiVersion === '3' ? '/search/jql' : '/search',
+		body,
+		context,
+		beforeDispatch,
+	);
 }
 
 export async function fetchCountIssuesByJQL(
 	plugin: JiraPlugin,
 	jql: string,
 	context = captureRequestContext(plugin.settings.connections, plugin.getCurrentConnection()?.connectionId ?? ''),
+	beforeDispatch?: () => void,
 ): Promise<number> {
 	const body = JSON.stringify(sanitizeObject({ jql }));
-	return (await postScopedSearch(plugin, '/search/approximate-count', body, context)).count;
+	return (await postScopedSearch(plugin, '/search/approximate-count', body, context, beforeDispatch)).count;
 }
 
 /**

@@ -31,6 +31,11 @@ export const obsidianJiraFieldMappings: Record<string, FieldMapping> = {
 		toJira: () => null,
 		fromJira: (issue) => issue.key,
 	},
+	parent_key: {
+		toJira: () => null,
+		fromJira: (issue) => (issue.fields.parent ? issue.fields.parent.key || '' : ''),
+		jiraFieldName: 'parent',
+	},
 	self: {
 		toJira: () => null,
 		fromJira: (issue) => issue.self,

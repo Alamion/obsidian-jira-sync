@@ -195,6 +195,23 @@ export async function run(h, { vaultPath }) {
 	})()`);
 		await h.waitFor(`${view}.v2?.currentConfig().mode==='local'&&!!${view}.v2.saveHost.readOrigin()`);
 		await open('mixed');
+		await h.evaluate(`(()=>{const mode=document.querySelector('[data-creation-mode]');
+			mode.value='jira-import';mode.dispatchEvent(new Event('change',{bubbles:true}));return null})()`);
+		assert.equal(await h.evaluate(`!!document.querySelector('[data-action="import-jira-card"]')`), false);
+		assert(
+			(await h.evaluate(`document.querySelector('.jira-kanban-create-modal').textContent`)).includes(
+				'requires a Jira board grouped by its status',
+			),
+		);
+		await h.evaluate(`(()=>{const mode=document.querySelector('[data-creation-mode]');
+			mode.value='jira-create';mode.dispatchEvent(new Event('change',{bubbles:true}));return null})()`);
+		assert.equal(await h.evaluate(`!!document.querySelector('[data-action="create-jira-card"]')`), false);
+		await h.evaluate(`(()=>{const mode=document.querySelector('[data-creation-mode]');
+			mode.value='local';mode.dispatchEvent(new Event('change',{bubbles:true}));return null})()`);
+		h.check(
+			'local-board shell explains unsupported Jira create/import panels and exposes no submission action while preserving local creation',
+			true,
+		);
 		await input('[data-creation-name]', 'Local created');
 		await h.click('[data-action="create-local-card"]');
 		await h.waitFor(`document.querySelector('.notice-container')?.textContent.includes('reservation')`);

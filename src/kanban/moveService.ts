@@ -95,6 +95,7 @@ const problemCodes = new Set([
 	'invalid-target-column',
 	'issue-busy',
 	'transition-unavailable',
+	'unbound-target',
 	'ambiguous-status',
 	'action-choice-required',
 	'invalid-field-target',

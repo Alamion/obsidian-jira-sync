@@ -3,6 +3,7 @@ import { TFile, TFolder } from 'obsidian';
 import type { RequestContext } from '../interfaces/kanban';
 import { captureRequestContext, resolveContextConnection, resolveKanbanConnection } from './kanbanConnection';
 import { readOutdatedKanbanEntries, readPendingKanbanEntries } from '../kanban/pendingSyncStore';
+import { parseJiraIssueUrl } from './jiraIssueIdentity';
 
 export function currentIssueContext(plugin: JiraPlugin): RequestContext {
 	const connection = plugin.getCurrentConnection();
@@ -110,6 +111,13 @@ export function noteIssueResolution(plugin: JiraPlugin, file: TFile, frontmatter
 	return stamped.length === 1
 		? resolveKanbanConnection(note, stamped, [])
 		: { kind: 'blocked' as const, reason: 'connection-changed' };
+}
+
+/** Automatic writes require durable ownership or canonical REST provenance, never sole-account inference. */
+export function automaticNoteIssueResolution(plugin: JiraPlugin, file: TFile, frontmatter: Record<string, unknown>) {
+	if (!fileStampScopes(plugin, file).length && parseJiraIssueUrl(frontmatter.self)?.kind !== 'rest')
+		return { kind: 'blocked' as const, reason: 'note-scope-unproven' };
+	return noteIssueResolution(plugin, file, frontmatter);
 }
 
 function noteProvenanceUrls(frontmatter: Record<string, unknown>): unknown[] {

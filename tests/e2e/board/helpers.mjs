@@ -122,6 +122,7 @@ export async function createBoardHelpers(
 		await client.send('Page.enable');
 		await client.send('Emulation.setFocusEmulationEnabled', { enabled: true });
 		await client.waitFor(`typeof window.require === 'function' && typeof app !== 'undefined' && app.vault`);
+		await assertHostVersion();
 		await client.evaluate(captureScript);
 		await client.send('Page.addScriptToEvaluateOnNewDocument', { source: preloadScript });
 		// Reload after installing the preload hook so plugin imports cannot retain an uncaptured opener.
@@ -365,6 +366,7 @@ export async function createBoardHelpers(
 		setJiraOffline: (contextPath, value) => control({ action: 'offline', contextPath, value }),
 		patchJiraFixture: (contextPath, issueKey, fields) =>
 			control({ action: 'patch-issue', contextPath, issueKey, fields }),
+		seedJiraFixture: (contextPath, issueKey) => control({ action: 'seed-issue', contextPath, issueKey }),
 		failNextAppCall: async (target, method) => {
 			assert(
 				['app.fileManager', "app.plugins.plugins['jira-sync']"].includes(target),

@@ -89,7 +89,10 @@ export async function run(h, { manifest, vaultPath }) {
 		await h.evaluate(`(()=>{app.setting.open();app.setting.openTabById('jira-sync');return null;})()`);
 		assert.equal(
 			await h.evaluate(
-				`(()=>{const section=document.querySelector('[data-section="kanban-defaults"]');return section?.parentElement.lastElementChild===section;})()`,
+				`(()=>{const section=document.querySelector('[data-section="kanban-defaults"]');
+					const automation=section?.nextElementSibling;
+					return automation?.dataset.section==='automation'&&
+						section.parentElement.lastElementChild===automation;})()`,
 			),
 			true,
 		);

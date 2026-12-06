@@ -4,6 +4,29 @@ import { CollapsibleSection } from '../../../src/settings/CollapsibleSection';
 import type JiraPlugin from '../../../src/main';
 
 describe('shared plugin collapsible sections in a detached settings draft', () => {
+	it('shows one readable shared section description without rendering a collapsed lazy body', () => {
+		const parent = document.createElement('div'),
+			render = vi.fn();
+		const section = new CollapsibleSection(
+			null,
+			parent,
+			{ render },
+			'Folder refresh',
+			false,
+			undefined,
+			undefined,
+			true,
+		);
+		section.setDescription('Refresh existing notes safely.');
+		const description = parent.querySelector('.jira-settings-section-description')!;
+		expect(description.textContent).toBe('Refresh existing notes safely.');
+		expect(description.closest('.setting-item-description')).toBeNull();
+		expect(section.getHeader().getAttribute('aria-describedby')).toBe(description.id);
+		expect(render).not.toHaveBeenCalled();
+		section.setDescription('Updated description');
+		expect(parent.querySelectorAll('.jira-settings-section-description')).toHaveLength(1);
+		expect(description.textContent).toBe('Updated description');
+	});
 	it('retains the existing eager render and persisted open-state contract for plugin settings', async () => {
 		const plugin = {
 			settings: { collapsedSections: { general: false } },

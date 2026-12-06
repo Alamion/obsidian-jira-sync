@@ -4,11 +4,14 @@ import { authenticate, getAuthHeaders, ScopedAuthenticationError } from './auth'
 import { debugLog } from '../tools/debugLogging';
 import type { RequestContext } from '../interfaces/kanban';
 import { resolveContextConnection } from '../tools/kanbanConnection';
+import { retryAfterTimestamp } from './retryAfter';
 import {
 	canRequestScopedMutation,
 	MutationTransportUnavailableError,
 	requestScopedMutation,
 } from './nodeMutationTransport';
+
+export { retryAfterTimestamp } from './retryAfter';
 
 export class ScopedRequestError extends Error {
 	readonly kind = 'scoped-request-error';
@@ -17,6 +20,7 @@ export class ScopedRequestError extends Error {
 		readonly reason: string,
 		readonly status?: number,
 		readonly detail?: string,
+		readonly retryAfterAtUtc?: number,
 	) {
 		super(reason);
 	}
@@ -82,6 +86,7 @@ async function scopedBaseRequest(
 	retries: number,
 	context: RequestContext,
 	responseMode: 'mutation' | 'creation' | 'search' = 'mutation',
+	beforeDispatch?: () => void,
 ): Promise<unknown> {
 	resolveContextConnection(plugin.settings.connections, context);
 	const search = responseMode === 'search';
@@ -98,9 +103,11 @@ async function scopedBaseRequest(
 	scopedRequestUrl(`${context.expectedBaseUrl}/rest/api/${context.apiVersion}`, path);
 	const query = new URLSearchParams();
 	for (const [key, value] of Object.entries(params ?? {})) query.set(key, String(value));
-	const headers = await getAuthHeaders(plugin, context);
+	beforeDispatch?.();
+	const headers = await getAuthHeaders(plugin, context, beforeDispatch);
 	resolveContextConnection(plugin.settings.connections, context);
 	let response;
+	beforeDispatch?.();
 	try {
 		const request = {
 			url: url + (query.size ? '?' + query.toString() : ''),
@@ -119,8 +126,9 @@ async function scopedBaseRequest(
 	if (response.status === 401) {
 		const connection = resolveContextConnection(plugin.settings.connections, context);
 		if (connection.authMethod === 'session' && retries > 0) {
-			await authenticate(plugin, context);
-			return scopedBaseRequest(plugin, method, path, body, params, 0, context, responseMode);
+			beforeDispatch?.();
+			await authenticate(plugin, context, beforeDispatch);
+			return scopedBaseRequest(plugin, method, path, body, params, 0, context, responseMode, beforeDispatch);
 		}
 		throw new ScopedAuthenticationError(
 			connection.authMethod === 'session' ? 'session-expired' : 'authentication-failed',
@@ -142,6 +150,9 @@ async function scopedBaseRequest(
 			`jira-http-${response.status}`,
 			response.status,
 			detail,
+			response.status === 429 && 'headers' in response
+				? retryAfterTimestamp(response.headers, Date.now())
+				: undefined,
 		);
 	}
 	if (response.status === 204) return null;
@@ -169,8 +180,9 @@ export async function postScopedSearch(
 	path: '/search' | '/search/jql' | '/search/approximate-count',
 	body: string,
 	context: RequestContext,
+	beforeDispatch?: () => void,
 ): Promise<any> {
-	return scopedBaseRequest(plugin, 'post', path, body, undefined, 1, context, 'search');
+	return scopedBaseRequest(plugin, 'post', path, body, undefined, 1, context, 'search', beforeDispatch);
 }
 
 export async function baseRequest(
@@ -181,8 +193,20 @@ export async function baseRequest(
 	params?: Record<string, any>,
 	retries: number = 1,
 	context?: RequestContext,
+	beforeDispatch?: () => void,
 ): Promise<any> {
-	if (context) return scopedBaseRequest(plugin, method, additional_url_path, body, params, retries, context);
+	if (context)
+		return scopedBaseRequest(
+			plugin,
+			method,
+			additional_url_path,
+			body,
+			params,
+			retries,
+			context,
+			'mutation',
+			beforeDispatch,
+		);
 	const queryString = params && Object.keys(params).length > 0 ? '?' + new URLSearchParams(params).toString() : '';
 
 	const conn = plugin.getCurrentConnection();

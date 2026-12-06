@@ -2,6 +2,7 @@ import { fetchCountIssuesByJQL, fetchIssuesByJQLRaw } from '../../api';
 import { captureRequestContext, resolveContextConnection } from '../../tools/kanbanConnection';
 import JiraPlugin from '../../main';
 import { useTranslations } from '../../localization/translator';
+import type { RequestContext } from '../../interfaces/kanban';
 
 const t = useTranslations('modals.jql_search').t;
 
@@ -14,6 +15,7 @@ export class JQLPreview {
 	private limit: number;
 	private loadingEl?: HTMLElement;
 	private show_header = true;
+	private generation = 0;
 
 	constructor(plugin: JiraPlugin, containerEl: HTMLElement, limit: number = 5, show_header = true) {
 		this.plugin = plugin;
@@ -76,7 +78,7 @@ export class JQLPreview {
 		});
 	}
 
-	private renderResults(total: number, issues: any[]) {
+	private renderResults(total: number, issues: any[], jiraUrl: string) {
 		this.containerEl.empty();
 
 		// Header with total count
@@ -151,8 +153,6 @@ export class JQLPreview {
 
 			// Table body
 			const tbodyEl = tableEl.createEl('tbody');
-			const conn = this.plugin.getCurrentConnection();
-			const jiraUrl = conn?.jiraUrl || '';
 
 			issues.forEach((issue) => {
 				const rowEl = tbodyEl.createEl('tr', {
@@ -341,8 +341,10 @@ export class JQLPreview {
 	/**
 	 * Load and display preview for given JQL
 	 */
-	async loadPreview(jql: string): Promise<void> {
+	async loadPreview(jql: string, scope?: { context: RequestContext; current(): boolean }): Promise<void> {
 		const trimmedJql = jql.trim();
+		const generation = ++this.generation;
+		const active = (): boolean => generation === this.generation && (!scope || scope.current());
 
 		if (!trimmedJql) {
 			this.renderEmpty();
@@ -352,10 +354,16 @@ export class JQLPreview {
 		this.renderSkeleton();
 
 		try {
-			const context = captureRequestContext(
-				this.plugin.settings.connections,
-				this.plugin.getCurrentConnection()?.connectionId ?? '',
-			);
+			const context =
+				scope?.context ??
+				captureRequestContext(
+					this.plugin.settings.connections,
+					this.plugin.getCurrentConnection()?.connectionId ?? '',
+				);
+			const dispatch = (): void => {
+				if (!active()) throw new Error('jql-preview-cancelled');
+				resolveContextConnection(this.plugin.settings.connections, context);
+			};
 			// Enhanced fields for better preview (matching Jira table columns)
 			const fields = [
 				'summary',
@@ -376,6 +384,7 @@ export class JQLPreview {
 				undefined,
 				undefined,
 				context,
+				dispatch,
 			);
 
 			let total = 0;
@@ -384,16 +393,16 @@ export class JQLPreview {
 					total = res.total;
 					break;
 				case '3':
-					total = await fetchCountIssuesByJQL(this.plugin, trimmedJql, context);
+					total = await fetchCountIssuesByJQL(this.plugin, trimmedJql, context, dispatch);
 					break;
 			}
 
 			const issues = Array.isArray(res.issues) ? res.issues.slice(0, this.limit) : [];
 
-			resolveContextConnection(this.plugin.settings.connections, context);
-			this.renderResults(total, issues);
+			dispatch();
+			this.renderResults(total, issues, context.expectedBaseUrl);
 		} catch (error) {
-			this.renderError(String(error));
+			if (active()) this.renderError(String(error));
 		}
 	}
 
@@ -401,6 +410,7 @@ export class JQLPreview {
 	 * Clear the preview
 	 */
 	clear(): void {
+		this.generation++;
 		this.renderEmpty();
 	}
 

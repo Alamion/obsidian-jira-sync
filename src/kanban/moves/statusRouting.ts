@@ -88,6 +88,7 @@ export function resolveStatusCandidates(
 			offer.generation === context.generation,
 	);
 	if (new Set(current.map((offer) => offer.actionId)).size !== current.length) return blocked('ambiguous-action');
+	if (!statuses.size) return blocked('unbound-target');
 	const offers = current.filter(
 		(offer) =>
 			statuses.has(offer.destination.id) &&

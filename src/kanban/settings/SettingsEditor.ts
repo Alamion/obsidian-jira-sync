@@ -14,6 +14,7 @@ export interface SettingsEditorOptions {
 	properties: readonly string[];
 	sample?: CardSnapshot;
 	propertyKinds?: ReadonlyMap<string, NativeFieldKind>;
+	renderViewAppearance?(container: HTMLElement, active: () => boolean): void;
 	onChange?(key: keyof KanbanPresentationV2): void;
 	commitLayout?(value: KanbanPresentationV2['cardLayout'] | undefined): Promise<boolean>;
 }
@@ -75,6 +76,7 @@ export class SettingsEditor extends Component {
 			this.renderAppearance(container);
 		};
 		if (draft.scope === 'view') new Setting(container).setDesc(t('v2.defaults.view-help'));
+		if (draft.scope === 'view') this.options.renderViewAppearance?.(container, () => active);
 		const message = document.createElement('div');
 		message.className = 'jira-kanban-layout-message';
 		message.setAttribute('role', 'status');

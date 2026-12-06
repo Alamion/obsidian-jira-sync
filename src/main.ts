@@ -1,6 +1,7 @@
 import { KanbanRuntime } from './kanban/kanbanRuntime';
 import { initializeScopedMutationTransport } from './api/nodeMutationTransport';
 import { Plugin } from 'obsidian';
+import type { TFile } from 'obsidian';
 import { JiraSettingTab } from './settings/JiraSettingTab';
 import { ConnectionSettingsInterface, DEFAULT_SETTINGS, JiraSettingsInterface } from './settings/default';
 import {
@@ -36,6 +37,8 @@ import { getPropertyOwnership, type PropertyOwnershipCoordinator } from './kanba
 import { KanbanDefaultsStore } from './kanban/config/defaultsStore';
 import { getLocalMoveService, type LocalMoveService } from './kanban/moves/localMoveService';
 import { KanbanBoardCreator } from './kanban/creation/createBoard';
+import { AutomationRuntime } from './automation/automationRuntime';
+import { moveTableRefreshPreferences } from './kanban/refreshPreferences';
 
 export default class JiraPlugin extends Plugin {
 	settings!: JiraSettingsInterface;
@@ -44,6 +47,7 @@ export default class JiraPlugin extends Plugin {
 	localMoves!: LocalMoveService;
 	kanbanAvailability: KanbanAvailability = { available: false, reason: 'waiting' };
 	kanbanBoardCreator!: KanbanBoardCreator;
+	automation!: AutomationRuntime;
 	private settingsSaveChain: Promise<void> = Promise.resolve();
 	readonly kanbanDefaultsStore = new KanbanDefaultsStore({
 		settings: () => this.settings,
@@ -62,12 +66,16 @@ export default class JiraPlugin extends Plugin {
 		this.localMoves = getLocalMoveService(this);
 		initializeScopedMutationTransport(this);
 		this.kanbanRuntime = new KanbanRuntime(this);
+		this.automation = new AutomationRuntime(this);
 		let disposed = false;
 		this.register(() => {
 			disposed = true;
 		});
 		this.app.workspace.onLayoutReady(() => {
-			if (!disposed) void this.kanbanRuntime.registerLifecycle();
+			if (!disposed) {
+				void this.kanbanRuntime.registerLifecycle();
+				void this.automation.start();
+			}
 		});
 
 		// initialize cache from settings
@@ -193,13 +201,26 @@ export default class JiraPlugin extends Plugin {
 		return this.settings.connections[this.settings.currentConnectionIndex];
 	}
 
-	async setFilePathForIssueKey(issueKey: string, filePath: string, context = currentIssueContext(this)) {
+	async setFilePathForIssueKey(
+		issueKey: string,
+		filePath: string,
+		context = currentIssueContext(this),
+		expectedFile?: TFile,
+	) {
 		resolveContextConnection(this.settings.connections, context);
 		const key = scopedIssueCacheKey(context, issueKey);
 		const file = this.app.vault.getFileByPath(filePath);
+		if (expectedFile && file !== expectedFile) throw new Error('issue-note-unavailable');
 		const entry = file ? { path: filePath, ctime: file.stat.ctime } : filePath;
 		await this.saveSettings((settings) => {
 			resolveContextConnection(settings.connections, context);
+			if (
+				expectedFile &&
+				(this.app.vault.getFileByPath(filePath) !== expectedFile ||
+					typeof entry !== 'object' ||
+					expectedFile.stat.ctime !== entry.ctime)
+			)
+				throw new Error('issue-note-unavailable');
 			return { issueKeyToFilePathCache: { ...settings.issueKeyToFilePathCache, [key]: entry } };
 		});
 		this.issueKeyToFilePathCache.set(key, entry);
@@ -234,14 +255,22 @@ export default class JiraPlugin extends Plugin {
 		// Handle file renames
 		this.registerEvent(
 			this.app.vault.on('rename', async (file, oldPath) => {
-				await this.updateCachedPaths(oldPath, file.path);
+				try {
+					await moveTableRefreshPreferences(this, oldPath, file.path);
+				} finally {
+					await this.updateCachedPaths(oldPath, file.path);
+				}
 			}),
 		);
 
 		// Handle file deletions
 		this.registerEvent(
 			this.app.vault.on('delete', async (file) => {
-				await this.updateCachedPaths(file.path);
+				try {
+					await moveTableRefreshPreferences(this, file.path);
+				} finally {
+					await this.updateCachedPaths(file.path);
+				}
 			}),
 		);
 	}

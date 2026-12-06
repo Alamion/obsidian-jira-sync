@@ -1,5 +1,6 @@
 import type { BoardConfigV1, IssueRef, RequestContext } from '../interfaces/kanban';
 import type { ConnectionSettingsInterface } from '../settings/default';
+import { parseJiraIssueUrl } from './jiraIssueIdentity';
 
 // Keep credential-change guards in memory only, never in serialized request/journal context.
 const capturedCredentials = new WeakMap<RequestContext, string>();
@@ -81,18 +82,10 @@ export type ConnectionResolution =
 	| { kind: 'blocked'; reason: string };
 
 function evidenceBase(value: unknown, issueKey: string): string | null {
-	if (typeof value !== 'string') return null;
-	const text = value.trim();
-	const match = /^\[[^\]]*\]\((https?:\/\/[^\s)]+)\)$/.exec(text);
-	try {
-		const url = new URL(match?.[1] ?? text.replace(/^<(https?:\/\/[^<>]+)>$/, '$1'));
-		if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
-		const path = /^(.*)\/(?:browse\/([^/]+)|rest\/api\/[23]\/issue\/([^/]+))\/?$/.exec(url.pathname);
-		if (!path || decodeURIComponent(path[2] ?? path[3]) !== issueKey) return null;
-		return normalizeJiraBaseUrl(url.origin + path[1]);
-	} catch {
+	const parsed = parseJiraIssueUrl(value, true);
+	if (!parsed || (parsed.identity !== issueKey && !(parsed.kind === 'rest' && /^\d+$/.test(parsed.identity))))
 		return null;
-	}
+	return parsed.baseUrl;
 }
 
 /** Resolve only configured destinations; explicit bindings guard both path and expected key. */

@@ -68,6 +68,21 @@ afterEach(() => {
 	instances.length = 0;
 });
 describe('column-only drag adapter', () => {
+	it('makes only the owned fallback ghost inert, including copied warning/menu controls', () => {
+		const h = setup(true);
+		const ghost = h.card.cloneNode(true) as HTMLElement;
+		const button = document.createElement('button');
+		button.dataset.action = 'unbound-jira-warning';
+		ghost.append(button);
+		document.body.append(ghost);
+		Sortable.ghost = ghost;
+		instances[0].options.onStart?.({ item: h.card } as SortableEvent);
+		expect(ghost.inert).toBe(true);
+		expect(ghost.getAttribute('aria-hidden')).toBe('true');
+		expect(button.tabIndex).toBe(-1);
+		expect(h.card.inert).not.toBe(true);
+		Sortable.ghost = null;
+	});
 	it.each(['before', 'after'] as const)(
 		'uses stable two-card geometry for same-column %s insertion without Sortable reparenting',
 		(side) => {
