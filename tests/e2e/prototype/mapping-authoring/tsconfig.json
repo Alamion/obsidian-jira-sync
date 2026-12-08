@@ -1,0 +1,9 @@
+{
+	"extends": "../../../../tsconfig.json",
+	"compilerOptions": {
+		"module": "ESNext",
+		"moduleResolution": "bundler"
+	},
+	"include": ["ui.ts", "helpers.ts", "probe-entry.ts"],
+	"exclude": ["node_modules"]
+}

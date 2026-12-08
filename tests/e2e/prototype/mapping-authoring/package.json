@@ -1,0 +1,17 @@
+{
+	"name": "jira-mapping-authoring-probe",
+	"private": true,
+	"version": "0.0.0",
+	"packageManager": "yarn@1.22.22",
+	"dependencies": {
+		"@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
+		"quickjs-emscripten-core": "0.32.0",
+		"@codemirror/lang-json": "6.0.2",
+		"@codemirror/lang-javascript": "6.2.5",
+		"@codemirror/state": "6.7.6",
+		"@codemirror/view": "6.44.2",
+		"@codemirror/language": "6.12.3",
+		"@codemirror/autocomplete": "6.20.1",
+		"@codemirror/search": "6.7.3"
+	}
+}

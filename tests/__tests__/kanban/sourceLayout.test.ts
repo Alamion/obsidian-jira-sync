@@ -85,6 +85,9 @@ describe('source ownership and retired paths', () => {
 		const suites = /const stories = \[([^\]]+)\]/.exec(runner)![1].matchAll(/'([^']+)'/g);
 		for (const [, name] of suites) expect(existsSync(`tests/e2e/board/${name}.mjs`), name).toBe(true);
 		expect(runner).not.toMatch(/\.\.\/experiments\//);
+		expect(runner).toContain("'mapping-authoring': '../prototype/mapping-authoring.mjs'");
+		expect(existsSync('tests/e2e/prototype/mapping-authoring.mjs')).toBe(true);
+		expect(readFileSync('src/main.ts', 'utf8')).not.toContain('mapping-authoring');
 		expect(files('tests/e2e/fixtures/board/hierarchy')).toHaveLength(7);
 	});
 });

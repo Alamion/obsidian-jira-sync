@@ -84,6 +84,7 @@ export async function runBoard(args = process.argv.slice(2)) {
 	const probes = {
 		prototype: '../prototype/kanban-v2.mjs',
 		'docs-kanban': '../docs/kanban-showcase.mjs',
+		'mapping-authoring': '../prototype/mapping-authoring.mjs',
 	};
 	const probe = process.env.E2E_DESIGN_PROBE;
 	if (probe && !Object.hasOwn(probes, probe)) throw new Error('Unknown design probe');

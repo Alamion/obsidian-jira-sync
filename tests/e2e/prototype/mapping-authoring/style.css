@@ -1,0 +1,104 @@
+/* Test-only layout variant. Native inspector shell/settings/tokens remain the owners. */
+.modal.jira-mapping-probe {
+	width: min(1000px, calc(100vw - 32px));
+}
+.jira-mapping-probe .mapping-probe-scroll {
+	padding: 0 4px 12px;
+}
+.jira-mapping-probe .mapping-probe-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 16px;
+}
+.jira-mapping-probe .mapping-probe-editor,
+.jira-mapping-probe .mapping-probe-json {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	overflow: hidden;
+}
+.jira-mapping-probe .mapping-probe-json .cm-editor {
+	max-height: 260px;
+}
+.jira-mapping-probe .mapping-probe-json .cm-panels {
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	border-color: var(--background-modifier-border);
+}
+.jira-mapping-probe .mapping-probe-json .cm-search {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding: 8px;
+	font-family: var(--font-interface);
+	font-size: var(--font-ui-small);
+}
+/* Prototype Find is literal, as specified; advanced host search modes stay hidden. */
+.jira-mapping-probe .mapping-probe-json .cm-search > label,
+.jira-mapping-probe .mapping-probe-json .cm-search > button[name='select'] {
+	display: none;
+}
+.jira-mapping-probe .mapping-probe-json .cm-search input[name='search'] {
+	flex: 1 1 120px;
+	min-width: 0;
+	width: auto;
+	background: var(--background-primary);
+	color: var(--text-normal);
+	border: 1px solid var(--background-modifier-border);
+	font: inherit;
+}
+.jira-mapping-probe .mapping-probe-json .cm-search button {
+	background: var(--interactive-normal);
+	color: var(--text-normal);
+	border: 1px solid var(--background-modifier-border);
+	font: inherit;
+}
+.jira-mapping-probe .mapping-probe-json .cm-search button[name='close'] {
+	position: static;
+	margin: 0 0 0 auto;
+}
+.jira-mapping-probe .mapping-probe-editor .cm-editor {
+	max-height: 200px;
+}
+.jira-mapping-probe .mapping-probe-output {
+	min-width: 0;
+}
+.jira-mapping-probe .value-display {
+	max-height: 240px;
+	overflow: auto;
+	margin-top: 0;
+	white-space: pre-wrap;
+	word-break: normal;
+	overflow-wrap: anywhere;
+}
+.jira-mapping-probe .value-display[data-status='expression-error'],
+.jira-mapping-probe .value-display[data-status='timeout'] {
+	color: var(--text-error);
+}
+.jira-mapping-probe .value-display[data-status='stale'] {
+	color: var(--text-muted);
+}
+.jira-mapping-probe details summary {
+	cursor: pointer;
+	padding: 8px 0;
+}
+.jira-mapping-probe .setting-item-description {
+	overflow-wrap: anywhere;
+}
+.mapping-probe-layer > .cm-tooltip {
+	z-index: var(--layer-popover);
+	max-width: calc(100vw - 24px);
+}
+@media (max-width: 650px) {
+	.jira-mapping-probe .mapping-probe-grid {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+	.jira-mapping-probe .setting-item {
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.jira-mapping-probe .setting-item-control {
+		flex-wrap: wrap;
+	}
+}
