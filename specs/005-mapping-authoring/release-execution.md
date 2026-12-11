@@ -19,6 +19,52 @@ Do not run the repository-wide formatting/autofix hook over excluded user work:
 retain the executed equivalent gates and run the actual staged version/diff checks.
 Earlier no-publication statements below record previous authorization boundaries.
 
+Execution checkpoint: reviewed source committed as
+`650833efd33cb6905fe83e37859beffe5e79763e`, fast-forward pushed to
+`origin/master`; immutable annotated `1.10.0` tag pushed at that commit.
+The excluded user spec remains uncommitted. Master verification run
+`48802122653` passed; its downloaded `review-runtime` has all three accepted
+SHA-256 hashes exactly (`tmp/005-release-110-publication/check-runtime-verified.json`).
+Tag release workflow `48802275303` also passed. All downloaded draft assets
+matched the accepted three hashes before publication; independently downloaded
+public assets matched again afterward. Release **1.10.0** was published stable,
+non-prerelease and latest at **2026-12-11 14:30:34 UTC**:
+https://github.com/Alamion/obsidian-jira-sync/releases/tag/1.10.0.
+Evidence: `tmp/005-release-110-publication/{draft-verified,published-metadata,accepted-published}.json`.
+
+### Official delivery / authenticated account observation
+
+The maintainer connected browse and authorized inspection of all account plugins.
+Read-only inspection found exactly two entries; no listing edits, resubmission or
+review-trigger actions were performed.
+
+- **Jira Issue Manager:** account currently reports release **1.9.0**, review
+  Dec 7 / `20fca9c`, **Failed**. The Error is old-iOS lookbehind in
+  `src/file_operations/kanbanNoteActions.ts:138`. That exact issue was already
+  corrected in 1.10.0 (T023/T052); remaining displayed warnings/recommendations
+  refer to old source, not a 1.10.0 scan. Public Add to Obsidian remains disabled.
+- **Ink Graph:** account release/review **0.1.1**, `db5507d`, **Completed**;
+  stable GitHub release independently confirmed. Public installation link is active
+  and the official native registry includes `ink-graph` (description explicitly
+  says not manually reviewed by staff). Current review has a warning about missing
+  `getSettingDefinitions()` / settings search on 1.13+, recommendations for artifact
+  attestations, vault enumeration and deprecated `setWarning`. Dependency and
+  reproducible-build checks pass. No fresh native installation was attempted.
+
+After publication, fresh rendered Jira public-page observation at
+**14:30:46 UTC** and bounded official-registry verifier at **14:31:00 UTC**
+returned **pending / not-listed**, native **not-run**. This is not a rejection
+of 1.10.0, nor successful standard-store delivery. The account's earlier Failed
+scan is separate from pending detection/review of the newly published version.
+History: `tmp/005-release-110-publication/delivery-history.json`.
+Earliest next check **2026-12-11 15:01:00 UTC**; bounded deadline
+**2026-12-12 14:30:34 UTC**. No polling/scheduling or automatic remediation.
+
+Current stopping point: GitHub publication and exact-asset verification complete;
+standard Obsidian delivery awaits external listing/review. Next authorized bounded
+check must respect the recorded interval and capture fresh page/native evidence.
+Physical Android rerun remains explicitly waived; working vaults/live Jira untouched.
+
 ## Additional release-delta review — completed locally
 
 Findings, parent red/green evidence, reviewer follow-ups and current runtime
