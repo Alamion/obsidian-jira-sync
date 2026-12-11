@@ -1,0 +1,32 @@
+name: Feature request
+description: Describe a user problem and the outcome you need.
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Search existing issues first. English or Russian is welcome. Use fictional examples; do not share credentials, private Jira URLs or work data.
+              Please keep one independently actionable request per issue.
+    - type: textarea
+      id: problem
+      attributes:
+          label: What are you trying to accomplish?
+          description: Describe your workflow and what is difficult today, rather than only naming a technical solution.
+      validations:
+          required: true
+    - type: textarea
+      id: outcome
+      attributes:
+          label: Desired behavior
+          description: Give a concrete example of input, action and expected result.
+      validations:
+          required: true
+    - type: textarea
+      id: alternatives
+      attributes:
+          label: Current workaround or alternatives (optional)
+          description: What have you tried using existing commands, templates or field mappings?
+    - type: textarea
+      id: scope
+      attributes:
+          label: Relevant environment and constraints (optional)
+          description: Plugin/Obsidian version, desktop/mobile, Jira Cloud or Server/DC, pull/push direction, and compatibility or data-preservation requirements.

@@ -27,6 +27,16 @@ yarn run compile_locale_once   # Compile YAML -> JSON
 
 ## Guidelines
 
+### Branches and pull requests
+
+Start a short-lived `feat/<topic>`, `fix/<topic>` or `chore/<topic>` branch from
+up-to-date `master`. Open a pull request to `master`; the `checks` and
+`dependencies` jobs must pass before merging. A second person's approval is not
+required, so a solo maintainer can merge their own verified PR. Keep branches
+focused; delete them after merge. There is no permanent `testing` branch.
+Never force-push or delete `master`. Release tags/publication are separate from
+merging a PR.
+
 - **Source in `src/`**, keep `main.ts` focused on lifecycle
 - **No comments** in code unless the logic is non-obvious
 - **Bundle everything** — no unbundled runtime dependencies
@@ -99,4 +109,6 @@ cleanup targets.
 
 ## Getting help
 
-Open an issue on GitHub for bugs, feature requests, or questions.
+Use the GitHub issue chooser for bugs, feature requests, or help/documentation.
+English and Russian are welcome. Provide a small reproducible fictional example;
+never upload credentials, private Jira URLs, full settings files or work data.

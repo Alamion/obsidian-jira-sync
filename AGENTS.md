@@ -7,6 +7,26 @@
 - **Package manager**: yarn (required)
 - **Author**: Alamion, min App Version: 1.10.1, mobile-compatible
 
+## Git working policy
+
+- `master` is the integration/default branch, not a feature workspace. Start from
+  current `origin/master` in a short-lived `feat/<topic>`, `fix/<topic>` or
+  `chore/<topic>` branch; existing numbered spec branches are not required.
+- Before work, inspect status, fetch origin, compare local/remote history and
+  worktrees. Preserve unrelated edits; never stash, commit or discard them silently.
+- Use one branch per coherent change. Use a worktree only for actual isolation
+  or parallel work, not by default; keep one writer per file set.
+- Submit a PR to `master`; require the `checks` and `dependencies` CI jobs.
+  No self-approval requirement for the solo maintainer. Do not bypass failing
+  checks, force-push `master`, delete it or introduce a permanent `testing` branch.
+- After merge, fast-forward local `master`; delete only merged, clean feature
+  branches/worktrees. Never delete another contributor's remote branches.
+- Git remote writes need explicit authorization for this session/repository/scope.
+  A feature request alone does not grant push/merge/release permission. Tags,
+  releases and deployment retain the separate release safeguards.
+- Detailed GitHub owners, settings and verification:
+  `.opencode/skills/jira-sync/references/release.md#repository-contribution-policy`.
+
 ## Known risks
 
 - `src/api/base.ts` debug logging is now method/status-only; other dev diagnostics
