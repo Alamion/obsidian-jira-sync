@@ -24,6 +24,39 @@ in skills. Publication history/evidence belongs in the relevant `specs/` record.
   `tests/e2e/version-gate.test.mjs` covers this gate without staging real work;
   both workflows run it with the other Node contracts.
 
+## Repository contribution policy
+
+Use for issue intake, branch/ruleset maintenance and contribution guidance.
+Reuse `.github/workflows/check.yml` jobs `checks` and `dependencies`; do not
+create a second verification workflow. `AGENTS.md` routes agent Git behavior;
+`CONTRIBUTING.md` gives contributors the same short-lived-branch/PR model.
+
+- `.github/ISSUE_TEMPLATE/{bug_report,feature_request,question}.yml` own public
+  GitHub forms; `config.yml` disables blank issues and links current guides.
+  Keep English/Russian submissions welcome and request only redacted fictional
+  examples, never full settings/vaults or credentials. Labels are not required.
+- `master` is the integration branch. Use `feat/`, `fix/` or `chore/` branches
+  from current origin, PRs and passing `checks`/`dependencies`; zero required
+  approvals supports a solo maintainer. Worktrees are optional isolation.
+- Remote policy belongs to the existing repository ruleset (inspect with
+  `gh api repos/Alamion/obsidian-jira-sync/rulesets`), not a newly invented parallel
+  protection mechanism. Require PRs and strict GitHub Actions checks; prevent
+  deletion and non-fast-forward pushes. Do not retain broad always-bypass roles.
+  Require neither signed commits nor approval by a second maintainer.
+- Enable automatic merged-branch deletion. Never clean another contributor's
+  remote. Releases/tags still follow the separate explicit authorization gates.
+- Inspect remote rules/settings with `gh api` before and after authorized changes.
+  Validate YAML with the existing `yaml` dependency and format explicit paths.
+  A local form is not live until merged into the default branch. Verify the
+  remote default-branch files; never create a fake public issue to test a form.
+
+Reuse decision: parent `angelperezasenjo/obsidian-to-jira` and
+`obsidianmd/obsidian-sample-plugin` have no `.github/ISSUE_TEMPLATE` at inspection.
+Use native GitHub Issue Forms, existing guide links and existing CI job owners.
+Good: focused PR, green existing gates, merge, fast-forward and clean merged branch.
+Bad: direct master pushes, self-approval deadlock, permanent testing branch or
+staging unrelated maintainer edits during repository maintenance.
+
 ## Reproducible candidate
 
 1. Search current owner/callers/tests and review the full delta from published

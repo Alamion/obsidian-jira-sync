@@ -1,0 +1,29 @@
+name: Help / documentation
+description: Ask how to use the plugin or point out missing documentation.
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Check the [English guide](https://github.com/Alamion/obsidian-jira-sync/blob/master/docs/how_to_en.md) or [Russian guide](https://github.com/Alamion/obsidian-jira-sync/blob/master/docs/how_to_ru.md) first.
+              English or Russian is welcome. Never paste credentials, private Jira URLs, full settings files or real work data.
+    - type: textarea
+      id: goal
+      attributes:
+          label: What do you need help with?
+          description: Describe your goal and the command, setting or guide section involved.
+      validations:
+          required: true
+    - type: textarea
+      id: tried
+      attributes:
+          label: What have you tried?
+          description: Include a small fictional example and explain where the instructions became unclear.
+      validations:
+          required: true
+    - type: input
+      id: environment
+      attributes:
+          label: Environment
+          description: Plugin version, Obsidian version, OS/device, and Jira Cloud or Server/DC when relevant.
+      validations:
+          required: true

@@ -1,0 +1,62 @@
+name: Bug report
+description: Report a reproducible problem with Jira Issue Manager.
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Please search existing issues and check the [user guide](https://github.com/Alamion/obsidian-jira-sync/blob/master/docs/how_to_en.md) first. English or Russian is welcome.
+              This is public: never include tokens, cookies, passwords, private Jira URLs, issue data or an entire vault/data.json. Use fictional examples and redact screenshots/logs.
+    - type: input
+      id: plugin-version
+      attributes:
+          label: Jira Issue Manager version
+          placeholder: Exact version from Settings → Community plugins
+      validations:
+          required: true
+    - type: input
+      id: environment
+      attributes:
+          label: Obsidian version, operating system and device
+          placeholder: 'Obsidian 1.x.x, Windows 11 / Android 16, desktop / phone'
+      validations:
+          required: true
+    - type: dropdown
+      id: jira
+      attributes:
+          label: Jira deployment
+          options:
+              - Jira Cloud
+              - Jira Server / Data Center
+              - No Jira request involved
+              - Not sure
+      validations:
+          required: true
+    - type: textarea
+      id: reproduce
+      attributes:
+          label: Steps to reproduce
+          description: Name the command or settings section. Include a small fictional template/mapping/JQL if relevant, not real project data.
+          placeholder: |
+              1. Configure …
+              2. Run …
+              3. Observe …
+      validations:
+          required: true
+    - type: textarea
+      id: expected
+      attributes:
+          label: Expected behavior
+      validations:
+          required: true
+    - type: textarea
+      id: actual
+      attributes:
+          label: Actual behavior
+          description: Include the exact error text after redacting sensitive data. Say whether notes or Jira data were affected.
+      validations:
+          required: true
+    - type: textarea
+      id: context
+      attributes:
+          label: Additional context (optional)
+          description: Redacted screenshots/log excerpts, previous working version, other relevant plugins, and whether it also happens in an isolated test vault. Do not disable plugins or experiment on important notes just to file a report.
