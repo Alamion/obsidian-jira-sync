@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
-import { Notice, requestUrl } from 'obsidian';
+import { getLanguage, Notice, requestUrl } from 'obsidian';
 import type JiraPlugin from '../../../src/main';
 import { DEFAULT_SETTINGS } from '../../../src/settings/default';
 import { baseRequest, postScopedIssueCreation } from '../../../src/api/base';
@@ -24,6 +24,7 @@ vi.mock('obsidian', async (original) => ({
 	...(await original<typeof import('obsidian')>()),
 	requestUrl: vi.fn(),
 	Notice: vi.fn(),
+	getLanguage: vi.fn(() => 'en'),
 }));
 
 function harness() {
@@ -48,6 +49,7 @@ const http = vi.mocked(requestUrl);
 let logs: unknown[][];
 beforeEach(() => {
 	vi.clearAllMocks();
+	vi.mocked(getLanguage).mockReturnValue('en');
 	logs = [];
 	for (const method of ['log', 'warn', 'error', 'debug', 'info'] as const)
 		vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
@@ -316,7 +318,7 @@ describe('captured request context and API contract', () => {
 	});
 
 	it.each(['en', 'ru'])('lets the board render exactly one real %s message per typed auth error', async (locale) => {
-		window.localStorage.setItem('language', locale);
+		vi.mocked(getLanguage).mockReturnValue(locale);
 		const strings = parse(readFileSync(`src/localization/source/${locale}/kanban.yaml`, 'utf8'));
 		for (const code of ['missing-credentials', 'session-expired', 'authentication-failed'] as const) {
 			vi.mocked(Notice).mockClear();

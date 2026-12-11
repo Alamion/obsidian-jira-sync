@@ -18,7 +18,7 @@ export function paintColumnCollapse(
 	column.classList.toggle('is-collapsed', collapsed);
 	header.style.flexDirection = collapsed ? 'column' : '';
 	header.style.flex = collapsed ? '1' : '';
-	header.style.minHeight = '0';
+	header.style.minHeight = collapsed ? '0' : '';
 	title.style.writingMode = collapsed ? 'vertical-rl' : '';
 	title.style.textOrientation = collapsed ? 'mixed' : '';
 	title.style.whiteSpace = collapsed ? 'nowrap' : '';

@@ -14,6 +14,7 @@ import { emptyAutomationResult, type AutomationProgress } from './scheduler';
 import type { RequestContext } from '../interfaces/kanban';
 import { captureJqlAddition, runJqlAddition, type JqlAdditionSource } from '../sync/jqlAddition';
 import { importFolderIssue, folderImportFailure } from '../sync/folderIssueImport';
+import { isVaultConfigPath } from '../tools/filesUtils';
 
 export function inAutomationFolder(path: string, folder: string): boolean {
 	return folder === '' || path.startsWith(folder + '/');
@@ -43,7 +44,7 @@ export class FolderRefresh {
 			rule.folder === ''
 				? this.plugin.app.vault.getRoot()
 				: this.plugin.app.vault.getAbstractFileByPath(rule.folder);
-		if (!(folder instanceof TFolder)) {
+		if (!(folder instanceof TFolder) || isVaultConfigPath(this.plugin.app.vault, rule.folder)) {
 			result.kind = 'failed';
 			problem('automation-folder-missing');
 			return result;
@@ -52,6 +53,7 @@ export class FolderRefresh {
 			folders = [folder];
 		while (folders.length)
 			for (const child of folders.pop()!.children) {
+				if (isVaultConfigPath(this.plugin.app.vault, child.path)) continue;
 				if (child instanceof TFolder) folders.push(child);
 				else if (
 					child instanceof TFile &&
@@ -135,7 +137,11 @@ export class FolderRefresh {
 			}
 			const refreshed = await this.pull.refresh(
 				target,
-				() => active() && inAutomationFolder(target.file.path, rule.folder),
+				() =>
+					active() &&
+					inAutomationFolder(target.file.path, rule.folder) &&
+					!isVaultConfigPath(this.plugin.app.vault, rule.folder) &&
+					!isVaultConfigPath(this.plugin.app.vault, target.file.path),
 				() => {
 					if (this.store.dispatchBlocked) throw new Error('automation-cooldown-save-failed');
 					if (this.store.notBefore(target.context) > Date.now()) throw new Error('account-cooldown');
@@ -168,6 +174,7 @@ export class FolderRefresh {
 			}
 			const current = (): boolean =>
 				active() &&
+				!isVaultConfigPath(this.plugin.app.vault, rule.folder) &&
 				(rule.folder === ''
 					? this.plugin.app.vault.getRoot()
 					: this.plugin.app.vault.getAbstractFileByPath(rule.folder)) === folder;

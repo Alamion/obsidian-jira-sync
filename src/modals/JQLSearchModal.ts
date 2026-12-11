@@ -1,4 +1,4 @@
-import { App, Modal, Setting, DropdownComponent } from 'obsidian';
+import { App, Modal, Notice, Setting, DropdownComponent } from 'obsidian';
 import { useTranslations } from '../localization/translator';
 import JiraPlugin from '../main';
 import { JQLPreview } from '../settings/components/JQLPreview';
@@ -95,12 +95,12 @@ export class JQLSearchModal extends Modal {
 						this.jql = value;
 						this.schedulePreview();
 					});
-				text.inputEl.style.height = '100px';
+				text.inputEl.addClass('jql-input-textarea');
 			});
 
 		this.previewEl = this.contentEl.createDiv();
 		this.preview = new JQLPreview(this.plugin, this.previewEl, 5);
-		this.preview.loadPreview('');
+		void this.preview.loadPreview('');
 
 		new Setting(this.contentEl).addButton((btn) =>
 			btn
@@ -150,21 +150,21 @@ export class JQLSearchModal extends Modal {
 		} else {
 			conn.jqlPresets.push({ name, query });
 		}
-		this.plugin.saveSettings();
+		void this.plugin.saveSettings().catch(() => new Notice(useTranslations('settings.common').t('save_failed')));
 	}
 
 	private deletePreset(name: string) {
 		const conn = this.plugin.getCurrentConnection();
 		if (!conn) return;
 		conn.jqlPresets = conn.jqlPresets.filter((p) => p.name !== name);
-		this.plugin.saveSettings();
+		void this.plugin.saveSettings().catch(() => new Notice(useTranslations('settings.common').t('save_failed')));
 	}
 
 	private saveLastQuery(jql: string) {
 		const conn = this.plugin.getCurrentConnection();
 		if (!conn) return;
 		conn.lastJqlQuery = jql;
-		this.plugin.saveSettings();
+		void this.plugin.saveSettings().catch(() => new Notice(useTranslations('settings.common').t('save_failed')));
 	}
 
 	private schedulePreview() {

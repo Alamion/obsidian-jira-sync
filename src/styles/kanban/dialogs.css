@@ -52,6 +52,9 @@
 	width: min(560px, calc(100vw - 32px));
 	height: auto;
 }
+.modal.jira-kanban-inspector-modal.is-wide {
+	width: min(1000px, calc(100vw - 32px));
+}
 .jira-kanban-local-move-modal .jira-kanban-inspector-list {
 	max-height: min(440px, 50dvh);
 }
@@ -160,6 +163,50 @@
 .jira-kanban-inspector-footer .setting-item-control {
 	max-width: 100%;
 	flex-wrap: wrap;
+}
+@media (max-height: 500px) and (min-width: 600px) {
+	.is-mobile .jira-kanban-inspector-modal .modal-header {
+		display: flex;
+		align-items: center;
+		min-height: var(--input-height);
+		padding-block: 0;
+	}
+	.is-mobile .jira-kanban-inspector-modal .modal-title {
+		font-size: var(--font-ui-medium);
+		margin-block: 0;
+	}
+	.is-mobile .jira-kanban-inspector-modal .modal-content {
+		padding-block: var(--size-4-2);
+	}
+	.is-mobile .jira-kanban-inspector-modal .jira-kanban-inspector-footer {
+		padding-top: var(--size-4-2);
+	}
+	.is-mobile .jira-kanban-inspector-modal .jira-kanban-inspector-footer .setting-item {
+		padding: 0;
+	}
+	.is-mobile .jira-kanban-inspector-modal .jira-kanban-inspector-footer .setting-item-control {
+		flex-direction: row;
+	}
+	.is-mobile .jira-kanban-inspector-modal .jira-kanban-inspector-footer button {
+		flex: 1 1 0;
+		width: auto;
+	}
+}
+.jira-confirm-modal .setting-item {
+	display: block;
+}
+.jira-confirm-modal .setting-item-info:empty {
+	display: none;
+}
+.jira-confirm-modal .setting-item-control {
+	max-width: 100%;
+	flex-wrap: wrap;
+}
+.jira-confirm-modal .setting-item-control button {
+	max-width: 100%;
+	white-space: normal;
+	height: auto;
+	min-height: var(--input-height);
 }
 .jira-kanban-inspector-footer .jira-kanban-layout-message:empty {
 	display: none;

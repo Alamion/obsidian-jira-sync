@@ -17,6 +17,8 @@ coverage/
 # They should be uploaded to GitHub releases instead.
 *.js
 *.cjs
+!/tools/obsidian-review/stylelint.config.scanner.cjs
+!/tools/obsidian-review/.yarn/releases/yarn-4.10.0.cjs
 !eslint.config.js
 !/src/localization/**/*.js
 /src/localization/translator.js

@@ -142,7 +142,7 @@ description: 'Implementation tasks for Jira Kanban Board'
 - [x] T072 [US3] CU: Add checking/allowed/blocked/pending non-color indicators, handle focus and accessible touch targets in styles.css; unknown outcomes must remain visibly pending rather than looking successful or rejected.
 - [x] T073 [US3] CU: Localize permissions, binding/action dialogs, all rejection/uncertainty/confirmed-remote-local-failure reasons and explicit Refresh text in src/localization/source/en/kanban.yaml and src/localization/source/ru/kanban.yaml. Include the persistent “local status is outdated” warning and typed scoped auth reasons (missing credentials, expired session, failed authentication); render one localized board message with no helper-side hardcoded English duplicate.
 
-**Checkpoint**: US3 desktop acceptance passed on 2026-11-11: service/gestures 43/43, pending 143/143, source/restart 35/35, transport 19/19, with US1/US2 regression 31/31. See [the implementation report](../../docs/research/kanban-us3-followup.txt). Mobile mutations remain unavailable under the accepted desktop-first scope; later-story and physical/minimum-host gates remain separate.
+**Checkpoint**: US3 desktop acceptance passed on 2026-11-11: service/gestures 43/43, pending 143/143, source/restart 35/35, transport 19/19, with US1/US2 regression 31/31. See [the implementation report](history/research/kanban-us3-followup.txt). Mobile mutations remain unavailable under the accepted desktop-first scope; later-story and physical/minimum-host gates remain separate.
 
 ---
 

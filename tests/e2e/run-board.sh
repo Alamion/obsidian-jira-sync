@@ -8,6 +8,13 @@ for tool in node yarn Xvfb ss setsid curl ps; do
 done
 node -e 'if (Number(process.versions.node.split(".")[0]) < 22) process.exit(1)' || { echo 'Node 22+ is required' >&2; exit 1; }
 
+# Lifecycle acceptance must unload while a genuinely dispatched sample GET is pending.
+case "$*" in
+	'--suite v2-mapping-drafts'|'--suite=v2-mapping-drafts')
+		export JIRA_LATENCY_MS="${JIRA_LATENCY_MS:-1000}"
+		;;
+esac
+
 # Default/all must not let destructive fixture settings or retained journals from
 # one scenario become another scenario's starting state. Explicit comma matrices
 # still share one host when a suite author intentionally needs that integration.
@@ -37,6 +44,7 @@ JS
 			if [[ "$suite" = 'v2-folder-automation' && -z "${JIRA_LATENCY_MS+x}" ]]; then latency=2000; fi
 			# Import's stale-intent cases must act while its physical GET is pending.
 			if [[ "$suite" = 'v2-issue-import' && -z "${JIRA_LATENCY_MS+x}" ]]; then latency=1000; fi
+			if [[ "$suite" = 'v2-mapping-drafts' && -z "${JIRA_LATENCY_MS+x}" ]]; then latency=1000; fi
 			SKIP_BUILD=1 JIRA_LATENCY_MS="$latency" E2E_WORKDIR="$ALL_DIR/$suite" bash "$ROOT/tests/e2e/run-board.sh" --suite "$suite" > "$ALL_DIR/$suite.log" 2>&1 &
 			ALL_CHILD=$!
 			status=0
@@ -200,6 +208,9 @@ try { appearance = JSON.parse(await readFile(path, 'utf8')); } catch (error) {
 	if (error.code !== 'ENOENT') throw error;
 }
 await writeFile(path, JSON.stringify({ ...appearance, cssTheme: 'Review theme' }));
+await writeFile(`${process.argv[2]}/.obsidian/themes/Review theme/manifest.json`, JSON.stringify({
+	name: 'Review theme', version: '1.0.0', minAppVersion: '1.10.1', author: 'Isolated UI verification',
+}));
 JS
 fi
 cp "$ROOT/main.js" "$ROOT/manifest.json" "$ROOT/styles.css" "$VAULT/.obsidian/plugins/jira-sync/"
@@ -253,7 +264,7 @@ owns_cdp_listener() {
 start_app() {
 	free_port "$CDP_PORT" || { echo 'CDP port became busy before launch' >&2; return 1; }
 	setsid env DISPLAY=":$DISPLAY_NUM" XDG_CONFIG_HOME="$CONFIG" "$OBSIDIAN_BIN" \
-		--no-sandbox --disable-gpu --disable-dev-shm-usage --remote-debugging-address=127.0.0.1 \
+		--no-sandbox --ozone-platform=x11 --disable-gpu --disable-dev-shm-usage --remote-debugging-address=127.0.0.1 \
 		--disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-background-timer-throttling \
 		--remote-debugging-port="$CDP_PORT" --user-data-dir="$USERDATA" >> "$WORKDIR/obsidian.log" 2>&1 &
 	OBS_PID=$!

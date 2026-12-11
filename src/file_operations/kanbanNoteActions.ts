@@ -135,7 +135,8 @@ export function localNoteCopy(
 			templateMarkers.length && (name === undefined || templateMarkers.includes(name)) ? '' : marker,
 	);
 	if (/jira-sync-/i.test(withoutAllowedMarkers)) throw new Error('note-copy-unsupported');
-	const lines = body.split(/(?<=\n)/),
+	// Line split that keeps each line's own terminator, without ES2018 lookbehind.
+	const lines = body.match(/[^\n]*\n|[^\n]+$/g) ?? [],
 		kept: string[] = [];
 	for (let index = 0; index < lines.length; index++) {
 		const open = /^ {0,3}(`{3,}|~{3,})(timekeep|simple-time-tracker)[ \t]*\r?\n$/.exec(lines[index]);

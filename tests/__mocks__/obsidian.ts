@@ -1,3 +1,10 @@
+export const Platform = { isDesktopApp: true, isMobileApp: false };
+
+export function setTooltip(el: HTMLElement, tooltip: string): void {
+	el.setAttribute('aria-label', tooltip);
+}
+export function displayTooltip(_el: HTMLElement, _tooltip: string): void {}
+
 export class Plugin {
 	basesViews = new Map<string, unknown>();
 	basesRegistrationResult = true;
@@ -41,6 +48,7 @@ export class App {
 }
 
 export class Vault {
+	configDir = '.obsidian';
 	files = new Map<string, TFile>();
 	contents = new Map<TFile, string>();
 	private listeners = new Map<string, Set<(...args: unknown[]) => void>>();
@@ -120,6 +128,10 @@ export class Vault {
 		return null;
 	}
 	async createFolder(_path: string): Promise<void> {}
+}
+
+export function getLanguage(): string {
+	return 'en';
 }
 
 export class TFile {
@@ -276,6 +288,7 @@ export class Setting {
 		const input = document.createElement('button');
 		this.controlEl.append(input);
 		const button = {
+			extraSettingsEl: input,
 			setIcon(_value: string) {
 				return button;
 			},
@@ -365,6 +378,16 @@ export class DropdownComponent {
 
 export class Notice {
 	constructor(_message: string) {}
+}
+
+export class Scope {
+	handlers: Array<{ key: string; func: () => boolean | void }> = [];
+	constructor(public parent?: Scope) {}
+	register(_modifiers: string[] | null, key: string, func: () => boolean | void) {
+		const handler = { key, func };
+		this.handlers.push(handler);
+		return handler;
+	}
 }
 
 export function setIcon(element: HTMLElement, icon: string): void {

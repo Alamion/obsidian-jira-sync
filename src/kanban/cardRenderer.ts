@@ -1,4 +1,4 @@
-import { Component, DateValue, ListValue, NullValue, StringValue, Notice, setIcon } from 'obsidian';
+import { Component, DateValue, ListValue, NullValue, StringValue, Notice, setIcon, getLanguage } from 'obsidian';
 import type { App, Value } from 'obsidian';
 import type { CardLayoutV2, CardSnapshot, DisplayValue } from '../interfaces/kanban';
 import { isSuppressedDragClick } from './boardDrag';
@@ -518,13 +518,7 @@ export class KanbanCard extends Component {
 								if (block.date?.overdueColor)
 									date.style.setProperty('--jira-kanban-overdue-color', block.date.overdueColor);
 								const refresh = (now: Date): void => {
-									const result = presentDate(
-										raw,
-										block.date,
-										complete,
-										now,
-										localStorage.getItem('language') ?? undefined,
-									);
+									const result = presentDate(raw, block.date, complete, now, getLanguage());
 									const prefix = block.date?.overduePrefix ?? t('v2.layout.overdue-prefix-default');
 									date.textContent =
 										result.overdue && prefix ? `${prefix} ${result.text}` : result.text;

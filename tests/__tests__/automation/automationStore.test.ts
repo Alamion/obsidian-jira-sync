@@ -82,18 +82,39 @@ describe('durable automation settings owner', () => {
 	it.each(['', 'Tasks', 'Tasks/Sub folder'])('accepts explicit safe folder %j', (folder) => {
 		expect(validAutomationFolder(folder)).toBe(true);
 	});
-	it.each([
-		'/Tasks',
-		'../Tasks',
-		'Tasks/../Other',
-		'.obsidian',
-		'Tasks/.obsidian/cache',
-		'Tasks//Sub',
-		'Tasks/',
-		'C:\\Tasks',
-		'Tasks\u0000x',
-	])('rejects unsafe or non-normalized folder %j', (folder) => {
-		expect(validAutomationFolder(folder)).toBe(false);
+	it.each(['/Tasks', '../Tasks', 'Tasks/../Other', 'Tasks//Sub', 'Tasks/', 'C:\\Tasks', 'Tasks\u0000x'])(
+		'rejects unsafe or non-normalized folder %j',
+		(folder) => {
+			expect(validAutomationFolder(folder)).toBe(false);
+		},
+	);
+
+	it('excludes the actual config directory by path segments without poisoning persisted rules', async () => {
+		expect(validAutomationFolder('.obsidian', '.obsidian')).toBe(false);
+		expect(validAutomationFolder('.obsidian/plugins', '.obsidian')).toBe(false);
+		const { store, plugin } = setup();
+		plugin.app.vault.configDir = 'Meta/Settings';
+		for (const path of ['Meta/Settings', 'Meta/Settings/plugins', 'meta/settings/cache'])
+			expect(validAutomationFolder(path, plugin.app.vault.configDir)).toBe(false);
+		for (const path of ['', 'Meta/Settings-notes', 'Tasks/Meta/Settings', '.obsidian'])
+			expect(validAutomationFolder(path, plugin.app.vault.configDir)).toBe(true);
+		const rule = await store.add(1000);
+		await expect(store.edit(rule.id, 1, { folder: 'Meta/Settings', enabled: true }, 2000, 'UTC')).rejects.toThrow(
+			'automation-invalid-update',
+		);
+		await expect(
+			store.add(1000, {
+				folder: 'Meta/Settings/plugins',
+				cron: '* * * * *',
+				enabled: false,
+				catchUpOnResume: false,
+			}),
+		).rejects.toThrow('automation-invalid-update');
+		const raw = { schemaVersion: 1, rules: [{ ...rule, folder: 'Meta/Settings' }], accountCooldowns: [] };
+		plugin.settings.jiraAutomation = raw;
+		expect(store.read()?.rules[0].folder).toBe('Meta/Settings');
+		await store.remove(rule.id, 1);
+		expect(store.read()?.rules).toEqual([]);
 	});
 
 	it('adds disabled defaults and merges updates without touching other settings', async () => {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildSync } from 'esbuild';
+import { buildMappingPreviewWorker } from '../../../scripts/mapping-preview-build.mjs';
 
 function files(root: string): string[] {
 	return readdirSync(root, { withFileTypes: true }).flatMap((item) =>
@@ -46,7 +47,7 @@ describe('source ownership and retired paths', () => {
 		const config = JSON.parse(readFileSync('tsconfig.json', 'utf8'));
 		expect(config.compilerOptions.noEmit).toBe(true);
 	});
-	it('has no unreachable product TS modules except explicitly type-only contracts', () => {
+	it('has no unreachable product TS modules except explicitly type-only contracts', async () => {
 		const result = buildSync({
 			entryPoints: ['src/main.ts'],
 			bundle: true,
@@ -57,7 +58,22 @@ describe('source ownership and retired paths', () => {
 			format: 'cjs',
 			target: 'es2018',
 		});
-		const inputs = new Set(Object.keys(result.metafile!.inputs));
+		const preview = await buildMappingPreviewWorker();
+		const inputs = new Set([...Object.keys(result.metafile!.inputs), ...Object.keys(preview.inputs)]);
+		expect(
+			Object.keys(preview.inputs)
+				.filter((path) => path.startsWith('src/'))
+				.sort(),
+		).toEqual([
+			'src/settings/mappings/preview/guest.ts',
+			'src/settings/mappings/preview/helpers.ts',
+			'src/settings/mappings/preview/policy.ts',
+			'src/settings/mappings/preview/worker.ts',
+			'src/tools/markdownHtml.ts',
+			'src/tools/markdownToAdf.ts',
+		]);
+		expect(preview.source).toContain('Copyright');
+		expect(readFileSync('esbuild.config.mjs', 'utf8')).toContain('embeddedMappingPreview()');
 		expect(
 			files('src')
 				.filter((path) => path.endsWith('.ts') && !inputs.has(path))
@@ -77,6 +93,9 @@ describe('source ownership and retired paths', () => {
 			'src/styles/legacy.css',
 			'src/styles/kanban/presentation.css',
 			'src/styles/accessibility.css',
+			'src/settings/components/TestFieldMappingsComponent.ts',
+			'src/localization/source/en/settings/tfm.yaml',
+			'src/localization/source/ru/settings/tfm.yaml',
 		])
 			expect(existsSync(path), path).toBe(false);
 		const pkg = JSON.parse(readFileSync('package.json', 'utf8'));

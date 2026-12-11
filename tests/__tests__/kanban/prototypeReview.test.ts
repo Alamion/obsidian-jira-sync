@@ -6,7 +6,7 @@ import {
 	orderedCards,
 	isCollapsed,
 	duplicateNote,
-} from '../../../docs/prototypes/kanban-v2/board-state.mjs';
+} from '../../../specs/001-kanban-board/prototype/board-state.mjs';
 
 const cards = [
 	{ id: 'a', column: 'inbox', title: 'A', kind: 'jira', key: 'DEMO-1', status: 'Open', timer: true },

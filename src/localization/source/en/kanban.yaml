@@ -433,6 +433,7 @@ v2:
         unavailable: Enable Timekeep to use this timer.
         absent: This note has no Timekeep tracker.
         malformed: Invalid Timekeep data. Repair it in the note before using the timer.
+        history-warning: '{count} completed interval(s) end before they start and are excluded. The total is incomplete. You can start and stop new intervals. Repair the old history in the note; it is not changed automatically.'
         uncertain: Could not confirm the timer save. Refresh before another action; do not retry blindly.
         running: 'Running · {duration}'
         duration: '{duration}'

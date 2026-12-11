@@ -4,9 +4,11 @@
 
 **Input**: `specs/005-mapping-authoring/spec.md`, FR-001–027.
 
-**Status**: Phase 0/1 design и задачи подготовлены; desktop non-product
-spike/прототип проверены и приняты на T013/M005 с обязательной JSON-подсветкой
-в production. Полный G1/adoption остаётся открытым. Production не разрешён.
+**Status**: Исправленный selected-record scenario проверен изолированно; прежний
+установленный UI отклонён. Требуется повторное человеческое review.
+T016 backend принят на exact desktop targets; T017 остаётся открытой.
+Current authority: [review-refinements.md](review-refinements.md);
+dated evidence: [acceptance.md](acceptance.md).
 Следующий review point — первый production сценарий T017, до расширения stories.
 Результаты и незакрытые capability gates:
 `specs/005-mapping-authoring/prototype-evidence.md`.
@@ -15,7 +17,7 @@ spike/прототип проверены и приняты на T013/M005 с о
 
 Расширить существующие настройки, а не создавать второй механизм sync:
 общий sample controller для Fetch issue и authoring; session-local черновики;
-подсказки без выполнения кода; явный ограниченный preview; Apply через
+подсказки без выполнения кода; автоматический debounced isolated preview; Save записи через
 существующий property ownership и очередь сохранения; полнотекстовый JSON
 инспектор с Find/fold. Отдельные потоки — узкое исправление Timekeep и
 расширение существующего release pipeline официальными scanner-проверками
@@ -36,7 +38,7 @@ Yarn 1.22.22. Существующие Node build scripts остаются от�
 host CodeMirror 6 state/view/language/autocomplete/search; существующие
 acorn, yaml, Markdown/ADF helpers. Планируемый небольшой language adapter
 `@codemirror/lang-json`; `quickjs-emscripten-core` 0.32.0 + соответствующий
-sync WASM variant — только кандидат spike, не установленная зависимость.
+sync WASM variant — принятые pinned production preview dependencies.
 
 **Storage**: существующий plugin data/settings через `saveSettings(update)`;
 note content через Vault API. Драфты, samples, результаты и completion index
@@ -49,7 +51,7 @@ keyboard/touch и настоящих mobile/minimum-host targets. Моки не 
 
 **Target Platform**: desktop и mobile Obsidian, minimum host неизменен.
 Capability проверяется фактически; неподдерживаемый preview явно unavailable,
-редактирование/Find/Apply остаются доступны. Нельзя заявить физический mobile pass
+редактирование/Save остаются доступны. Find пока backlog. Нельзя заявить физический mobile pass
 по desktop mobile emulation.
 
 **Project Type**: Obsidian plugin; без backend, нового scheduler или remote service.
@@ -58,12 +60,18 @@ Capability проверяется фактически; неподдержива
 acceptance устройстве; 100 mappings; completion UI ≤200 ms после готовности
 индекса на этом fixture. Скролл-области не выше доступного окна.
 
-**Constraints**: no evaluation on input; no preview network/vault/DOM/Node;
+**Constraints**: no host evaluation on input; automatic preview only in bounded
+QuickJS Worker, 450 ms debounce/cancellation; no preview network/vault/DOM/Node;
 3 release assets; offline engine loading; сохранение authored identity,
 mapping fingerprints/order/salts и текущего production JS. Пределы preview:
 64 KiB source, 2 MiB суммарных входных JSON-данных, 32 MiB guest heap,
-512 KiB guest stack, 1 s guest execution, 3 s wall watchdog, 256 KiB output,
+64 KiB guest stack, 1 s guest execution, 3 s wall watchdog, 256 KiB output,
 depth 32 / 10 000 output nodes; 5 s отдельный cold-init deadline.
+Стек 64 KiB (не 512 KiB) выбран по результатам native acceptance: при 512 KiB
+рекурсия на проверенном хосте приводит к host stack exception и последующему
+assertion `JS_FreeRuntime` (`list_empty(&rt->gc_obj_list)`). При 64 KiB проверены
+штатный `stack overflow`, чистый teardown, authored helpers и depth-32 serializer.
+Это подтверждённый budget для данного target, не универсальная граница всех хостов.
 Все лимиты централизованы в policy, не пользовательские настройки.
 Это исходные консервативные параметры для spike, не измеренные показатели.
 
@@ -119,22 +127,23 @@ specs/005-mapping-authoring/
 
 ### Source Code (repository root)
 
-Планируемые каталоги ниже **ещё не существуют**; имена файлов внутри нового
-owner уточняются только при разбиении задач после prototype approval.
+Это owner map плана; `src/settings/mappings/` уже содержит sample controller,
+completion index и draft-only modal. Preview и `src/settings/inspection/`
+остаются planned; удалённые legacy owners отмечены ниже.
 
 ```text
 src/settings/JiraSettingTab.ts               # composition/lifecycle
 src/settings/components/
   FieldMappingsComponent.ts                 # settings entry, интеграция editor
-  FieldMappingItem.ts                        # миграция textarea renderer после parity
+  # FieldMappingItem.ts retired               # заменён record editor
   FetchIssueComponent.ts                     # shared sample + inspector adapter
-  TestFieldMappingsComponent.ts              # retirement только после parity
+  # TestFieldMappingsComponent.ts retired     # parity/удаление приняты в T063
   TemplateSuggest.ts                         # выбор файла, не expression completion
-src/settings/mappings/                      # PLANNED: session, draft, completions,
-                                            # editor/modal, preview transport/policy
-src/settings/inspection/                    # PLANNED: shared CM6 JSON inspector
-src/settings/tools/mappingTransformers.ts    # преобразования, не DOM draft authority
-src/tools/convertFunctionString.ts           # pure source normalization extraction
+src/settings/mappings/                      # record Save, sample/completions/modal,
+                                            # isolated auto-preview/temporary tests
+src/settings/inspection/                    # shared CM6 JSON inspector
+src/tools/convertFunctionString.ts           # trusted compiler, pure-source re-exports
+src/tools/mappingSource.ts                   # pure legacy normalization / syntax
 src/tools/sectionTools.ts                    # body parser reuse
 src/kanban/moves/propertyOwnership.ts         # serialized Apply + expected snapshot
 src/kanban/integrations/timekeepFormat.ts     # tolerant diagnostics, strict validator
@@ -143,7 +152,7 @@ src/styles/{settings,mapping-editor,json-preview}.css
 src/styles/kanban/timekeep.css
 src/localization/source/{en,ru}/             # authored YAML, compiled/ generated
 .github/workflows/{check,release}.yml
-scripts/                                    # PLANNED: scanner/report, delivery verifier
+scripts/                                    # scanner/report, bounded delivery verifier
 tests/__tests__/                             # extension existing owner tests
 tests/e2e/                                  # existing harness, new scenario modules
 ```
@@ -155,9 +164,8 @@ tests/e2e/                                  # existing harness, new scenario mod
 - Редактор открывается из Field mappings в native `Modal`, reuse
   `inspectorLayout`, `CollapsibleSection`, `Setting` и существующих CSS owners.
   Причина: `SettingTab.hide(): void` не предоставляет veto, а собственный
-  `Modal.close()` позволяет удержать draft и предложить Apply/Discard/Cancel.
-  Направление принято на T013; Apply/persistence и прочие отсутствующие
-  возможности проверяются отдельно при production-реализации.
+  `Modal.close()` позволяет удержать draft и предложить Continue/Discard.
+  Record Save/persistence реализованы; whole-list Apply не является текущим UX.
 - `getPropertyOwnership(plugin).applyMappings` остаётся единственным mapping
   commit owner; добавить optimistic precondition внутри его serialized commit.
   Никакой второй очереди/registry или перезаписи `plugin.settings` из DOM.
@@ -174,7 +182,7 @@ tests/e2e/                                  # existing harness, new scenario mod
    limits, helpers и packaging в actual host. Gate: capability report и
    dependency/license/audit/size решение. Нет production evaluator изменений.
 3. **G2 / M004 — первый полный сценарий**: существующий GET sample по ключу →
-   один fromJira draft → completion вложенного пути → явный Test →
+    один fromJira draft → completion вложенного пути → автоматический preview →
    реальный результат/ошибка рядом. Никаких mapping saves/note/Jira writes.
    Desktop subset реально исполнен и проверен; это не полный G1/adoption.
    На target без evidence безопасного выполнения разрешён только явно
@@ -186,7 +194,7 @@ tests/e2e/                                  # existing harness, new scenario mod
 5. **G4 / M006**: после approval сверить/уточнить provisional implementation tasks:
    T019 pure normalization до T016 preview и T017 native acceptance; после
    первого production scenario review — оба направления и note reader, независимые тесты, builtins copy/conflicts,
-   Apply-races, Find/fold, полный bounded-area inventory; затем US6 Timekeep
+    Save-races, Find/fold, полный bounded-area inventory; затем US6 Timekeep
    и US7 release hardening. E01 iOS-исправление — минимальная предпосылка
    измерений на затронутом iOS, а не повод выполнять весь release поток раньше G3.
 6. **G5**: owner/unit/native/regression suites, real UI evidence, current skills,

@@ -1,0 +1,10 @@
+/* Owner: shared modals. See src/styles/README.md for callers and cascade. */
+
+.jira-comment-textarea {
+	width: 100%;
+	margin-bottom: 0.75em;
+}
+
+.jql-input-textarea {
+	height: 100px;
+}

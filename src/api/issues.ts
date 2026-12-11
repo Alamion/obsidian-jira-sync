@@ -391,6 +391,10 @@ export async function fetchIssuesByJQL(
 	const issues: JiraIssue[] = [];
 	const tokens = new Set<string>();
 	const keys = new Set<string>();
+	// Jira Server omits the whole `fields` property when a search asks for no real
+	// issue fields (for example only the pseudo-field `key`). That page is complete
+	// for key-only callers; a page missing requested real fields is still malformed.
+	const keyOnlySearch = !!fields && fields.length > 0 && fields.every((field) => field === 'key');
 	// Bounded even when Jira keeps returning unique cursors or a changing total.
 	for (let page = 0; page < 10000 && issues.length < actualLimit; page++) {
 		const remaining = actualLimit - issues.length;
@@ -407,10 +411,12 @@ export async function fetchIssuesByJQL(
 		);
 		if (!isRecord(result) || !Array.isArray(result.issues) || result.issues.length > maxResults)
 			throw new Error('invalid-search-page');
-		for (const issue of result.issues) {
-			if (!isRecord(issue) || typeof issue.key !== 'string' || !isRecord(issue.fields) || keys.has(issue.key))
+		for (const raw of result.issues) {
+			if (!isRecord(raw) || typeof raw.key !== 'string' || keys.has(raw.key))
 				throw new Error('invalid-search-page');
-			keys.add(issue.key);
+			if (!isRecord(raw.fields) && !keyOnlySearch) throw new Error('invalid-search-page');
+			const issue = isRecord(raw.fields) ? raw : { ...raw, fields: {} };
+			keys.add(issue.key as string);
 			issues.push(issue as unknown as JiraIssue);
 		}
 		if (issues.length >= actualLimit) return issues;

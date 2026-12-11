@@ -11,10 +11,11 @@ import {
 import { defaultIssue } from '../default/defaultIssue';
 import { jiraToMarkdown, markdownToJira } from './markdownHtml';
 import { markdownToAdf, adfToMarkdown } from './markdownToAdf';
+import { isSimpleMappingExpression as isSimpleExpression, normalizeMappingSource } from './mappingSource';
+export { normalizeMappingSource, validateMappingSyntax } from './mappingSource';
 
 // Constants for validation and error messages
 const FORBIDDEN_PATTERNS = ['document', 'window', 'eval', 'Function', 'fetch', 'setTimeout', 'globalThis'];
-const SYNTAX_KEYWORDS = ['return', 'if', 'else', 'for', 'while', 'switch', 'try', 'catch'];
 const SAFE_GLOBALS = {
 	jiraToMarkdown,
 	markdownToJira,
@@ -147,31 +148,6 @@ export async function validateFunctionString(
 }
 
 /**
- * Determines if the function string is a simple expression or complex function body
- * @param fnString - The function string to analyze
- * @returns Whether the string is a simple expression (vs. a full function body)
- */
-function isSimpleExpression(fnString: string): boolean {
-	const trimmed = fnString.trim();
-
-	// Check if it's a full arrow function
-	if (trimmed.match(/^\s*\(.*?\)\s*=>\s*.*$/s)) {
-		return false;
-	}
-
-	// Check if it has typical function body syntax elements
-	const hasComplexSyntax = SYNTAX_KEYWORDS.some((keyword) =>
-		// Match full keywords, not substrings
-		new RegExp(`\\b${keyword}\\b`).test(trimmed),
-	);
-
-	// Has curly braces which might indicate a code block
-	const hasCodeBlock = trimmed.includes('{') && trimmed.includes('}') && trimmed.includes('return');
-
-	return !hasComplexSyntax && !hasCodeBlock;
-}
-
-/**
  * Safely converts a string into a function that can be executed with proper context
  * @param exprString - The function or expression string to convert
  * @param type - The type of transformation function ('toJira' or 'fromJira')
@@ -201,16 +177,7 @@ export async function safeStringToFunction(
 			}
 		}
 
-		const arrowFnMatch = exprString.match(/^\s*\((.*?)\)\s*=>\s*(.*)$/s);
-		let body = arrowFnMatch ? arrowFnMatch[2].trim() : exprString.trim();
-
-		if (isSimpleExpression(body)) {
-			body = `return ${body};`;
-		}
-
-		if (body.startsWith('{') && body.endsWith('}') && !body.includes('return')) {
-			body = `{ return ${body.slice(1, -1)} }`;
-		}
+		const { body } = normalizeMappingSource(exprString, type);
 
 		const context = {
 			jiraToMarkdown,
@@ -235,8 +202,8 @@ export async function safeStringToFunction(
 		// Trusted configured JS, compiled once. Callers decide strict vs legacy error handling.
 		const callable =
 			type === 'toJira'
-				? function (value: any, api_version?: '2' | '3') {
-						return fn.call(context, value, api_version, context);
+				? function (value: any, api_version?: '2' | '3', data_source?: Record<string, any>) {
+						return fn.call(context, value, api_version, data_source, context);
 					}
 				: function (issue: JiraIssue, api_version?: '2' | '3', data_source?: Record<string, any>) {
 						return fn.call(context, issue, api_version, data_source, context);
@@ -333,7 +300,7 @@ export async function transform_string_to_functions_mappings(
 
 		if (toJiraFn && fromJiraFn) {
 			transformedMappings[fieldName] = {
-				toJira: toJiraFn as (value: any, api_version?: '2' | '3') => any,
+				toJira: toJiraFn as (value: any, api_version?: '2' | '3', data_source?: Record<string, any>) => any,
 				fromJira: fromJiraFn as (
 					issue: JiraIssue,
 					api_version?: '2' | '3',

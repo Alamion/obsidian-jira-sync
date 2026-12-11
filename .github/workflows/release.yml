@@ -27,9 +27,18 @@ jobs:
                   yarn run validate_locale_once
                   yarn run lint
                   yarn run test --maxWorkers=2
-                  node --test tests/e2e/builtin-mapping-provenance.test.mjs tests/e2e/cdp-client.test.mjs
+                  node --test tests/e2e/builtin-mapping-provenance.test.mjs tests/e2e/cdp-client.test.mjs tests/e2e/scanner-preflight.test.mjs tests/e2e/version-gate.test.mjs tests/e2e/obsidian-delivery.test.mjs
                   yarn audit
+                  yarn scanner:tools
+                  yarn scanner:preflight
                   yarn run build
+
+            - name: Upload scanner report
+              if: always()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: scanner-report
+                  path: tmp/obsidian-scanner-report.json
 
             - name: Verify release version
               env:

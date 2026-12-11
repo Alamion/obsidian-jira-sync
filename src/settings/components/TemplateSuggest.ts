@@ -20,6 +20,7 @@ export class TemplateSuggest extends AbstractInputSuggest<TemplateOption> {
 		inputEl: HTMLInputElement,
 		templateDirectory: string | null = null,
 		onChange?: (value: string) => void,
+		private readonly logSelection = true,
 	) {
 		super(app, inputEl);
 		this.templateDirectory = templateDirectory;
@@ -83,6 +84,7 @@ export class TemplateSuggest extends AbstractInputSuggest<TemplateOption> {
 	}
 
 	getSuggestions(inputStr: string): TemplateOption[] {
+		this.loadTemplates();
 		const query = inputStr.toLowerCase().trim();
 
 		if (!query) {
@@ -101,7 +103,7 @@ export class TemplateSuggest extends AbstractInputSuggest<TemplateOption> {
 	}
 
 	selectSuggestion(template: TemplateOption): void {
-		debugLog('selected Templates Folder', template);
+		if (this.logSelection) debugLog('selected Templates Folder', template);
 		this.setValue(template.path);
 		if (this.onChange) {
 			this.onChange(template.path);

@@ -1,0 +1,20 @@
+title: Issue JSON
+find: Find
+find_placeholder: Search keys or values
+previous: Previous
+next: Next
+clear: Clear
+close_search: Close search
+fold: Fold all
+unfold: Unfold all
+copy: Copy full JSON
+expand: Expand JSON view
+restore: Restore inline JSON view
+close_expanded: Back to settings
+copied: Full JSON copied
+copy_failed: Could not copy JSON to the clipboard.
+parsing: JSON is still being parsed. Try folding again shortly.
+empty_search: Enter text to search keys and values.
+no_matches: No matches
+matches: Match found
+ready_search: Press Enter to find matches.

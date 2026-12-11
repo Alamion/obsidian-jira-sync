@@ -9,11 +9,12 @@ const { out } = await buildProbe();
 const moduleUrl = pathToFileURL(resolve(out, 'guest.mjs')).href;
 const reference = await import(pathToFileURL(resolve(out, 'helpers.mjs')));
 const input = { issue: { fields: { summary: 'Example', count: 0, flag: false } }, api_version: '3', data_source: {} };
-function run(requests, timeout = 5000) {
+function run(requests, timeout = 5000, stackSizeMb) {
 	return new Promise((resolveResult, reject) => {
 		const results = [];
 		const worker = new Worker(new URL('./node-runner.mjs', import.meta.url), {
 			workerData: { moduleUrl, requests },
+			...(stackSizeMb === undefined ? {} : { resourceLimits: { stackSizeMb } }),
 		});
 		const timer = setTimeout(() => {
 			void worker.terminate();
@@ -89,7 +90,15 @@ for (const [name, source, statuses] of [
 	['nodes', 'Array(11000).fill(0)', ['output-limit']],
 	['cycle', '(() => {let x={};x.x=x;return x})()', ['unsupported-output']],
 	['accessor', '({get x(){return 1}})', ['unsupported-output']],
+	['getter-not-invoked', '({get x(){while(true){}}})', ['unsupported-output']],
+	['proxy-budget', 'new Proxy({}, {getPrototypeOf(){while(true){}}})', ['timeout']],
+	['toJSON-not-invoked', '({toJSON(){while(true){}}})', ['unsupported-output']],
+	['helper-budget', 'markdownToAdf("x".repeat(40*1024*1024))', ['memory-limit', 'expression-error']],
 	['promise', 'Promise.resolve(1)', ['unsupported-output']],
+	['non-finite', 'NaN', ['unsupported-output']],
+	['sparse-array', '[,,1]', ['unsupported-output']],
+	['sparse-huge-array', 'Array(1000000000)', ['output-limit']],
+	['utf8-output', '"😀".repeat(65537)', ['output-limit']],
 	['import', 'import("node:fs")', ['unsupported-output']],
 	['regex', '/(a+)+$/.test("a".repeat(40)+"!")', ['timeout', 'watchdog']],
 ]) {
@@ -121,4 +130,59 @@ test('toJira uses explicit selected value and api version', async () => {
 	]);
 	assert.equal(result.status, 'success', JSON.stringify(result));
 	assert.deepEqual(decode(result.output), { value: 42, api_version: '2' });
+});
+
+test('production normalized bodies retain context this and remain inside the guest', async () => {
+	const requests = [
+		{
+			normalizedSource: 'return this.markdownToJira(value);',
+			direction: 'toJira',
+			input: { value: '# Heading', api_version: '2' },
+		},
+		{
+			normalizedSource: 'return ({}).constructor.constructor("return typeof process")();',
+			direction: 'fromJira',
+			input,
+		},
+	];
+	const results = await run(requests);
+	assert.equal(results[0].status, 'success');
+	assert.equal(decode(results[0].output), reference.markdownToJira('# Heading'));
+	assert.equal(results[1].status, 'success');
+	assert.equal(decode(results[1].output), 'undefined');
+});
+
+test('production normalized recursion is classified and disposed', async () => {
+	const [result] = await run([
+		{ normalizedSource: 'function f(){return f()} return f();', direction: 'fromJira', input },
+	]);
+	assert.equal(result.status, 'expression-error', JSON.stringify(result));
+});
+
+test('recursion on a constrained host stack unwinds and permits another context', async () => {
+	const requests = [
+		'function f(){return f()} return f();',
+		'function f(){return g()} function g(){return f()} return f();',
+	].flatMap((normalizedSource) => [{ normalizedSource, direction: 'fromJira', input }, request('42')]);
+	const results = await run(requests, 5000, 1);
+	assert.equal(results.length, requests.length);
+	for (let i = 0; i < results.length; i += 2) {
+		assert.equal(results[i].status, 'expression-error', JSON.stringify(results[i]));
+		assert.match(results[i].diagnostic, /stack overflow/);
+		assert.equal(results[i + 1].status, 'success', JSON.stringify(results[i + 1]));
+		assert.equal(decode(results[i + 1].output), 42);
+	}
+});
+
+test('the reduced stack supports bounded nested serialization and classifies excess depth', async () => {
+	const sources = [
+		'let x=0; for(let i=0;i<32;i++) x={child:x}; return x;',
+		'let x=0; for(let i=0;i<34;i++) x={child:x}; return x;',
+	];
+	const results = await run(sources.map((normalizedSource) => ({ normalizedSource, direction: 'fromJira', input })));
+	assert.equal(results[0].status, 'success', JSON.stringify(results[0]));
+	let value = decode(results[0].output);
+	for (let i = 0; i < 32; i++) value = value.child;
+	assert.equal(value, 0);
+	assert.equal(results[1].status, 'output-limit', JSON.stringify(results[1]));
 });

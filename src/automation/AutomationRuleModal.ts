@@ -30,7 +30,7 @@ export class AutomationRuleModal extends Modal {
 		this.owner = owner;
 		const intro = document.createElement('p');
 		intro.textContent = t('automation.draft-help');
-		layout.controls.append(intro);
+		layout.list.append(intro);
 		const controls = document.createElement('fieldset');
 		controls.className = 'jira-automation-controls';
 		layout.list.append(controls);
@@ -46,7 +46,7 @@ export class AutomationRuleModal extends Modal {
 		folderError.dataset.automationFolderError = '';
 		const folderValid = (): boolean => {
 			const target = folder === '' ? this.app.vault.getRoot() : this.app.vault.getAbstractFileByPath(folder);
-			return chosen && validAutomationFolder(folder) && target instanceof TFolder;
+			return chosen && validAutomationFolder(folder, this.app.vault.configDir) && target instanceof TFolder;
 		};
 		const validate = (): void => {
 			const valid = folderValid();

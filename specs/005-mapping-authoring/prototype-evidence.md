@@ -1,6 +1,6 @@
 # Prototype / feasibility evidence: 005
 
-## Authority and reuse
+## Authority and reuse — historical prototype stage
 
 Поручение 2026-12-08 разрешает non-product проверку и интерактивный прототип.
 Production UI/evaluator/sync/CI/release и рабочие vaults не изменять.
@@ -13,7 +13,7 @@ styles и current pure Markdown/ADF helpers. Новые probe файлы нах�
 Deps отдельным Yarn lock, output только gitignored tmp; не подменять
 действующий evaluator проверкой sandbox.
 
-## Checkpoint
+## Historical prototype checkpoint
 
 - Tasks созданы: T001–T049, формат/ID/story/path/proof проверены.
   По US1–7 соответственно 11/5/5/3/4/4/8 задач; setup/final — 9.
@@ -197,3 +197,190 @@ version-check ожидаемо требует manifest bump из-за test/probe
 изменений, поэтому этот commit выполняется без hook, а не с фиктивной версией.
 Следующий шаг после отдельного разрешения реализации — T014/T019; push,
 publication и working-vault deployment не выполняются.
+
+## Implementation checkpoint — 2026-12-08
+
+`/speckit-implement` разрешён сопровождающим. Первый scope — T014/T015,
+T019/T016/T017, затем scenario review до остальных stories.
+Reuse decision: общий session-local controller в `src/settings/mappings/`
+использует существующий `src/api/issues.ts:fetchIssue`, captured context/
+credential guards из `src/tools/kanbanConnection.ts` и immutable fields/expand
+intent. `FetchIssueComponent` остаётся владельцем raw render/rename/settings.
+Нормализация извлекается из существующего `safeStringToFunction` без смены
+legacy body semantics/fingerprints; новый syntax path только Acorn, без
+Function/eval/runtime-validation. Старые trusted sync callers не меняют policy.
+Действующие ignore patterns покрывают Node/build/tmp/env/locks; npm package
+не публикуется, отдельные Docker/Terraform/Helm ignores не требуются.
+Следующий шаг: red tests T014/T019, затем controller/normalizer implementation.
+T009 остаётся partial; production preview до T016 adoption review unavailable.
+T015 discovery: root state 6.5.0 и nested view/state 6.6.0 дают nominal
+EditorState type conflict при реальном editor construction. Выбрано выровнять
+dev state pin до 6.7.6 и явно объявить уже используемый host autocomplete adapter
+6.20.1; потребовалась root resolution, чтобы выровнять также существующий
+range-lock 6.6.0. Не кастовать несовместимые nominal types. Esbuild state/view/autocomplete
+остаются externals, runtime host singleton не подменяется. QuickJS/root runtime
+dependency этим решением не принимается.
+
+### Current implementation checkpoint
+
+- **T014/T015/T019 done**, tasks updated; 15/49 checked in total.
+  Controller captures intent before debounce, then validates actual dispatch/
+  response identity, fields/expand, credential changes and generation. Raw view
+  and modal read one immutable sample; stale/error never becomes current input.
+- The new settings entry does not call legacy init/hide-save. The obsolete
+  `FieldMappingItem`, DOM collector/runtime-input validation helpers and their
+  uncalled styles were removed after caller searches and source/style guards,
+  not exempted from reachability checks. Old Test section remains until parity.
+- Production modal: one in-memory fromJira draft, separate identifiers, actual
+  scoped sample fetch, cursor completion with visible type/example, native
+  Discard/Continue guard. Apply/Test disabled and labelled as incomplete.
+  No full mapping list/toJira/catalog/Find-fold/persistence claim.
+- Fixed real-host defects: shared modal width now uses `inspectorLayout` wide
+  variant; Escape dismisses completion before closing a clean modal; dismissing
+  confirmation clears its latch. Native tests wait for the real settings save
+  chain before file readback (avoids transient partial JSON).
+- Native runner uses fixed fake-Jira ports by default: independent workdirs alone
+  do not permit concurrent native runs. One attempted parallel start failed
+  before a suite; subsequent runs were serialized, no working application touched.
+
+**Final draft acceptance**:
+`tmp/005-production-draft-run9/e2e-report.json` — **23/23**, real Obsidian
+1.12.7 / Electron 39.8.3. Tested raw/modal shared sample, nested keyboard
+completion, popup escape/reopen, both identifiers, unchanged fieldMapping/note
+hashes and read-only ledger, EN/RU × light/dark × normal/narrow.
+
+**Visual evidence**: personally inspected full normal/narrow locale/theme +
+JSON matrix in run7; after the last completion-label edit inspected fresh run8
+normal/narrow representative screens, highlighted JSON, close prompt and all
+four narrow locale/theme popups plus normal popup. Type/example labels now
+visible (host styling hid the default detail span), wrap inside narrow popup;
+labels insert only the path, not display metadata. No clipped action/popup,
+wrong-theme panel or unreachable scroll region found in affected states.
+Disabled Test/Apply and absence of saving are intentional stage limitations.
+
+- [Current editor](../../tmp/005-production-draft-run9/mapping-production-ru-dark-normal.png)
+- [JSON highlight retained](../../tmp/005-production-draft-run9/mapping-production-json-ru-dark-normal.png)
+- [Typed/example completion](../../tmp/005-production-draft-run8/mapping-production-popup.png)
+- [Narrow completion](../../tmp/005-production-draft-run9/mapping-production-popup-ru-dark-narrow.png)
+
+**Historical pre-approval checkpoint (superseded by the production checkpoint below)**:
+`specs/005-mapping-authoring/preview-adoption.md` records 85-case parity,
+memory/repeated-run proof and final confinement replay. T016 has no production
+backend/dependency enabled; T017 real production Test/timing/privacy and all
+following scenarios remain open. Next action is explicit residual-risk/target
+policy review required by authoring contract §8, then T016 → T017.
+
+Checks after affected edits (exit **0**):
+
+- `yarn test --maxWorkers=2`: **117 files / 1441 tests**, final repeat after
+  legacy notification guard in `tmp/005-implementation-vitest-final3.log`;
+  affected **52/52** also passed in `tmp/005-foundation-tests-final.log`.
+- `yarn build`: `tmp/005-implementation-build-final.log`; CSS generated normally,
+  never edited by hand. Prototype typecheck also passed.
+- `yarn lint`: **0 errors / 114 warnings**, `tmp/005-implementation-lint-final.log`.
+  Warning count fell because retired helpers were removed; no rules disabled.
+- `node --test` guest/provenance/CDP: **32/32**,
+  `tmp/005-implementation-node.log`; root `yarn audit --json`: **0 vulnerabilities**.
+- Locale validation passed; native draft **23/23**, pre-adoption **9/9**,
+  original probe confinement replay **54/54**; all use new throwaway dirs.
+
+Additional native regression: `tmp/005-production-legacy-guard-red/` reproduced
+automatic execution of a retained legacy Test expression when the modal fetched
+a shared sample (**22/23**, intentional red). Fixed by scoping the legacy
+notification to raw-view-owned request generations; modal publication still
+updates the raw JSON display but never triggers that legacy evaluator.
+Run9 **23/23** confirms the negative side-effect sentinel stays absent.
+Fresh run9 editor, narrow completion and highlighted JSON screenshots were also
+personally inspected; layout/controls match the unchanged run8 visual matrix.
+The old Test section's own typing/raw-fetch behavior was not removed or weakened.
+After this behavior-only fix, build/lint were repeated (exit 0); full-suite
+repeat is recorded in `tmp/005-implementation-vitest-final3.log`.
+
+No deploy, live Jira, push, publication or new commit. User change in
+`specs/001-kanban-board/spec.md` preserved. This draft-only checkout is not
+ready for installation into a working vault.
+
+## Historical checkpoint — production preview, blocked security gate (resolved below)
+
+The maintainer accepted QuickJS/WASM 0.32.0/residual risk and verified-desktop-first
+policy. T016 wiring is implemented under `src/settings/mappings/preview/` with
+offline assets in `main.js`, selected-input preflight, correlation, cancellation,
+disposable Worker and bounded tagged values; trusted sync is unchanged.
+T016/T017 remain unchecked. This is not a deployable replacement.
+
+- `tmp/005-production-preview-run3/`: **32/32** production assertions, explicit
+  real result/error/timeout, no-save/no-note-write, offline cold Worker, privacy
+  sentinel channels, legacy auto-execution regression and fail-closed editing.
+  Completion 30 real prefix input-to-frame samples: **max 118.5 ms, p95 117.9 ms**.
+  Human SC-001/device approval and actual index-build timing remain unverified.
+- `tmp/005-production-parity-run16/`: **22/23**, **85/85** authored parity,
+  all confinement checks except recursion, 100 mixed runs and 20 real production
+  open/Test/close cycles; RSS/heap gates passed after equivalent UI-cache warmup.
+  Earlier run14 had an additional incorrectly authored getter fixture; its
+  legacy normalizer returns undefined. The corrected explicit-return fixture
+  passes without changing normalization semantics.
+- Production recursion `function f(){return f()} return f();` causes QuickJS
+  `JS_FreeRuntime` assertion `list_empty(&rt->gc_obj_list)` instead of clean
+  expression-error cleanup. Worker is terminated and Test becomes unavailable;
+  draft editing remains usable. Native stack assertion deliberately stays red.
+  Node normalized-recursion fixture passes, so Node is not an adequate substitute.
+  Temporary diagnostic response in run11 established the runtime assertion;
+  shipped diagnostic remains generic `engine-unavailable`.
+- Tried and removed: guest catch/envelope, unminified Worker, zero teardown stack
+  limit, and nested lexical wrapper. None fixed native recursion. Runtime/context
+  disposal has **not** been skipped; budgets/tests have not been relaxed.
+- Isolated GPU-process crashes also interrupted some attempts. Run6 used an
+  in-process-GPU diagnostic wrapper and is not final target acceptance. Native
+  runs7/14/16 used the normal harness; failed attempts remain recorded.
+- Current visuals personally inspected in native runs1/3: explicit result,
+  expression error, timeout, normal/narrow EN/RU light/dark, highlighted JSON,
+  popup, close prompt and fail-closed editable state. Evidence remains under
+  `tmp/005-production-preview-run3/`; narrow desktop is not mobile acceptance.
+
+Regression: `tmp/005-preview-regression-final.log` **118 files / 1450 tests**;
+Node guest/provenance/CDP in `tmp/005-preview-node-final.log`; build/types/locales,
+lint (0 errors), audit (0 vulnerabilities) passed. Final affected checks are
+recorded alongside their logs, not inferred from prior prototype proof.
+
+**Next task / blocker:** resolve native recursive runtime cleanup without dropping
+disposal, changing trusted normalization, weakening tests or silently upgrading
+the approved engine. Then repeat affected security/build/UI checks, close T016,
+complete T017 human/timing evidence and show the first scenario for review before
+US2+. No working vault deployment, Jira mutation, push, publication or commit.
+
+## Current checkpoint — cleanup resolved, T016 verified desktop complete
+
+The source/policy now uses a **64 KiB guest stack** and policy-v2; engine packages,
+trusted normalization, `with(context)`, heap/time/output limits and actual
+context/runtime disposal remain unchanged. Set-based serializer tracking is
+restored: the WeakSet hypothesis did not fix the assertion and was removed.
+The reduced stack is verified for the agreed desktop only, not a universal host bound.
+
+- `tmp/005-cleanup-security-corpus-final/`: **32/32**, **85/85** authored parity,
+  direct/mutual recursion → guest `stack overflow` and a successful next Test;
+  depth32 succeeds, depth34 is output-limit. Getter/toJSON non-execution, proxy
+  interruption and helper allocation limits also pass. 10 warmups, 100 mixed
+  success/error/timeout/cancel runs and 20 real production-modal Test/close cycles
+  pass disposal and unchanged RSS/heap gates.
+- `tmp/005-cleanup-authoring-final/`: **33/33**, same-session Test after recursion,
+  real result/error/timeout, offline/private-input/no-write checks and 30 prefix
+  input→frame samples: max **119 ms**, p95 **118.7 ms**. Fresh recursion/stale,
+  normal RU-dark, narrow EN-light popup and narrow RU-dark highlighted JSON were
+  personally inspected; layout/feedback are readable and Test remains enabled.
+- `tmp/005-cleanup-node-corpus-final.log`: **43/43** guest/provenance/CDP checks,
+  including direct/mutual recursion with a 1 MiB host-worker stack and a subsequent
+  fresh context, plus positive depth32 and negative excess-depth serialization.
+- `tmp/005-cleanup-vitest-final.log`: **118 files / 1450 tests**.
+  Build/types/locales and lint (0 errors / 114 warnings) pass in the corresponding
+  `tmp/005-cleanup-{build,locales,lint}-final.log` files. Dependency/audit evidence
+  is unchanged: no package/version changes were introduced by cleanup.
+
+T016 is complete for the approved target. T017 remains partial: human SC-001,
+device approval and original index-build timing are unverified. Next is the
+first-scenario review/missing T017 acceptance, not expansion into US2+.
+After this checkpoint the maintainer accepted the result and explicitly requested
+dev installation. Exact-tested runtime was installed with Obsidian closed;
+306 other vault-file hashes, including settings, stayed unchanged.
+Deployment hashes/private backup pointer: `specs/005-mapping-authoring/acceptance.md`.
+Human checklist: `specs/005-mapping-authoring/manual-review.md`. Working-host
+startup/human timing remain unverified. No live Jira, push, publication or commit.

@@ -29,6 +29,17 @@ export class AutomationSettingsComponent implements SettingsComponent {
 		root.className = 'jira-automation-settings';
 		container.append(root);
 		owner.register(() => root.remove());
+		owner.registerDomEvent(root, 'keydown', (event) => {
+			const target = event.target as HTMLElement;
+			if (
+				!event.defaultPrevented &&
+				target.matches('[data-action="automation-edit"], [data-action="automation-remove"]') &&
+				(event.key === 'Enter' || event.key === ' ')
+			) {
+				event.preventDefault();
+				target.click();
+			}
+		});
 		const { plugin, app } = this.props,
 			store = plugin.automation.store;
 		const data = store.read();
@@ -49,6 +60,9 @@ export class AutomationSettingsComponent implements SettingsComponent {
 		this.renderAddAction(actions, () => openEditor());
 		const list = document.createElement('div');
 		list.className = 'jira-automation-rule-list';
+		list.tabIndex = 0;
+		list.setAttribute('role', 'region');
+		list.setAttribute('aria-label', t('automation.title'));
 		root.append(list);
 		if (!data.rules.length) {
 			const empty = document.createElement('p');
@@ -90,11 +104,15 @@ export class AutomationSettingsComponent implements SettingsComponent {
 				.addExtraButton((button) => {
 					button.setIcon('pencil').setTooltip(t('automation.edit-title'));
 					button.extraSettingsEl.dataset.action = 'automation-edit';
+					button.extraSettingsEl.tabIndex = 0;
+					button.extraSettingsEl.setAttribute('role', 'button');
 					button.onClick(() => openEditor(rule));
 				})
 				.addExtraButton((button) => {
 					button.setIcon('x').setTooltip(t('automation.remove'));
 					button.extraSettingsEl.dataset.action = 'automation-remove';
+					button.extraSettingsEl.tabIndex = 0;
+					button.extraSettingsEl.setAttribute('role', 'button');
 					button.onClick(() => {
 						const confirm = new ConfirmModal(
 							app,

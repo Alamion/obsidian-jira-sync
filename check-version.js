@@ -29,7 +29,9 @@ if (manifestChanged && hasCodeChanges) {
 			encoding: 'utf-8',
 		});
 
-		if (!manifestDiff.includes('"version"')) {
+		const addedVersion = /^\+\s*"version"\s*:\s*"([^"]+)"/m.exec(manifestDiff)?.[1];
+		const removedVersion = /^-\s*"version"\s*:\s*"([^"]+)"/m.exec(manifestDiff)?.[1];
+		if (!addedVersion || addedVersion === removedVersion) {
 			console.error('\x1b[33m⚠️  manifest.json has been modified, but the version has not been updated!\x1b[0m');
 			console.error('');
 			console.error('If this is intentional, use:');
@@ -37,7 +39,10 @@ if (manifestChanged && hasCodeChanges) {
 			console.error('');
 			process.exit(1);
 		}
-	} catch (error) {}
+	} catch {
+		console.error('Unable to verify the staged manifest version.');
+		process.exit(1);
+	}
 }
 
 console.log('\x1b[32m✓ Version check passed\x1b[0m');

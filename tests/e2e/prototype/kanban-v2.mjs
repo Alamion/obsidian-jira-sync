@@ -1,6 +1,6 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { servePrototype } from '../../../docs/prototypes/kanban-v2/serve.mjs';
+import { servePrototype } from '../../../specs/001-kanban-board/prototype/serve.mjs';
 import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 

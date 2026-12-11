@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'fs';
 import { parse } from 'yaml';
 import { localNoteCopy, noteActionPath, sourceAllowsNotePath } from '../../../src/file_operations/kanbanNoteActions';
 
@@ -26,6 +27,14 @@ describe('V2 local note action safety', () => {
 			expect(localNoteCopy(source, [])).toBe('Plain\nAfter\n');
 		}
 	});
+	it('preserves CRLF terminators and a missing final newline when stripping timers', () => {
+		expect(localNoteCopy('Text\r\n```timekeep\r\n{"entries":[]}\r\n```\r\nTail', [])).toBe('Text\r\nTail');
+		expect(localNoteCopy('Text\n```timekeep\n{"entries":[]}\n```\nTail', [])).toBe('Text\nTail');
+	});
+	it('runs on runtimes without lookbehind support', () => {
+		const source = readFileSync('src/file_operations/kanbanNoteActions.ts', 'utf8');
+		expect(source).not.toMatch(/\(\?<[=!]/);
+	});
 	it('accepts plain notes and preserves unrelated code blocks', () => {
 		expect(localNoteCopy('Hello\n```js\nconst value = 1;\n```\n', [])).toBe(
 			'Hello\n```js\nconst value = 1;\n```\n',
@@ -40,6 +49,7 @@ describe('V2 local note action safety', () => {
 		'````markdown\n```timekeep\n{"entries":[]}\n```\n````\n',
 		'```timekeep\nnot json\n```\n',
 		'```timekeep\n{"entries":[{"subEntries":"invalid"}]}\n```\n',
+		'```timekeep\n{"entries":[{"name":"Reversed","startTime":"2026-11-29T11:00:00Z","endTime":"2026-11-29T10:00:00Z","subEntries":null}]}\n```\n',
 		'`jira-sync-section-key`\nA-1',
 		'`jira-sync-section-description`\nDescription',
 		'---\nbase: &identity A-1\nkey: *identity\n---\n',

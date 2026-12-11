@@ -35,6 +35,26 @@ and JQL discovery, read [the current automation flow](automation.md#current-sche
 
 ## Repeatable implementation decisions
 
+### Documentation and repository housekeeping
+
+- `README.md` is the product overview: retain the basic workflow GIF and Jira ↔
+  Obsidian field-comparison image, not only specialist editor screenshots.
+- `docs/` owns current user guides, examples, public media and reusable testing
+  instructions; `docs/README.md` is its index. Dated acceptance/research/release
+  reports and approved design references belong to the owning feature in `specs/`.
+- Search callers before moving/deleting files. Historical commands may retain
+  original paths with an explicit relocation index; current links/imports and
+  runners must use current paths. Preserve pinned prototype bytes and verify
+  its hash manifest after relocation. Never retire tests because they look old.
+- Kanban's pinned reference lives in `specs/001-kanban-board/prototype/`;
+  `tests/e2e/prototype/kanban-v2.mjs` and the prototype/layout/status-color unit
+  suites import it. Verify with
+  `sha256sum --check specs/001-kanban-board/prototype/approved.sha256` and
+  `bash tests/e2e/run-prototype-review.sh`; this is reference verification, not
+  production acceptance.
+- Delete only verified redundant/unneeded assets. Do not clear ignored scratch,
+  user changes, dependency trees, private configs or evidence as incidental cleanup.
+
 ### Extend behavior at the narrowest owner
 
 - New Jira read: use existing scoped API/auth transport. Never implement direct
@@ -77,6 +97,38 @@ Bad: a second search paginator, import queue, scheduler or account-selection swi
 - Preserve old optional schemas, account/path/ctime stamps and unknown recovery
   data. Only an explicit compatible write publishes a new settings snapshot.
 - Extend tests at the owner; do not add another fixture server/test runner.
+
+## Host compatibility owners
+
+- `src/settings/JiraSettingTab.ts` keeps its manual/native renderer for older-host
+  compatibility. Modern settings-search definitions are deferred: do not add a
+  nonempty `getSettingDefinitions()` tree as metadata only, since it replaces the
+  manual display path. A future migration must preserve custom controls and the
+  supported older-host fallback without silently raising the minimum version.
+
+- `src/tools/filesUtils.ts:isVaultConfigPath` owns config-root/descendant exclusion
+  using the live `Vault.configDir`, case-conservative and segment-aware. Folder
+  syntax validation is separate from permission to write/run in the current vault.
+- `src/localization/translator.ts` uses public `getLanguage()` (since 1.8.7).
+  Preserve legacy list-valued translations used by Worklog; do not make a
+  string-only cleanup that turns month arrays into missing keys.
+  `BoardActivityModal.ts` and `cardRenderer.ts` use the host language for dates.
+- Native settings/preset rejection feedback uses `Notice` with
+  `src/localization/source/{en,ru}/settings/common.yaml`; these new rejection
+  handlers do not log raw response/error payloads.
+- UI frames/deadlines belong to the owning element/modal window. Mapping
+  `preview/client.ts` accepts a captured window for paired set/clear deadlines;
+  modal and temporary rows supply it. Sample controller/activity clocks are
+  session/plugin-owned. Node transport deadlines and CLI watchers are not UI timers.
+- A Bases container can be adopted by a popout after construction:
+  `JiraKanbanView.ts` resolves the current document at scheduling time and remembers
+  the frame's window for cancellation. `ProgressiveCardColumn.ts` also transfers a
+  pending frame and resize subscription when its body changes documents.
+- `tests/e2e/board/v2-platform-compatibility.mjs` verifies an owned real Obsidian
+  popout and failed preset feedback. Native fixtures select `E2E_LOCALE=en|ru`
+  before host reload; changing localStorage between modal opens does not change
+  cached public language. Popout test opt-in delegates only native `about:blank`
+  bootstrap; external opens stay captured.
 
 ## Mapping details
 

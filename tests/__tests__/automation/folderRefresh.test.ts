@@ -17,6 +17,14 @@ async function setup() {
 	return { ...h, store, rule, claim, runner: new FolderRefresh(h.plugin, store) };
 }
 describe('folder snapshot and serial scoped pull runner', () => {
+	it('refuses a saved rule targeting the live config directory without reading notes', async () => {
+		const h = await setup();
+		h.app.vault.configDir = 'Config';
+		const read = vi.spyOn(h.app.vault, 'read');
+		const result = await h.runner.run({ ...h.rule, folder: 'Config' }, h.claim, () => true);
+		expect(result.kind).toBe('failed');
+		expect(read).not.toHaveBeenCalled();
+	});
 	it('uses segment-aware folder descendants, including explicit root', () => {
 		expect(inAutomationFolder('Tasks/Sub/a.md', 'Tasks')).toBe(true);
 		expect(inAutomationFolder('Tasks-old/a.md', 'Tasks')).toBe(false);

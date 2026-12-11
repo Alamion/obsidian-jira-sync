@@ -373,11 +373,17 @@ export async function startFakeJira({
 			if (!query) return reply(response, 400, { errorMessages: ['Unsupported fixture search'] });
 			const found = connection.issues.get(query[1]);
 			if (resource === 'search/approximate-count') return reply(response, 200, { count: found ? 1 : 0 });
+			// Jira Server drops the whole `fields` property when no real issue field is
+			// requested (for example only the pseudo-field `key`). Mirror that shape so
+			// key-only callers are exercised against the real response, not a richer one.
+			const keyOnlySearch =
+				Array.isArray(body.fields) && body.fields.length > 0 && body.fields.every((field) => field === 'key');
 			const issues = found
 				? [
 						{
 							...found,
 							key: query[1],
+							...(keyOnlySearch ? { fields: undefined } : {}),
 							self: `${baseUrl}${contextPath}/rest/api/${version}/issue/${process.env.E2E_JIRA_NUMERIC_SELF === '1' ? found.id : query[1]}`,
 						},
 					]

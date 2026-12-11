@@ -14,6 +14,12 @@ export class ProgressiveCardColumn extends Component {
 	private frame = 0;
 	private budget = 40;
 	private alive = true;
+	private frameWindow: Window | null = null;
+	private resizeWindow: Window | null = null;
+	private readonly resized = (): void => this.schedule();
+	private get view(): Window {
+		return this.body.ownerDocument.defaultView ?? window;
+	}
 	constructor(
 		private readonly body: HTMLElement,
 		private readonly remembered: Map<string, number>,
@@ -25,7 +31,6 @@ export class ProgressiveCardColumn extends Component {
 	) {
 		super();
 		this.registerDomEvent(body, 'scroll', () => this.schedule());
-		this.registerDomEvent(window, 'resize', () => this.schedule());
 		if (typeof ResizeObserver !== 'undefined') {
 			const observer = new ResizeObserver(() => this.schedule());
 			observer.observe(body);
@@ -33,7 +38,10 @@ export class ProgressiveCardColumn extends Component {
 		}
 		this.register(() => {
 			this.alive = false;
-			cancelAnimationFrame(this.frame);
+			this.frameWindow?.cancelAnimationFrame(this.frame);
+			this.frameWindow = null;
+			this.resizeWindow?.removeEventListener('resize', this.resized);
+			this.resizeWindow = null;
 			this.lists.length = 0;
 		});
 	}
@@ -64,7 +72,7 @@ export class ProgressiveCardColumn extends Component {
 		this.remembered.set(list.key, list.count);
 	}
 	private append(list: SiblingList, desired: number): void {
-		const focused = document.activeElement === list.button;
+		const focused = this.body.ownerDocument.activeElement === list.button;
 		let first: HTMLElement | null = null;
 		while (list.count < Math.min(desired, list.paths.length)) {
 			const path = list.paths[list.count];
@@ -82,9 +90,22 @@ export class ProgressiveCardColumn extends Component {
 		if (focused) first?.querySelector<HTMLElement>('.jira-kanban-summary')?.focus();
 	}
 	schedule(): void {
-		if (!this.alive || this.frame) return;
-		this.frame = requestAnimationFrame(() => {
+		if (!this.alive) return;
+		const view = this.view;
+		if (this.resizeWindow !== view) {
+			this.resizeWindow?.removeEventListener('resize', this.resized);
+			view.addEventListener('resize', this.resized);
+			this.resizeWindow = view;
+		}
+		if (this.frame && this.frameWindow !== view) {
+			this.frameWindow?.cancelAnimationFrame(this.frame);
 			this.frame = 0;
+		}
+		if (this.frame) return;
+		this.frameWindow = view;
+		this.frame = view.requestAnimationFrame(() => {
+			this.frame = 0;
+			this.frameWindow = null;
 			if (!this.alive || this.paused() || !this.body.getClientRects().length) return;
 			const viewport = this.body.getBoundingClientRect();
 			if (!viewport.height || !viewport.width) return;
@@ -93,7 +114,7 @@ export class ProgressiveCardColumn extends Component {
 			for (const list of [...this.lists]) {
 				if (
 					list.button.hidden ||
-					document.activeElement === list.button ||
+					this.body.ownerDocument.activeElement === list.button ||
 					!list.button.getClientRects().length
 				)
 					continue;

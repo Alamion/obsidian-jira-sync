@@ -2,19 +2,37 @@
 
 Design contract для FR-001–020. Модель состояний — [data-model.md](../data-model.md).
 Все названия новых интерфейсов проектные, не существующие exports.
+Последний review уточнил UX: компактный settings inventory, один record на modal,
+отдельное явное Save и подтверждаемое удаление. Suggestions/preview автоматически
+debounced; это заменяет прежнюю обязательную кнопку Test. Решение:
+[review refinements](../review-refinements.md).
+Inventory показывает отдельно подписанные bounded excerpts обоих направлений;
+нормализация whitespace разрешена только для отображения, не для сохранения.
+Completion keyboard: Tab accepts/retains focus/reopens next-level children,
+без повторного предложения принятого пути; leaf завершает цепочку.
+Enter accepts/blurs; без
+успешного completion Enter остаётся обычным multiline edit. Selection palette
+берётся из темы хоста, включая dark.
+Remove/Discard confirmations используют единый native-title/body вариант,
+длинные кнопки остаются внутри narrow dialog.
 
 ## 1. Ownership и lifecycle
 
 - `JiraSettingTab` / Field mappings entry открывают один authoring session.
-- Native Modal объединяет список/draft/editor/test/result; не отдельная секция
-  Test. Sample/controller общий с FetchIssue, без обязательной зависимости от
+- В настройках остаётся компактный inventory с add/edit/remove. Native Modal
+  объединяет оба направления выбранной записи, inputs и соседние results.
+  Sample/controller общий с FetchIssue и всеми модалками сеанса, без зависимости от
   конкретного input DOM. Существующие filename/rename/fields/expand controls
   остаются в своих владельцах, rename не вызывается authoring.
-- Collapse не означает закрытие draft или Apply. Close/Escape/backdrop/mobile
-  back при dirty вызывают Apply / Discard / Cancel; Cancel оставляет editor.
-  Apply error оставляет dialog и draft, Notice сообщает временный исход.
+- Collapse не означает закрытие формы или Save. Close/Escape/backdrop/mobile
+  back при dirty вызывают Discard / Continue; Continue оставляет editor.
+  Save error оставляет dialog и правки, Notice сообщает временный исход.
 - Forced plugin unload отменяет operations, уничтожает worker, CM view и
   popup handlers; не сохраняет draft как действующие настройки.
+  Проверяемая граница сохранения — queued operation до dispatch `saveData`:
+  disposed intent не должен пройти serialized callback. Уже переданную хосту
+  файловую запись после явного Save нельзя обещать отменить или откатить;
+  закрытый UI не должен публиковать поздний success.
 - UI owner через Obsidian Component/registerDomEvent/registerEvent.
   Не использовать глобальные document/window вместо ownerDocument/activeWindow
   там, где есть popout; capability-проверку не смешивать с state ownership.
@@ -33,7 +51,8 @@ Design contract для FR-001–020. Модель состояний — [data-m
 Ошибки не стирают draft. Старый sample можно оставить только явно stale;
 нельзя использовать его для нового подключения как ready. Cancel read
 best-effort; даже если transport уже отправлен, поздняя публикация запрещена.
-Повторный Test не инициирует GET сам.
+Debounced preview не инициирует GET сам; GET планируется изменением key/connection
+или явным обновлением sample. Input selection сохраняется и до успешного GET.
 
 ## 3. Suggestions и inputs
 
@@ -45,19 +64,24 @@ best-effort; даже если transport уже отправлен, поздня
   параметр note в сохранённых expressions.
 - `toJira`: manual typed JSON value (строка задаётся строкой JSON), отдельное
   состояние отсутствующего значения; либо selected note field read-only.
-  Источник и полученное значение показаны до Test; выбор не означает отправку.
+  Источник и полученное значение видимы рядом с preview; выбор не означает отправку.
+  Note field сохраняет исходный frontmatter type: строка `"123"` не превращается
+  в number, а строковый JSON не превращается в object. JSON parsing относится
+  только к явно выбранному manual JSON mode.
 - `fromJira`: issue + API version выбранного подключения + видимый JSON object
   data_source (default `{}`, пользователь явно изменяет/засевает его).
 - Note reader читает один snapshot через Vault API, YAML + sectionTools;
   не вызывает processFrontMatter/updateJiraToLocal/localToJiraFields writers.
+  Переходы loading/ready/invalid/stale/empty уведомляют preview consumers, включая
+  завершение чтения после debounce. Общий data_source инвалидирует оба направления.
 - Не смешивать «выражение успешно вернуло value» с подтверждением записи
   поддерживаемого поля Jira или полной simulation sync.
 
-## 4. Draft → Apply
+## 4. Selected record → explicit Save
 
-`applyDraft(expectedSnapshot, rows, validationEnabled)`:
+`saveMappingRecord(expectedSnapshot, originalName, record)`:
 
-1. Single-flight; не менять input под выполняющимся Apply.
+1. Single-flight; не менять input под выполняющимся Save.
 2. Проверить имена/duplicates/jiraFieldName/direction shapes; сохранить
    исходные expression strings. Pure Acorn syntax/normalization, **не**
    validateFunctionStringBrowser и не тестовое выполнение.
@@ -67,19 +91,21 @@ best-effort; даже если transport уже отправлен, поздня
 4. Вызвать единственный `getPropertyOwnership(plugin).applyMappings`;
    ожидаемый snapshot сравнить внутри policy/settings serialized commit,
    повторно проверить registry/ownership и актуальность intent.
-5. Через `plugin.saveSettings(update)` изменить только fieldMapping;
-   неизвестные settings и recovery payloads сохранить.
+5. Через `plugin.saveSettings(update)` изменить только выбранную запись в
+   fieldMapping; сохранить порядок соседних записей, неизвестные settings,
+   row metadata и recovery payloads. Rename сохраняет позицию записи.
 6. После успешного save обновить draft base, показать Notice.
    При отказе сохранить draft, дать повторить/Discard; не публиковать ложный success.
 
 Existing API расширять совместимо, caller без expected token сохраняет
 прежнее поведение; новый UI обязан передавать token. Не менять lease/locks
 в sync и не захватывать тот же non-reentrant owner рекурсивно.
-Внешний change fieldMapping, enableValidation или ownership во время Apply —
+Внешний change fieldMapping, enableValidation или ownership во время Save —
 conflict, а не silent overwrite. Изменение unrelated settings — не конфликт,
 но должно сохраняться за счёт patch commit.
 
-Никакие init/hide/add/remove/reset/default/copy operations не вызывают Apply.
+Init/hide/open/add-to-form/default/copy не сохраняют настройки. Удаление
+выбранной записи — отдельный подтверждаемый guarded commit со snapshot.
 Builtin copy includes both direction strings и jiraFieldName, сохраняет
 authored provenance; collision → rename либо explicitly confirmed replacement
 только в draft. Discard не «сохраняет старый snapshot назад».
@@ -112,7 +138,10 @@ engine API. Helpers и serialization исполняются внутри тех 
 учитывать nodes/depth/bytes/cycles/accessors и общий execution deadline;
 getter/proxy effects допускаются только внутри guest и бюджета.
 После terminal response уничтожить per-run context/handles; при watchdog —
-terminate worker и создать новый только по следующему явному Test.
+terminate worker. Повторный запуск — только по новому изменению inputs/context,
+не бесконечный автоматический retry. Debounce 450 ms, по каждому edit немедленно
+отменить прежний execution и отклонять его late response. Не отменять cold-init
+из-за обычного ввода: дождаться его результата, затем проверить последнее input.
 Engine init budget отделён от execution: загрузка не должна ошибочно
 маркироваться expression timeout. Никаких внешних downloads на runtime.
 
@@ -126,10 +155,10 @@ Engine init budget отделён от execution: загрузка не долж
 | output-limit             | явный предел, не успешный обрезанный JSON                     |
 | unsupported-input/output | тип и ограничение, не пустой value                            |
 | cancelled                | не публиковать как текущий result                             |
-| unavailable              | причина capability, Test disabled, editing/inspector доступны |
+| unavailable              | причина capability, no preview, editing/Save доступны |
 
 Temporary tests независимы, не создают saved rows. Reset tests не Reset mappings.
-Результат старого Test после редактирования остаётся только с явной stale меткой.
+Результат прежнего preview после редактирования остаётся только с явной stale меткой.
 Mutation guest input не отражается в sample/note/settings.
 
 **Acceptance security corpus**: бесконечный loop; recursive stack/heap flood;
@@ -187,7 +216,7 @@ dependency/license/audit/bundle-size решением и таблицей target
    cold offline init ≤5 s, interrupt ≤1 s + wall watchdog ≤3 s проверяются
    на каждом target, для которого preview объявляется available.
 3. **Repeated execution/disposal**: 10 warmup и 100 последовательных запусков
-   (success/error/timeout/cancel), затем 20 циклов open/Test/close. После
+   (success/error/timeout/cancel), затем 20 циклов open/automatic-preview/close. После
    завершения каждого run нет активного worker/context/handle из него;
    следующий run не видит prototype mutations предыдущего.
 4. **Измеряемый memory envelope**: фиксировать OS RSS процесса renderer,
@@ -204,7 +233,7 @@ dependency/license/audit/bundle-size решением и таблицей target
    сопровождающего; изменение thresholds — отдельное обоснованное согласование.
 5. **Targets**: desktop current, exact minimum host и physical mobile —
    отдельные evidence строки. Unverified не превращается в available.
-   Для недоказанного target preview unavailable; editing/Apply/Find не
+   Для недоказанного target preview unavailable; editing/Save/Find не
    отключаются. Закрыть T009 можно только фактической matrix либо явно
    согласованным сужением target policy, не по narrow desktop screenshot.
 

@@ -1,5 +1,6 @@
 import * as en from './compiled/en.json';
 import * as ru from './compiled/ru.json';
+import { getLanguage } from 'obsidian';
 
 export const defaultLocale = 'en';
 
@@ -9,13 +10,13 @@ const locales: Record<string, any> = {
 };
 
 const getCurrentLocale = (): string => {
-	const stored = window.localStorage.getItem('language');
-	return stored && locales[stored] ? stored : defaultLocale;
+	const language = getLanguage();
+	return Object.prototype.hasOwnProperty.call(locales, language) ? language : defaultLocale;
 };
 
 const getNestedValue = (obj: any, path: string): any => {
 	return path.split('.').reduce((current, key) => {
-		return current && current[key] !== undefined ? current[key] : null;
+		return current && Object.prototype.hasOwnProperty.call(current, key) ? current[key] : null;
 	}, obj);
 };
 

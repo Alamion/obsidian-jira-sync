@@ -1,0 +1,123 @@
+title: Mapping editor
+entry_hint: Edit an in-memory draft with suggestions from an issue sample. Saving is not available yet.
+open: Open mapping editor
+no_save: Changes stay in memory. Nothing is saved or sent to Jira.
+issue_key: Issue key
+fetch: Fetch sample
+connection: Connection
+draft: Draft mapping
+single_draft: This first authoring scenario edits one mapping. Apply and the full mapping list are not available yet.
+field_name: Field name in Obsidian
+jira_field_tag: Jira field tag
+tag_hint: Optional; defaults to the Obsidian field name.
+from_jira: From Jira
+to_jira: To Jira
+suggest: Show suggestions
+completion_partial: 'Suggestions for {sources} are limited by input size or depth. You can still type any path manually.'
+result: Test result
+test: Test mapping
+unavailable: Safe preview is unavailable on this host. You can continue editing your draft.
+checking: Checking safe preview availability…
+not_tested: Run Test to see the result. Typing does not execute the expression.
+running: Testing…
+result_stale: The expression or context changed. Run Test again for a current result.
+tested_revision: 'Tested revision: {revision}'
+expression-error: Expression error
+timeout: Test time limit exceeded. Simplify the expression.
+memory-limit: Test memory limit exceeded. Simplify the expression.
+output-limit: Result exceeds the preview limit. Return a smaller value.
+unsupported-input: Input exceeds the preview limit or contains an unsupported type.
+unsupported-output: The returned type cannot be shown safely.
+cancelled: Test cancelled
+syntax_error: The expression is not valid mapping syntax. No code was executed.
+template: Template
+no_template: No template selected
+issue_data: Issue data
+apply_unavailable: Apply is not available in this implementation stage.
+apply: Apply
+close: Close
+discard_question: Discard unsaved changes?
+discard: Discard changes
+continue: Continue editing
+empty: Fetch an issue to see suggestions.
+loading: Fetching issue…
+ready: Sample ready
+stale: Sample is no longer current. Fetch again.
+error: Could not fetch the sample. Check the connection and try again.
+inventory_hint: Edit or remove a field mapping. Each mapping is saved separately.
+inventory_title: Custom mappings
+inventory_empty: No custom mappings. Add one to configure both directions.
+add: Add mapping
+edit: Edit mapping
+remove: Remove mapping
+cancel: Cancel
+save: Save
+saved: Mapping saved
+removed: Custom mapping removed
+save_failed: Could not save the mapping. Your edits have been retained.
+tag_placeholder: Same as Obsidian field name
+refresh_sample: Reload sample
+choose_connection: Choose a connection
+input_value: Value for Jira (JSON)
+manual_input: Manual JSON value
+sample_suggestions: Suggestions from the loaded issue JSON
+need_sample: Enter an issue key and choose a connection. The issue loads automatically; its JSON supplies From Jira suggestions and results.
+auto_waiting: Preview updates automatically after a short pause in typing.
+auto_stale: Updating preview… The displayed result is from the previous expression.
+invalid_json: Enter valid JSON for the value, for example "text", 0 or null.
+host_unavailable: 'Safe preview has not been verified for Obsidian {version} / Electron {electron}. Editing and saving remain available.'
+android_unavailable: 'Safe preview has not been verified for Obsidian {version} / Android {android} / WebView {webview}. Editing and saving remain available.'
+engine_unavailable: Could not start safe preview. Reopen this editor to try again. Editing and saving remain available.
+mapping-settings-conflict: Mappings changed outside this editor. Close and reopen the mapping before saving.
+mapping-duplicate: A mapping with this Obsidian field name already exists.
+mapping-invalid-source: Check the syntax in both directions before saving.
+mapping-invalid-name: Enter an Obsidian field name without leading or trailing spaces.
+property-mapping-conflict: This property is reserved by a local Kanban stage. Choose another field.
+field-read-only: This field name cannot be used for a mapping.
+remove_question: 'Remove the custom mapping "{name}"?'
+remove_builtin_question: 'Remove the custom mapping "{name}"? The built-in mapping for this name will be used instead.'
+api_version: Jira API version
+data_source: Extra values (JSON)
+data_source_hint: 'Values that are neither part of the issue nor of the value, for example a note path, a project key or a user list another plugin passes in. Each key is available in both directions as data_source.key, so a To Jira expression can read data_source.version. Leave it empty when the expressions use only the issue and the value.'
+data_source_invalid: 'Enter a JSON object, for example {} or {"key": "value"}.'
+data_source_too_large: These inputs exceed the preview limit.
+issue_source: Issue source
+issue_from_jira: Jira issue (key and connection)
+issue_from_json: JSON issue
+issue_json: Issue JSON
+issue_json_hint: 'Paste an issue object to test From Jira without calling Jira. Suggestions, the result and the issue view use only this JSON.'
+issue_json_empty: Paste issue JSON to see suggestions.
+note_context: Note or template
+refresh_note: Reload selected note
+note_placeholder: Note path
+note_empty: Choose a note or template to read one of its values.
+note_loading: Reading the note…
+note_ready: Note read
+note_missing: The selected note no longer exists. Choose it again.
+note_stale: The note changed. Reload it before using its value.
+note_invalid: The note cannot be read safely as YAML. Its value is not used.
+note_error: Could not read the note.
+note_field_missing: The selected field is no longer present in the note.
+note_value_source: Selected note field
+field_name_placeholder: How the note refers to this field
+issue_inputs: Issue inputs
+issue_inputs_hint: 'From Jira reads the fetched issue or the JSON pasted here, plus extra values as data_source. The preview updates automatically after a pause in typing.'
+value_inputs: To Jira value
+value_mode: Value source
+value_from_json: JSON value
+value_from_note: Field from a note
+value_inputs_hint: 'To Jira receives this value: JSON typed here, or one frontmatter field of a note or template, named by the Obsidian field above. Sync also sends only frontmatter values, so this preview matches what a real sync reads. Nothing is written to the note, saved or sent to Jira until you press Save.'
+temporary_tests: Temporary tests
+temporary_tests_hint: 'Extra expressions for this direction. Each one runs in the same isolated engine with the current issue, value and extra values, keeps its own result and is never saved to the mapping.'
+test_add: Add test
+test_reset: Reset tests
+test_remove: Remove test
+test_expression: Test expression
+catalog_title: Built-in mappings
+catalog_hint: 'Read-only examples from the plugin. Copy one into an editor to customize it. Browsing and copying do not save settings.'
+catalog_mapping: Built-in mapping
+catalog_name_hint: 'Choose a different name to add a mapping, or keep an existing name to replace that mapping after confirmation and Save.'
+catalog_copy: Copy to editor
+catalog_replace: Prepare replacement
+catalog_replace_question: 'Use this built-in example to replace "{name}" in the editor? The current mapping remains active until you press Save.'
+catalog_discard_question: Discard your current edits and load the copied built-in example into this editor? Nothing is saved until you press Save.

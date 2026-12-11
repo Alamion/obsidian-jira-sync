@@ -15,36 +15,72 @@ export interface TimerBlock {
 	raw: string;
 	data: TimerData | null;
 	indent?: string;
+	warnings?: readonly TimerWarning[];
+}
+export interface TimerWarning {
+	code: 'end-before-start';
+	entryPath: number[];
+}
+export interface TimekeepAnalysis {
+	kind: 'valid' | 'warning' | 'malformed';
+	data: TimerData | null;
+	warnings: readonly TimerWarning[];
+	excludedCount: number;
+	milliseconds: number | null;
+	running: boolean;
+	currentMilliseconds: number | null;
 }
 
-export function validTimerData(value: unknown): value is TimerData {
-	if (!value || typeof value !== 'object' || !Array.isArray((value as TimerData).entries)) return false;
-	const queue = [{ entries: (value as TimerData).entries, depth: 0 }];
+/** Share structural bounds without treating reversed completed history as writable everywhere. */
+function timerWarnings(value: unknown): TimerWarning[] | null {
+	if (!value || typeof value !== 'object' || !Array.isArray((value as TimerData).entries)) return null;
+	const queue = [{ entries: (value as TimerData).entries, depth: 0, path: [] as number[] }];
+	const warnings: TimerWarning[] = [];
 	let count = 0;
 	while (queue.length) {
-		const { entries, depth } = queue.pop()!;
-		if (depth > 64) return false;
-		for (const entry of entries) {
-			if (++count > 10000 || !entry || typeof entry !== 'object' || typeof entry.name !== 'string') return false;
+		const { entries, depth, path } = queue.pop()!;
+		if (depth > 64) return null;
+		for (const [index, entry] of entries.entries()) {
+			if (++count > 10000 || !entry || typeof entry !== 'object' || typeof entry.name !== 'string') return null;
 			for (const key of ['startTime', 'endTime'] as const)
 				if (entry[key] !== null && (typeof entry[key] !== 'string' || !Number.isFinite(Date.parse(entry[key]))))
-					return false;
+					return null;
 			if (entry.subEntries === null) {
-				if (entry.startTime === null && entry.endTime !== null) return false;
+				if (entry.startTime === null && entry.endTime !== null) return null;
 				if (
 					entry.startTime !== null &&
 					entry.endTime !== null &&
 					Date.parse(entry.endTime) < Date.parse(entry.startTime)
 				)
-					return false;
+					warnings.push({ code: 'end-before-start', entryPath: [...path, index] });
 			} else {
 				if (!Array.isArray(entry.subEntries) || entry.startTime !== null || entry.endTime !== null)
-					return false;
-				queue.push({ entries: entry.subEntries, depth: depth + 1 });
+					return null;
+				queue.push({ entries: entry.subEntries, depth: depth + 1, path: [...path, index] });
 			}
 		}
 	}
-	return true;
+	return warnings;
+}
+
+/** Strict contract retained for note-copy cleanup and callers outside card operations. */
+export function validTimerData(value: unknown): value is TimerData {
+	const warnings = timerWarnings(value);
+	return warnings !== null && warnings.length === 0;
+}
+
+export function analyzeTimerData(value: unknown, now = Date.now()): TimekeepAnalysis {
+	const warnings = timerWarnings(value);
+	if (warnings === null)
+		return { kind: 'malformed', data: null, warnings: [], excludedCount: 0, milliseconds: null, running: false, currentMilliseconds: null };
+	const data = value as TimerData;
+	return {
+		kind: warnings.length ? 'warning' : 'valid',
+		data,
+		warnings,
+		excludedCount: warnings.length,
+		...timerState(data, now),
+	};
 }
 
 /** Scan Markdown fences without treating nested/example fences as writable trackers. */
@@ -86,13 +122,16 @@ export function timerBlocks(content: string): TimerBlock[] {
 				const end = line.index!,
 					raw = content.slice(open.start, end);
 				let data: TimerData | null = null;
+				let warnings: readonly TimerWarning[] = [];
 				try {
 					const parsed = raw.trim() ? JSON.parse(raw) : { entries: [] };
-					if (validTimerData(parsed)) data = parsed;
+					const analysis = analyzeTimerData(parsed);
+					data = analysis.data;
+					warnings = analysis.warnings;
 				} catch {
 					/* Malformed trackers remain visible but non-writing. */
 				}
-				blocks.push({ start: open.start, end, raw, data, indent: open.indent });
+				blocks.push({ start: open.start, end, raw, data, indent: open.indent, warnings });
 			}
 			open = null;
 		}
@@ -128,6 +167,7 @@ export function timerState(
 		latestStart: number | null = null;
 	for (const entry of leaves(data)) {
 		if (entry.startTime === null) continue;
+		if (entry.endTime !== null && Date.parse(entry.endTime) < Date.parse(entry.startTime)) continue;
 		running ||= entry.endTime === null;
 		if (entry.endTime === null) latestStart = Math.max(latestStart ?? -Infinity, Date.parse(entry.startTime));
 		milliseconds += Math.max(

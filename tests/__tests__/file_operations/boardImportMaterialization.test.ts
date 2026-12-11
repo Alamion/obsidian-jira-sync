@@ -5,6 +5,38 @@ import { withIssueImport } from '../../../src/file_operations/issueImportCoordin
 
 vi.mock('obsidian', async (original) => ({ ...(await original<typeof import('obsidian')>()), requestUrl: vi.fn() }));
 describe('create-only issue materialization', () => {
+	it('rechecks configDir after projection and before creating folders or notes', async () => {
+		const h = importHarness();
+		const fromJira = vi.fn(() => {
+			h.app.vault.configDir = 'Destination';
+			return 'Import';
+		});
+		h.settings.fieldMapping.fieldMappings.summary = { fromJira, toJira: (value: unknown) => value };
+		const createFolder = vi.spyOn(h.app.vault, 'createFolder');
+		await expect(withIssueImport(h.plugin, h.context, h.issue.key, (lease) =>
+			materializeImportedIssue(h.plugin, h.issue, h.context, lease, {
+				...h.options, folder: 'Destination',
+				sourceRevision: JSON.stringify([{ filters: 'file.inFolder("Destination")' }, {}]),
+			}),
+		)).rejects.toThrow('creation-source-changed');
+		expect(fromJira).toHaveBeenCalled();
+		expect(createFolder).not.toHaveBeenCalled();
+		expect(h.app.vault.getMarkdownFiles()).toHaveLength(0);
+	});
+
+	it('rejects the actual custom config directory before creating a note', async () => {
+		const h = importHarness();
+		h.app.vault.configDir = 'Meta/Settings';
+		for (const folder of ['Meta/Settings', 'Meta/Settings/plugins']) {
+			await expect(
+				withIssueImport(h.plugin, h.context, h.issue.key, (lease) =>
+					materializeImportedIssue(h.plugin, h.issue, h.context, lease, { ...h.options, folder }),
+				),
+			).rejects.toThrow('creation-source-changed');
+		}
+		expect(h.app.vault.getMarkdownFiles()).toHaveLength(0);
+	});
+
 	it('rejects a converter that changes canonical key even when the board uses an alias', async () => {
 		const h = importHarness();
 		h.settings.fieldMapping.fieldMappings.key = { fromJira: () => 'WRONG-999', toJira: () => null };

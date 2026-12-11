@@ -4,13 +4,14 @@ export class ConfirmModal extends Modal {
 	private message: string;
 	private onConfirm: () => void;
 	private onCancel: () => void;
+	private settled = false;
 
 	constructor(
 		app: App,
 		message: string,
 		onConfirm: () => void,
 		onCancel: () => void,
-		private readonly labels?: { confirm: string; cancel: string },
+		private readonly labels?: { confirm: string; cancel: string; onDismiss?: () => void; title?: string },
 	) {
 		super(app);
 		this.message = message;
@@ -19,7 +20,11 @@ export class ConfirmModal extends Modal {
 	}
 
 	onOpen() {
-		this.contentEl.createEl('h2', { text: this.message });
+		if (this.labels?.title) {
+			this.modalEl.addClass('jira-confirm-modal');
+			this.setTitle(this.labels.title);
+			this.contentEl.createEl('p', { text: this.message });
+		} else this.contentEl.createEl('h2', { text: this.message });
 
 		new Setting(this.contentEl)
 			.addButton((btn) =>
@@ -27,12 +32,14 @@ export class ConfirmModal extends Modal {
 					.setButtonText(this.labels?.confirm ?? 'Yes')
 					.setCta()
 					.onClick(() => {
+						this.settled = true;
 						this.close();
 						this.onConfirm();
 					}),
 			)
 			.addButton((btn) =>
 				btn.setButtonText(this.labels?.cancel ?? 'No').onClick(() => {
+					this.settled = true;
 					this.close();
 					this.onCancel();
 				}),
@@ -40,6 +47,7 @@ export class ConfirmModal extends Modal {
 	}
 
 	onClose() {
+		if (!this.settled) this.labels?.onDismiss?.();
 		this.contentEl.empty();
 	}
 }

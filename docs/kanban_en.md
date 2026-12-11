@@ -77,6 +77,12 @@ Open **Board settings → Card layout**. Set the title to a note property or a B
 formula, or return to the note name. Add fields, drag them into rows and place up to
 three independent fields on one row. The preview is read-only.
 
+In the plugin's global Kanban defaults, the field rows and preview scroll
+independently; title/add controls and Apply/Discard stay outside those areas.
+Board settings use the native modal's scrolling instead. Focus a scroll area
+and use PageDown; row grips support arrow-key reordering. Layout changes remain
+a draft until Apply.
+
 ![Native card-layout editor and preview](images/kanban-cloud-layout.png)
 
 Each field can have its own label, visibility and empty-value behavior. Presentation
@@ -358,6 +364,15 @@ through the plugin's separate worklog commands when intended. Malformed/unsuppor
 tracker data is explained without being rewritten. The editor preview never starts
 a timer. Native interoperability has been checked with Timekeep 1.16.0 and 4.0.4;
 this is not a guarantee for every third-party version or format.
+
+A completed interval whose end precedes its start shows a warning icon with the
+number of excluded intervals. The displayed total includes only valid intervals;
+new Start/Stop actions remain available. Hover, focus or tap the warning for
+one tooltip explaining that the total is incomplete. No explanation text is
+inserted into the card.
+The plugin never repairs or removes old history automatically. Unreadable data,
+conflicting edits, future active starts and uncertain saves retain their safety
+blocks.
 
 ## 8. Diagnostics, safety and compatibility
 

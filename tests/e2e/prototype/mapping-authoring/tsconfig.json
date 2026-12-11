@@ -2,7 +2,10 @@
 	"extends": "../../../../tsconfig.json",
 	"compilerOptions": {
 		"module": "ESNext",
-		"moduleResolution": "bundler"
+		"moduleResolution": "bundler",
+		"paths": {
+			"@codemirror/*": ["./node_modules/@codemirror/*"]
+		}
 	},
 	"include": ["ui.ts", "helpers.ts", "probe-entry.ts"],
 	"exclude": ["node_modules"]

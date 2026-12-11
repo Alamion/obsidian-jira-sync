@@ -18,6 +18,11 @@ in skills. Publication history/evidence belongs in the relevant `specs/` record.
   hook-free commit, explicitly run its version/check equivalents and retain proof.
 - `node check-version.js` checks staged TS changes have a staged manifest version
   change; it is not a compatibility-history validator.
+  Only added/removed version-key lines count: unchanged diff context and
+  formatting-only edits with the same version must not pass.
+  A Git failure reading the staged manifest diff also blocks. The Node contract
+  `tests/e2e/version-gate.test.mjs` covers this gate without staging real work;
+  both workflows run it with the other Node contracts.
 
 ## Reproducible candidate
 
@@ -52,6 +57,10 @@ in skills. Publication history/evidence belongs in the relevant `specs/` record.
   names/digests after publication; record results in specs.
 - Optional screenshots must use fictional data, not working notes/accounts.
   Never infer exact minimum host, physical mobile, live Jira or OS sleep acceptance.
+- Public overview media has a separate role from settings acceptance captures:
+  retain the basic workflow GIF and Jira ↔ Obsidian comparison in README.
+  Keep dated reports and approved design references under the owning `specs/`
+  feature; current documentation layout is indexed by `docs/README.md`.
 
 Good: verified clean payload → authorized Git → green CI → downloaded hash
 comparison → authorized publication.
@@ -81,3 +90,60 @@ Source changes do not update a loaded working plugin automatically.
 `tests/e2e/docs/kanban-showcase.mjs` through
 `tests/e2e/run-docs-showcase.sh` renders isolated Obsidian without live Jira.
 Reuse its established board presentation, not as proof of unrelated feature behavior.
+
+`tests/e2e/docs/mapping-showcase.mjs` uses production mapping/settings/catalog/
+expanded JSON and Timekeep report controls with fictional manual inputs. Run with
+`E2E_DESIGN_PROBE=docs-mapping E2E_LOCALE=en` (then `ru`) and
+`E2E_WORKDIR="$PWD/tmp/<unique-run>" bash tests/e2e/run-isolated.sh --suite docs-mapping`.
+Inspect the captured images personally before copying to `docs/images/`; update
+README and EN/RU guide callers together. Wait for transient notices to disappear.
+Concurrent native runs need distinct explicit CDP/Jira ports and displays.
+
+## Standard-store exact-version verification
+
+Use `scripts/verify-obsidian-delivery.mjs` only after accepted published metadata
+exists. Input schemas, commands and acquisition limitations:
+`docs/testing/release-delivery.md`. Both workflows run its Node contracts in
+`tests/e2e/obsidian-delivery.test.mjs`; fixtures do not prove actual store delivery.
+
+The verifier fetches the official native registry and consumes a fresh rendered
+official-page observation. The former `/api/v1/plugins/...` endpoint is not a
+reliable fallback. Review “Risks” is not rejection; a web card/GitHub release is
+not listing or installability proof.
+
+Obtain clean-profile baseline and standard Community Plugins UI installation
+evidence separately; the CLI does not automate installation. Keep the plugin
+disabled. Native readback uses actual `configDir`, hashes the three files and
+checks the enabled-plugin list. Never relabel a sideload as a standard install.
+Only exact accepted identity/version/minimum-host/bytes can confirm.
+
+Each invocation is bounded, with transport-only retry, a 30-minute minimum check
+interval and 24-hour pending deadline. Retain the append-only history and report
+pending/rejected/check-error/blocked honestly. No result authorizes publishing,
+resubmission, rollback, polling or working-vault changes.
+
+## Obsidian scanner gate
+
+`yarn scanner:tools` installs the pinned toolchain from `tools/obsidian-review/`
+(ESLint 9.37.0 + eslint-plugin-obsidianmd 0.4.1 + Stylelint 17.6.0, snapshot of
+`obsidianmd/obsidian-workflows@8167cae`), then `yarn scanner:preflight` lints every
+candidate source/stylesheet and writes `tmp/obsidian-scanner-report.json`. Any Error,
+fatal/inconclusive message, malformed output, partial coverage or tool failure exits
+non-zero; warnings never block and are never downgraded. Both CI workflows run the two
+commands before `yarn build`. Triage of remaining warnings and their dispositions live
+in `specs/005-mapping-authoring/release-review.md`; do not silence a rule or add an
+ignore to go green.
+
+The pinned Yarn runner (`tools/obsidian-review/.yarn/releases/yarn-4.10.0.cjs`)
+and `tools/obsidian-review/stylelint.config.scanner.cjs` have narrow exceptions to
+the root CJS ignore rule. Both must be in the Git candidate; local file existence
+does not prove a clean checkout can run the gate. Do not include
+`yarn-stable-temp.cjs`, install-state or node_modules.
+The exact Yarn distribution has significant trailing spaces in template literals;
+`.gitattributes` exempts only that vendored path from end-of-line whitespace
+checks. Do not format/trim the runner; verify its digest against the official
+`https://repo.yarnpkg.com/4.10.0/packages/yarnpkg-cli/bin/yarn.js` distribution.
+`tests/e2e/scanner-preflight.test.mjs` verifies candidate eligibility and negative
+record schemas. Missing/wrong message arrays, unknown severities, inconsistent
+error/fatal metadata, ignored CSS and invalid Stylelint options block as
+inconclusive rather than being treated as an empty successful scan.

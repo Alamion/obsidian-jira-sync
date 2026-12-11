@@ -16,7 +16,7 @@ import { parseDocument } from 'yaml';
 import { withIssueImport, assertImportLease, type IssueImportLease } from './issueImportCoordinator';
 import { projectJiraNote } from '../tools/mapObsidianJiraFields';
 import { localCardContent, localCardPath } from '../kanban/creation/localCard';
-import { ensureVaultFolder } from '../tools/filesUtils';
+import { ensureVaultFolder, isVaultConfigPath } from '../tools/filesUtils';
 import { parseKanbanFrontmatter } from './kanbanMove';
 import type { PullCommitReceipt } from '../tools/mapObsidianJiraFields';
 import { publishPullReceipt, pullContractInput } from '../sync/pullEvidence';
@@ -279,6 +279,7 @@ export async function materializeImportedIssue(
 	assertImportLease(plugin, context, issue.key, lease);
 	await options.current();
 	const checkFolder = (): void => {
+		if (isVaultConfigPath(plugin.app.vault, options.folder)) throw new Error('creation-source-changed');
 		if (!options.folderTarget) return;
 		validateCreationSettingsV2({ folder: options.folder });
 		const actual =
@@ -286,8 +287,7 @@ export async function materializeImportedIssue(
 		if (
 			options.sourceRevision !== undefined ||
 			!(options.folderTarget instanceof TFolder) ||
-			actual !== options.folderTarget ||
-			options.folder.split('/').some((part) => part.toLowerCase() === '.obsidian')
+			actual !== options.folderTarget
 		)
 			throw new Error('creation-source-changed');
 	};

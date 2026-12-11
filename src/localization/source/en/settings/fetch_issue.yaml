@@ -33,3 +33,9 @@ rename_confirm: 'This will rename {count} cached file(s). Continue?'
 rename_success: Successfully renamed {count} file(s)
 rename_errors: 'Failed to rename {count} file(s)'
 rename_no_changes: No files needed renaming
+fetch_failed: Could not fetch the issue sample. Check the connection and try again.
+fetch_failed_auth: Could not authenticate with Jira. Check the credentials of the selected connection.
+fetch_failed_forbidden: 'Jira denied access to the sample (HTTP 403). Check permissions for the selected connection.'
+fetch_failed_not_found: 'Jira could not find the issue or the selected connection has no permission to view it (HTTP 404). Browser access may use a different account.'
+fetch_failed_rate_limit: 'Jira is limiting requests (HTTP 429). Wait before trying again.'
+fetch_failed_http: 'Could not fetch the issue sample (HTTP {status}). Check the selected connection and try again.'

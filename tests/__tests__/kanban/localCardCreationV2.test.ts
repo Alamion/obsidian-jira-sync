@@ -72,6 +72,7 @@ describe('independent creation settings and local card rendering', () => {
 	it('creates absent parent folders once and never overwrites a file collision', async () => {
 		const folders = new Set<string>();
 		const vault = {
+			configDir: '.obsidian',
 			getFolderByPath: (path: string) => (folders.has(path) ? {} : null),
 			getAbstractFileByPath: (path: string) => (path === 'Collision' ? {} : null),
 			createFolder: vi.fn(async (path: string) => {
@@ -84,6 +85,10 @@ describe('independent creation settings and local card rendering', () => {
 		await expect(ensureVaultFolder(vault as unknown as Vault, 'Collision/Nested')).rejects.toThrow(
 			'creation-path-exists',
 		);
+		expect(vault.createFolder).toHaveBeenCalledTimes(2);
+		await expect(ensureVaultFolder(vault as unknown as Vault, '.obsidian/plugins')).rejects.toThrow('creation-folder-missing');
+		vault.configDir = 'Meta/Settings';
+		await expect(ensureVaultFolder(vault as unknown as Vault, 'Meta/Settings/cache')).rejects.toThrow('creation-folder-missing');
 		expect(vault.createFolder).toHaveBeenCalledTimes(2);
 	});
 	it('inherits each creation setting independently, including explicit blank overrides', () => {

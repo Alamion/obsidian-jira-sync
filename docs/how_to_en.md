@@ -14,6 +14,10 @@ and enable explicitly. Local edits, open editors and uncertain identity are skip
 read the saved Details rather than repeatedly importing. See the [folder refresh
 and creation guide](kanban_en.md) for examples, catch-up, first-pull safety and limits.
 
+The Folder refresh rule list scrolls independently; **Add folder rule** stays
+outside it. Focus the list to scroll with PageDown, or Tab to a rule's edit/remove
+icon and activate it with Enter or Space.
+
 ### Basic Functionality
 
 For basic functionality, it is enough to specify Jira credentials and the folder for created tasks.
@@ -126,6 +130,80 @@ Currently, the plugin provides the following commands:
 
 #### Field Mapping
 
+Open **Settings → Jira Issue Manager → Field mapping**. The bounded inventory
+shows saved records; **Add** opens a new record and **Edit** opens the selected one.
+Obsidian field name and the optional Jira field tag are separate.
+
+1. In **Issue inputs**, choose a connection and either an issue key (automatically
+   fetched after a short pause) or manual JSON for offline experiments.
+2. In **From Jira**, enter a JavaScript expression such as
+   `issue.fields.customfield_10042.value`. The example's nested fields supply
+   suggestions: use arrows/Tab to select and continue through child fields.
+   Enter accepts the suggestion and leaves the editor; with no popup it adds a line.
+3. In **To Jira value**, supply a JSON value, or choose an existing note to read the
+   frontmatter value of this Obsidian field. Check the displayed source and value.
+   If the note changes, its old value is blocked: use the circular-arrow
+   **Reload selected note** control beside its path. Read errors, invalid YAML
+   and an absent field are reported separately from a missing note.
+   For `{"label":"Platform"}`, `({ value: value.label })` produces the Jira object.
+   The test's `data_source` JSON is explicit and shared by the preview inputs.
+4. Results update automatically after a short pause. Invalid code, timeouts and
+   unavailable preview have distinct explanations; fixing the code restores preview.
+   Preview never saves mappings or changes notes/Jira.
+5. **Save** commits only this record. Closing a changed draft offers Continue/
+   Discard. Removing a saved record requires confirmation. There is no whole-list
+   Apply/Reset or automatic save while typing.
+
+![Saved mapping inventory and its Add/Edit controls](images/mapping-settings-en.png)
+![One mapping with automatic From Jira and To Jira results](images/mapping-editor-en-dark.png)
+
+Use **Built-in mappings** in the mapping settings or record editor to browse the
+plugin's read-only examples in both directions. **Copy to editor** prepares one
+mapping, not the whole list. Choose another Obsidian field name to add a copy;
+an existing name requires replacement confirmation. If the editor already has
+unsaved edits, loading the copy also asks whether to discard them.
+Only **Save** makes the copied mapping active; closing and discarding leaves
+existing mappings unchanged. Browsing never changes the built-in originals.
+
+![Read-only built-in mapping and selective Copy to editor](images/mapping-catalog-en.png)
+
+For large or deeply nested inputs, the editor identifies which suggestions are
+incomplete (`issue`, `value` or `data_source`). You can still type a full path
+manually; the advisory does not truncate data or change preview/Save behavior.
+
+The issue JSON view in Fetch issue and the mapping editor is read-only. Use
+**Find** or Ctrl+F (Cmd+F on macOS) while focused inside it to search keys and
+values. Previous/Next or Shift+Enter/Enter traverse matches and reveal folded
+branches. Escape closes only this local search. Fold controls never remove data:
+**Copy full JSON** includes the entire sample regardless of search or folding.
+Long lines scroll horizontally; the document has its own bounded vertical scroll.
+The toolbar uses a magnifying glass for **Find**, overlapping sheets for
+**Copy full JSON**, and expanding arrows for a wider JSON window. This window
+keeps the same sample, search and folded branches. Restore it with the inward
+arrows or close it to return to the mapping draft without losing your edits.
+
+![Expanded issue JSON with local Find](images/mapping-json-en.png)
+
+On phones, tap suggestions to continue through child paths; the popup closes at
+a leaf. From/To editors stack vertically. Short landscape dialogs keep their
+actions beside each other; scroll to reach inputs/results. A floating OS keyboard
+can cover the application without reporting its bounds: reposition or dock it
+if needed. Android may reject large clipboard writes; the plugin reports failure
+instead of truncating the JSON. File export is not provided.
+
+Automatic isolated preview is enabled only on verified targets: Linux / Obsidian
+1.12.7 or 1.15.1 / Electron 39.8.3, and Android 16 / Obsidian 1.15.1 /
+WebView 158.0.8127.92. Guest initialization must still succeed. Other targets show
+an unavailable explanation rather than executing the expression in the host;
+record editing/Save remain available.
+
+Test expressions inside each mapping editor, including **Temporary tests** for
+extra expressions in either direction. There is no separate Test field mapping
+section. If a sample fails to load, its error identifies an HTTP failure when
+available. HTTP 404 can mean a missing issue **or insufficient permission** for
+the selected connection; seeing the issue in a browser under another account
+does not establish access for the plugin's API credentials.
+
 In the settings, you can configure custom mapping for any additional fields received from Jira. To do this:
 
 - Configure how information is sent to Jira (e.g., with the `null` function, the field will be ignored).
@@ -134,7 +212,8 @@ In the settings, you can configure custom mapping for any additional fields rece
 Similarly, you can configure a derived `progressPercentage` property using
 `issue.fields.progress.total ? 100 * issue.fields.progress.progress / issue.fields.progress.total : 0`.
 Mappings use JavaScript expressions or arrow functions, not TypeScript syntax.
-They are trusted executable code, not a sandbox; only use expressions you understand.
+Preview uses an isolated guest, but saved mappings used by synchronization are
+trusted executable JavaScript, not a sandbox. Only use expressions you understand.
 Cloud user identity uses `accountId`; Server/Data Center mappings commonly use `name`.
 Use a separate display-name property when needed rather than replacing the identity.
 
@@ -157,15 +236,15 @@ and modules: (original JavaScript syntax)
 - `Array` - provides access to array functions, such as `Array.isArray()`.
 - `Object` - provides access to object functions, such as `Object.keys()`.
 
-Field mapping can like this:
-
-![](images/field_mapping_demo.png)
-
 #### Time Tracking Statistics
 
 Statistics can be accessed through the plugin settings in the "Timekeep work log statistics" section. This feature provides a dynamically generated table (or series of tables) showing work statistics and allowing you to send work logs to Jira. You can conveniently select time periods for calculation and transfer work log information to Jira directly from the settings interface.
+
+The report scrolls independently of the period and send controls. Expand a group
+by clicking its heading or focusing it and pressing Enter or Space. Long task
+paths wrap; browsing or expanding the report does not modify your notes.
 The statistics feature supports timekeep and simple-time-tracker time tracking formats.
 
 The table looks like this:
 
-![](images/statistics_example.png)
+![Timekeep settings and expanded report using fictional entries](images/statistics-en.png)

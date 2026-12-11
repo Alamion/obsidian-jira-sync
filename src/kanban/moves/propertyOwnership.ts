@@ -176,7 +176,7 @@ export class PropertyOwnershipCoordinator {
 		const registry = this.state();
 		return this.mappedProperties().filter((property) => registry.properties[property]?.length);
 	}
-	async applyMappings(next: FieldMappingSettingsInterface): Promise<void> {
+	async applyMappings(next: FieldMappingSettingsInterface, assertCurrent: () => void = () => {}): Promise<void> {
 		const captured = {
 			...next,
 			fieldMappings: { ...next.fieldMappings },
@@ -187,6 +187,7 @@ export class PropertyOwnershipCoordinator {
 		const properties = [...this.mappedProperties(), ...this.mappedProperties(captured)];
 		await this.withPolicyProperties(properties, async () => {
 			const assert = (): void => {
+				assertCurrent();
 				const registry = this.state();
 				if (this.mappedProperties(captured).some((property) => registry.properties[property]?.length))
 					throw new Error('property-mapping-conflict');

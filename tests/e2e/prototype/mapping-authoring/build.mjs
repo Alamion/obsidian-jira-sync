@@ -2,6 +2,7 @@ import { build } from 'esbuild';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
+import { embeddedMappingPreview } from '../../../../scripts/mapping-preview-build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../../..');
@@ -70,6 +71,7 @@ export async function buildProbe(out = resolve(root, 'tmp/005-mapping-probe')) {
 				'https',
 			],
 			define: { __WORKER_SOURCE__: JSON.stringify(workerSource) },
+			plugins: [embeddedMappingPreview()],
 		});
 		uiBytes = ui.outputFiles[0].contents.length;
 		await writeFile(resolve(out, 'ui.js'), ui.outputFiles[0].text);

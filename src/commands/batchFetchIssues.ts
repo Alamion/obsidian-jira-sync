@@ -27,8 +27,9 @@ export function registerBatchFetchIssuesCommand(plugin: JiraPlugin): void {
 }
 
 function openJQLModal(plugin: JiraPlugin): void {
-	new JQLSearchModal(plugin.app, plugin, async (jql: string) => {
-		await batchFetchAndCreateIssues(plugin, jql);
+	new JQLSearchModal(plugin.app, plugin, (jql: string) => {
+		// The operation owns error feedback for all awaited work.
+		void batchFetchAndCreateIssues(plugin, jql);
 	}).open();
 }
 

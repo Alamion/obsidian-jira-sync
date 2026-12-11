@@ -88,6 +88,7 @@ export async function run(h, { manifest, vaultPath }) {
 		const result = await h.client.send('Page.captureScreenshot', { format: 'png' });
 		await writeFile(join(dirname(vaultPath), name + '.png'), Buffer.from(result.data, 'base64'));
 	};
+	let initialVisibilityChecked = false;
 	const open = async () => {
 		await h.waitFor(`document.querySelector(${JSON.stringify(surface)}).dataset.configSaving!=='true'`);
 		await h.click(surface + ' [data-action="board-menu"]');
@@ -95,6 +96,14 @@ export async function run(h, { manifest, vaultPath }) {
 			`(()=>{const item=[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Board settings');if(!item)return false;item.dataset.openAppearanceSettings='true';return true;})()`,
 		);
 		await h.click('[data-open-appearance-settings="true"]');
+		if (!initialVisibilityChecked) {
+			initialVisibilityChecked = true;
+			h.check('board-settings recovery Refresh is not rendered before an unconfirmed save',
+				await h.evaluate(`(()=>{
+					const button=document.querySelector('.jira-kanban-settings-actions button:not([data-action])');
+					return !!button && button.hidden && getComputedStyle(button).display==='none';
+				})()`));
+		}
 		await h.click('[data-section="columns"] > .jira-collapsible-header');
 		await h.click('.jira-kanban-column-editor-v2 [data-column-id="appearance-3"] > .jira-collapsible-header');
 	};
@@ -182,11 +191,13 @@ export async function run(h, { manifest, vaultPath }) {
 	assert.equal(expanded.title, 'rgb(238, 238, 238)');
 	assert.equal(expanded.title, expanded.count);
 	assert.equal(expanded.title, expanded.chevron);
+	await shot('appearance-board-expanded-light');
 	await h.click(column + ' [data-action="toggle-column"]');
 	await h.waitFor(`document.querySelector(${JSON.stringify(column)}).classList.contains('is-collapsed')`);
 	const collapsed = await style();
 	assert(Math.abs(collapsed.width - 64) <= 1, JSON.stringify(collapsed));
 	assert.equal(collapsed.title, expanded.title);
+	assert.equal(collapsed.title, collapsed.count);
 	assert.equal(collapsed.accent, expanded.accent);
 	assert.equal(collapsed.title, collapsed.chevron);
 	await shot('appearance-board-collapsed-light');
@@ -221,6 +232,31 @@ export async function run(h, { manifest, vaultPath }) {
 	await h.waitFor(`!document.querySelector(${JSON.stringify(noValue)}).classList.contains('is-collapsed')`);
 	await h.waitFor(`document.querySelector(${JSON.stringify(surface)}).dataset.configSaving!=='true'`);
 	assert.equal((await read()).fallbackCollapsed.noValue, false);
+	await open();
+	await width(300);
+	await h.evaluate(`(()=>{
+		const host=app.workspace.activeLeaf.view.controller.view.v2.saveHost;
+		const verify=host.verify,set=host.setRaw;let fail=true;
+		window.__appearanceSetCalls=0;
+		host.setRaw=function(...args){window.__appearanceSetCalls++;return set.apply(this,args)};
+		host.verify=async function(...args){if(fail){fail=false;return false}return verify.apply(this,args)};
+		window.__restoreAppearanceSave=()=>{host.verify=verify;host.setRaw=set;delete window.__restoreAppearanceSave};
+		return null;
+	})()`);
+	await h.click('[data-action="apply-board-settings"]');
+	const recovery = '.jira-kanban-settings-actions button:not([data-action])';
+	await h.waitFor(`(()=>{
+		const button=document.querySelector(${JSON.stringify(recovery)});
+		return button && !button.hidden && getComputedStyle(button).display!=='none';
+	})()`);
+	await h.bounds(recovery);
+	await shot('appearance-unconfirmed-refresh');
+	await h.click(recovery);
+	await h.waitFor(`!document.querySelector('.jira-kanban-settings-v2')`);
+	h.check('board recovery Refresh is shown only after uncertain verification and confirms without replaying the save',
+		await h.evaluate(`window.__appearanceSetCalls===1`) &&
+		(await read()).columnPresentation['note.stage']['appearance-3'].width===300);
+	await h.evaluate('window.__restoreAppearanceSave();delete window.__appearanceSetCalls;null');
 	await h.saveLayout();
 	await h.restart();
 	await h.waitFor(`document.querySelector(${JSON.stringify(column)})?.classList.contains('is-collapsed')`, 30000);

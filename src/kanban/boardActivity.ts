@@ -1,4 +1,5 @@
 import type { DataAdapter } from 'obsidian';
+import { Platform } from 'obsidian';
 import { createConnectionId } from '../tools/migrateSettings';
 import { moveReasonCode } from './moveMessages';
 
@@ -115,7 +116,7 @@ function validEvent(value: unknown): value is BoardActivityEventV1 {
 export class BoardActivityStore {
 	private events: BoardActivityEventV1[] = [];
 	private listeners = new Set<() => void>();
-	private timer: ReturnType<typeof setTimeout> | undefined;
+	private timer: number | undefined;
 	private dirty = false;
 	private disposed = false;
 	private writable = true;
@@ -187,7 +188,7 @@ export class BoardActivityStore {
 		this.dirty = true;
 		this.emit();
 		if (!this.timer)
-			this.timer = setTimeout(() => {
+			this.timer = window.setTimeout(() => {
 				this.timer = undefined;
 				void this.flush();
 			}, 200);
@@ -215,7 +216,7 @@ export class BoardActivityStore {
 	/** A desktop restart must see either the previous complete history or the next one. */
 	private async publish(payload: string): Promise<void> {
 		const basePath = this.adapter?.getBasePath?.();
-		if (basePath && typeof require === 'function') {
+		if (Platform.isDesktopApp && basePath && typeof require === 'function') {
 			// eslint-disable-next-line @typescript-eslint/no-require-imports -- Only filesystem adapters expose a desktop base path.
 			const fs = require('fs/promises') as typeof import('node:fs/promises');
 			// eslint-disable-next-line @typescript-eslint/no-require-imports -- Resolve and constrain publication to this vault.
@@ -275,7 +276,7 @@ export class BoardActivityStore {
 		});
 	}
 	dispose(): void {
-		if (this.timer) clearTimeout(this.timer);
+		if (this.timer) window.clearTimeout(this.timer);
 		this.disposed = true;
 		this.listeners.clear();
 		void this.flush();

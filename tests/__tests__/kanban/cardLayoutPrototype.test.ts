@@ -5,7 +5,7 @@ import {
 	moveLayoutField,
 	toggleLayoutField,
 	compactLayout,
-} from '../../../docs/prototypes/kanban-v2/card-layout.mjs';
+} from '../../../specs/001-kanban-board/prototype/card-layout.mjs';
 
 describe('row-based prototype card layout', () => {
 	it('separates assignee from status visibility without destroying their saved placement', () => {

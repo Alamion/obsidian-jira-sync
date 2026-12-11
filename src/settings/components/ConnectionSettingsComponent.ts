@@ -307,11 +307,11 @@ export class ConnectionSettingsComponent implements SettingsComponent {
 
 	private showElement(key: string): void {
 		const el = this.settingElements.get(key);
-		if (el) el.style.display = '';
+		if (el) el.hidden = false;
 	}
 
 	private hideElement(key: string): void {
 		const el = this.settingElements.get(key);
-		if (el) el.style.display = 'none';
+		if (el) el.hidden = true;
 	}
 }

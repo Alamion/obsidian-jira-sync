@@ -4,6 +4,30 @@ import { buildSync } from 'esbuild';
 import { readFileSync, readdirSync } from 'node:fs';
 
 describe('distributed stylesheet contract', () => {
+	it('bounds global layout rows and preview without adding another scroller to board modals', () => {
+		const css = readFileSync('src/styles/kanban/card-layout-editor.css', 'utf8');
+		expect(css).toMatch(/\.jira-kanban-global-settings :is\(\.jira-kanban-layout-rows, \.jira-kanban-layout-preview\)\s*\{[^}]*max-height:\s*min\(28rem, 50vh\);[^}]*overflow-y:\s*auto/s);
+		expect(css).not.toMatch(/^\s*\.jira-kanban-layout-rows\s*\{/m);
+	});
+	it('keeps section-chevron state and folder rule inventory with the shared settings owner', () => {
+		const css = readFileSync('src/styles/settings.css', 'utf8');
+		const report = readFileSync('src/styles/timekeep-report.css', 'utf8');
+		expect(css).toContain('.jira-collapsible-header[aria-expanded=\'false\'] > .jira-collapse-icon');
+		expect(css).toMatch(/\.jira-collapse-icon\s*\{[^}]*transition:\s*transform 0\.2s ease/s);
+		expect(css).toMatch(/\.jira-automation-rule-list\s*\{[^}]*max-height:\s*min\(28rem, 50vh\);[^}]*overflow-y:\s*auto/s);
+		expect(report).not.toMatch(/^\s*\.jira-collapse-icon\s*\{/m);
+		expect(report).toContain('.timekeep-group-card:not([open]) .jira-collapse-icon');
+	});
+	it('bounds the Timekeep report once and keeps expansion native, without truncating entries', () => {
+		const css = readFileSync('src/styles/timekeep-report.css', 'utf8');
+		const renderer = readFileSync('src/settings/components/TimekeepSettingsComponent.ts', 'utf8');
+		expect(css).toMatch(/\.all-periods-display\s*\{[^}]*max-height:\s*min\(28rem, 50vh\);[^}]*overflow-y:\s*auto/s);
+		expect(css).toContain('@container jira-sync-settings (max-width: 600px)');
+		expect(css).not.toContain('max-height: fit-content');
+		expect(css).not.toContain('text-overflow: ellipsis');
+		expect(renderer).toContain("createEl('details', { cls: 'timekeep-group-card' })");
+		expect(renderer).toContain("createEl('summary', { cls: 'timekeep-group-header' })");
+	});
 	it('bundles sources into one lowered stylesheet, including independent dialogs and portals', () => {
 		const result = buildSync({
 			entryPoints: ['src/styles/index.css'],
@@ -15,7 +39,8 @@ describe('distributed stylesheet contract', () => {
 		const css = result.outputFiles[0].text;
 		expect(css).not.toContain('@import');
 		expect(css).toContain(':where(.jira-sync-settings) .mod-warning');
-		expect(css).toContain(':where(.jira-raw-issue-container) .hljs');
+		expect(css).toContain('.jira-json-inspector .jira-json-key');
+		expect(css).toContain('.jira-json-document .cm-searchMatch-selected');
 		expect(css).toContain('jira-sync-timekeep-fade-in');
 		expect(css).toContain('jira-sync-jql-pulse');
 		expect(css).toContain('prefers-reduced-motion');
@@ -47,13 +72,7 @@ describe('distributed stylesheet contract', () => {
 			.map((path) => readFileSync('src/' + path, 'utf8'))
 			.join('\n');
 		const injected = new Set([
-			// Registered JSON grammar, Jira/permission state composition.
-			'hljs-attr',
-			'hljs-string',
-			'hljs-number',
-			'hljs-literal',
-			'hljs-keyword',
-			'hljs-punctuation',
+			// Jira/permission state composition.
 			'status-new',
 			'status-indeterminate',
 			'status-done',
@@ -61,13 +80,29 @@ describe('distributed stylesheet contract', () => {
 			'is-blocked',
 			'is-allowed',
 			// Obsidian/CodeMirror native DOM.
+			'is-mobile', // Obsidian body marker, verified on the physical Android host.
 			'setting-item-heading',
 			'setting-item-info',
 			'setting-item-control',
 			'setting-item-name',
 			'search-input-container',
 			'modal-header',
+			'modal-content',
+			'modal-title',
 			'cm-inline-code',
+			'cm-editor',
+			'cm-scroller',
+			'cm-content',
+			'cm-cursor',
+			'cm-focused',
+			'cm-selectionBackground',
+			'cm-gutters',
+			'cm-panels',
+			'cm-searchMatch',
+			'cm-searchMatch-selected',
+			'cm-tooltip-autocomplete',
+			'cm-completionLabel',
+			'cm-completionDetail',
 		]);
 		const orphaned = new Set<string>();
 		for (const path of readdirSync('src/styles', { recursive: true }).filter((path) => path.endsWith('.css'))) {

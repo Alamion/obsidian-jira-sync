@@ -24,6 +24,11 @@
 .jira-kanban-layout-builder {
 	min-width: 0;
 }
+.jira-kanban-global-settings :is(.jira-kanban-layout-rows, .jira-kanban-layout-preview) {
+	max-height: min(28rem, 50vh);
+	overflow-y: auto;
+	scrollbar-gutter: stable;
+}
 .jira-kanban-layout-title {
 	margin-block-end: var(--size-4-4, 16px);
 }
@@ -68,6 +73,13 @@
 }
 .jira-kanban-layout-editor-cell.is-hidden > .jira-kanban-editor-field-header {
 	color: var(--text-faint);
+}
+.is-mobile .jira-kanban-layout-editor-cells {
+	flex-direction: column;
+	align-items: stretch;
+}
+.is-mobile .jira-kanban-layout-editor-cell {
+	flex: 0 0 auto;
 }
 .jira-kanban-layout-editor-cell details {
 	margin-top: 6px;

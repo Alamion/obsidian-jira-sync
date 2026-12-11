@@ -2,9 +2,15 @@
 
 ## Development setup
 
+Use Node 22+ and Yarn 1.22.22.
+
 ```bash
-yarn install
+yarn install --frozen-lockfile
 ```
+
+Keep the checkout outside vault `.obsidian` storage. Before any authorized dev
+deployment, run `yarn check:vault-layout /path/to/vault`; preserve notes/settings
+and never replace a plugin loaded by the user's running Obsidian.
 
 ## Commands
 
@@ -33,31 +39,63 @@ yarn run compile_locale_once   # Compile YAML -> JSON
 
 ## Pre-commit checks
 
-The repo uses husky. Currently runs `node check-version.js` to validate version consistency across `package.json`, `manifest.json`, and `versions.json`.
+The Husky hook runs the staged version gate, repository-wide formatting/autofix,
+tests, build and locale validation. Review its mutation scope before running it
+with unrelated work present. `node check-version.js` requires a staged manifest
+version change for staged TypeScript changes; it is not a three-file compatibility
+validator.
 
 ## Versioning
 
-Run `yarn run version` to bump — this syncs `package.json` → `manifest.json` + `versions.json` via `version-bump.mjs`. Semantic versioning (x.y.z).
+Agree the version first, update `package.json`, then use `version-bump.mjs` with
+`npm_package_version` set to that version to sync `manifest.json` and `versions.json`.
+The `version` package script also stages the latter two files; do not invoke it
+when changes must remain unstaged. Use semantic versioning (x.y.z).
 
 ## Release
 
-1. Bump version
-2. Build: `yarn run build`
-3. Create GitHub release with tag matching `manifest.json` version (no leading `v`)
-4. Attach: `main.js`, `manifest.json`, `styles.css` (if changed)
+1. Agree version and explicit Git/publication authority; preparation grants neither.
+2. Select reviewed sources, build in a clean checkout and run local gates.
+3. Use the existing tag workflow (tag equals version, no leading `v`) to create a
+   draft only within that authority. Compare downloaded CI/draft assets with the
+   accepted local hashes before publication.
+4. Ship `main.js`, `manifest.json` and `styles.css` together. GitHub publication
+   alone is not delivery through the Obsidian store; use the
+   [exact-version verification workflow](docs/testing/release-delivery.md).
 
 ## Testing
 
-- Unit tests: `yarn run test`
-- Integration tests: `yarn run test:int` (requires a running Jira instance)
-- Manual test: copy `main.js`, `manifest.json`, `styles.css` to `<vault>/.obsidian/plugins/jira-sync/` and reload Obsidian
+- Local gates: `yarn test --maxWorkers=2`, `yarn lint`, `yarn build`,
+  `yarn validate_locale_once`, `yarn audit`.
+- Official scanner adapter: `yarn scanner:tools`, then `yarn scanner:preflight`.
+  Warnings require review; Error/inconclusive/partial scans block.
+- Native tests use fresh isolated profiles and loopback fixtures:
+  `E2E_WORKDIR="$PWD/tmp/my-new-run" bash tests/e2e/run-isolated.sh --suite <name>`.
+  Inspect actual-host screenshots; DOM/unit checks are supplementary.
+- API integration/live Jira testing requires separate exact-target authorization
+  and private local credentials. Do not run `test:int` as routine cleanup.
+- [Reusable device instructions](docs/testing/device-and-live-jira.md) and
+  [mapping touch checklist](docs/testing/mapping-mobile.md).
+
+## Documentation layout
+
+- [`docs/`](docs/README.md): current user/developer instructions and used public media.
+- [`specs/`](specs/README.md): feature decisions, dated evidence and approved prototypes.
+- `tests/`: executable test harnesses and fixtures, including retained reference tests.
+- `.opencode/skills/`: current implementation/reuse guidance for agents.
+
+Do not delete overview media just because it is older than a settings screenshot.
+Check callers before removing files, update live links/imports after moves and
+preserve approved reference hashes. Generated runtime/locale files, dependency
+trees, private configuration and ignored scratch directories are not incidental
+cleanup targets.
 
 ## Translation / i18n
 
 - Source files: `src/localization/source/{lang}/*.yaml` (one YAML per component)
 - Compile: `yarn run compile_locale_once`
 - Validate: `yarn run validate_locale_once` (checks all keys exist and are referenced in code)
-- Locale is auto-detected from `window.localStorage.getItem('language')`, falls back to `en`
+- Locale uses Obsidian's public `getLanguage()`, falling back to `en`.
 
 ## Getting help
 

@@ -39,12 +39,10 @@ export function registerGetCurrentIssueCommand(plugin: JiraPlugin): void {
 }
 
 function openIssueModal(plugin: JiraPlugin): void {
-	new IssueSearchModal(plugin.app, plugin, async (issueKey: string) => {
-		try {
-			await fetchAndOpenIssue(plugin, null, issueKey);
-		} catch (error) {
+	new IssueSearchModal(plugin.app, plugin, (issueKey: string) => {
+		void fetchAndOpenIssue(plugin, null, issueKey).catch((error: unknown) => {
 			new Notice('Error creating issue note: ' + (error instanceof Error ? error.message : 'Unknown error'));
-		}
+		});
 	}).open();
 }
 

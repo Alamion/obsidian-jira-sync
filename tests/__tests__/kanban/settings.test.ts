@@ -7,6 +7,8 @@ import { checkMigrateSettings, createConnectionId, isSupportedKanbanStore } from
 import type { OutdatedStatusDiagnosticV1, PendingKanbanSyncV1 } from '../../../src/interfaces/kanban';
 import { readLocalStageRegistry } from '../../../src/kanban/config/settingsState';
 import { currentIssueContext, scopedIssueCacheKey } from '../../../src/tools/cacheUtils';
+import { mappingSettingsSnapshot, saveMappingRecord } from '../../../src/settings/mappings/mappingRecords';
+import { kanbanMappingSignature } from '../../../src/tools/mappingContract';
 
 vi.mock('../../../src/settings/JiraSettingTab', () => ({ JiraSettingTab: class {} }));
 vi.mock('../../../src/commands', () => ({}));
@@ -123,6 +125,30 @@ afterEach(() => {
 });
 
 describe('additive Kanban settings normalization', () => {
+	it('reloads saved trusted mappings without evaluating samples or silently reverting builtin overrides', async () => {
+		const { plugin, disk } = harness();
+		plugin.register = vi.fn();
+		await plugin.loadSettings();
+		const records = [
+			{ fieldName: 'summary', fromJira: 'issue.fields.customfield_demo.value', toJira: 'value' },
+			{ fieldName: 'body_style', fromJira: 'issue.fields.summary', toJira: 'if (value) return value; return null;' },
+			{ fieldName: 'text_literal', fromJira: '"windowEnd evaluation fetchedAt"', toJira: 'value' },
+			{ fieldName: 'never_execute', fromJira: 'globalThis.__mappingReloadTrap=1; return 0;', toJira: 'value' },
+		];
+		for (const record of records)
+			await saveMappingRecord(plugin, mappingSettingsSnapshot(plugin.settings.fieldMapping), null, record);
+		const before = kanbanMappingSignature(plugin, records.map(row => row.fieldName), '3');
+		const strings = JSON.stringify(disk().fieldMapping.fieldMappingsStrings);
+		await plugin.loadSettings();
+		const mappings = plugin.settings.fieldMapping.fieldMappings;
+		for (const record of records) expect(mappings[record.fieldName]).toBeDefined();
+		expect((globalThis as Record<string, unknown>).__mappingReloadTrap).toBeUndefined();
+		expect(kanbanMappingSignature(plugin, records.map(row => row.fieldName), '3')).toBe(before);
+		expect(JSON.stringify(disk().fieldMapping.fieldMappingsStrings)).toBe(strings);
+		expect(mappings.summary.fromJira({ fields: { customfield_demo: { value: 'Custom' } } } as never, '3')).toBe('Custom');
+		expect(mappings.body_style.toJira('Real note value', '3')).toBe('Real note value');
+		expect(mappings.text_literal.fromJira({} as never, '3')).toBe('windowEnd evaluation fetchedAt');
+	});
 	it('adds only active defaults/ownership, never seeds cancelled migration backups, and preserves old opaque data on saves', async () => {
 		const data = legacySettings();
 		for (const key of ['kanbanDefaults', 'localStageProperties', 'kanbanViewBackups']) delete data[key];

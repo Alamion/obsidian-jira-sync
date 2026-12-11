@@ -132,6 +132,7 @@ export default class JiraPlugin extends Plugin {
 
 		this.settings.fieldMapping.fieldMappings = await transform_string_to_functions_mappings(
 			this.settings.fieldMapping.fieldMappingsStrings,
+			false,
 		);
 
 		if (migrationChanged || normalizationChanged) {

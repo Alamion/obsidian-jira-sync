@@ -45,7 +45,7 @@ export async function checkProjects(plugin: JiraPlugin, fields: any): Promise<vo
 					id: project.key,
 					name: project.name,
 				})) as JiraProject[],
-				async (projectKey: string) => {
+				(projectKey: string) => {
 					fields.project = projectKey;
 					resolve();
 				},
@@ -65,7 +65,7 @@ async function checkIssueTypes(plugin: JiraPlugin, fields: any): Promise<void> {
 				issueTypes.map((type: any) => ({
 					name: type.name,
 				})) as JiraIssueType[],
-				async (issueType: string) => {
+				(issueType: string) => {
 					fields.issuetype = issueType;
 					resolve();
 				},
@@ -77,7 +77,7 @@ async function checkIssueTypes(plugin: JiraPlugin, fields: any): Promise<void> {
 async function checkSummary(plugin: JiraPlugin, fields: any): Promise<void> {
 	if (!fields.summary) {
 		await new Promise<void>((resolve) => {
-			new IssueAddSummaryModal(plugin.app, async (summary: string) => {
+			new IssueAddSummaryModal(plugin.app, (summary: string) => {
 				fields.summary = summary;
 				resolve();
 			}).open();

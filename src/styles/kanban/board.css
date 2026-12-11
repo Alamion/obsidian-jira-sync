@@ -102,6 +102,9 @@
 	position: relative;
 	flex-shrink: 0;
 }
+.jira-kanban-v2 .jira-kanban-column > header > .jira-kanban-count {
+	color: inherit;
+}
 .jira-kanban-v2 .jira-kanban-column:not(.is-collapsed) > header {
 	padding-bottom: 16px;
 }
@@ -135,4 +138,24 @@
 }
 .jira-kanban-v2 .jira-kanban-toolbar {
 	flex-wrap: wrap;
+	align-items: center;
+}
+/*
+ * Toolbar controls sit next to the search field, so they follow its height instead of
+ * the larger touch target used inside column headers.
+ */
+.jira-kanban-v2 .jira-kanban-toolbar > :is(button, input[type='search'], [data-action='board-menu']) {
+	height: var(--input-height);
+	min-height: var(--input-height);
+	min-width: var(--input-height);
+	padding: 0 6px;
+	font-size: var(--icon-size, 16px);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	align-self: center;
+}
+.jira-kanban-v2 .jira-kanban-toolbar > button svg {
+	width: var(--icon-size, 16px);
+	height: var(--icon-size, 16px);
 }

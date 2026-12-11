@@ -80,6 +80,30 @@ describe('capability-first registration', () => {
 	});
 });
 describe('query generations and owned rendering', () => {
+	it('chooses the current document after popout adoption and cancels in that same window', async () => {
+		vi.useFakeTimers();
+		const controller = new obsidian.QueryController();
+		controller.config.set('jiraKanban', JSON.stringify(defaultBoardConfig()));
+		const root = document.createElement('div');
+		const View = createJiraKanbanViewClass(obsidian.BasesView);
+		const view = new View(controller, root);
+		view.load();
+		await vi.runAllTimersAsync();
+		const iframe = document.createElement('iframe');
+		document.body.append(iframe);
+		const child = iframe.contentWindow!;
+		const request = vi.fn(() => 731);
+		const cancel = vi.fn();
+		Object.defineProperty(child, 'requestAnimationFrame', { configurable: true, value: request });
+		Object.defineProperty(child, 'cancelAnimationFrame', { configurable: true, value: cancel });
+		try {
+			child.document.body.append(root);
+			(view as unknown as { scheduleRender(): void }).scheduleRender();
+			expect(request).toHaveBeenCalledOnce();
+			view.unload();
+			expect(cancel).toHaveBeenCalledExactlyOnceWith(731);
+		} finally { view.unload(); iframe.remove(); }
+	});
 	it('retires legacy card components when a raw edit switches to the opaque V2 surface', async () => {
 		vi.useFakeTimers();
 		const controller = new obsidian.QueryController();

@@ -213,7 +213,7 @@ export class BoardSettingsModal extends Modal {
 		const refresh = document.createElement('button');
 		refresh.textContent = t('refresh');
 		refresh.hidden = true;
-		refresh.style.display = 'none';
+		refresh.hide();
 		owner.registerDomEvent(refresh, 'click', () => {
 			void this.context.refresh().then(
 				(result) => {
@@ -255,7 +255,7 @@ export class BoardSettingsModal extends Modal {
 						else {
 							message.textContent = t('v2.save-unconfirmed');
 							refresh.hidden = false;
-							refresh.style.display = '';
+							refresh.show();
 						}
 					},
 					() => {

@@ -1,4 +1,4 @@
-import { ButtonComponent, Component, Notice, TFile } from 'obsidian';
+import { ButtonComponent, Component, Notice, TFile, setTooltip, displayTooltip } from 'obsidian';
 import type { App } from 'obsidian';
 import { timerBlocks, timerState, timerDuration, toggleTimer, type TimerBlock } from './timekeepFormat';
 import { useTranslations } from '../../localization/translator';
@@ -248,6 +248,20 @@ export class TimekeepCards extends Component implements TimekeepCardProvider {
 							return;
 						void this.activate(mount, { index, expected, count, wasRunning });
 					});
+					const excluded = block.warnings?.length ?? 0;
+					if (excluded) {
+						const message = t('v2.timekeep.history-warning', { count: excluded });
+						const warning = new ButtonComponent(row).setIcon('triangle-alert');
+						warning.buttonEl.classList.add('clickable-icon', 'jira-kanban-timekeep-warning');
+						warning.buttonEl.dataset.action = 'timekeep-warning';
+						warning.buttonEl.append(document.createTextNode(String(excluded)));
+						const tooltip = { placement: 'top' as const, classes: ['jira-timekeep-history-tooltip'] };
+						setTooltip(warning.buttonEl, message, tooltip);
+						for (const event of ['focus', 'click'] as const)
+							rowsOwner!.registerDomEvent(warning.buttonEl, event, () =>
+								displayTooltip(warning.buttonEl, message, tooltip),
+							);
+					}
 					rows.append(row);
 					return () => {
 						const snapshot = block.data ? timerState(block.data) : null;

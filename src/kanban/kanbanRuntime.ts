@@ -1,4 +1,4 @@
-import type { TFile } from 'obsidian';
+import { TFile } from 'obsidian';
 import { BoardActivityStore } from './boardActivity';
 import { CreationJournal } from './creation/creationJournal';
 import { parse } from 'yaml';
@@ -201,20 +201,22 @@ export class KanbanRuntime implements KanbanEnvironment {
 		};
 		this.plugin.registerEvent(
 			this.plugin.app.vault.on('modify', (file) => {
-				if ('extension' in file) void read(file as TFile);
+				if (file instanceof TFile) void read(file);
 			}),
 		);
 		this.plugin.registerEvent(
 			this.plugin.app.vault.on('create', (file) => {
-				if ('extension' in file) void read(file as TFile);
+				if (file instanceof TFile) void read(file);
 			}),
 		);
 		this.plugin.registerEvent(
 			this.plugin.app.vault.on('delete', (file) => {
 				this.documents.delete(file.path);
 				this.readingDocuments.delete(file.path);
-				if ('extension' in file) this.reads.delete(file as TFile);
-				this.unavailableDocuments.delete(file as TFile);
+				if (file instanceof TFile) {
+					this.reads.delete(file);
+					this.unavailableDocuments.delete(file);
+				}
 				this.emit();
 			}),
 		);
@@ -222,7 +224,7 @@ export class KanbanRuntime implements KanbanEnvironment {
 			this.plugin.app.vault.on('rename', (file, oldPath) => {
 				this.documents.delete(oldPath);
 				this.readingDocuments.delete(oldPath);
-				if ('extension' in file) void read(file as TFile);
+				if (file instanceof TFile) void read(file);
 			}),
 		);
 		await Promise.all(

@@ -1,9 +1,21 @@
 # Quickstart / validation guide: 005
 
-Это guide для non-product spike и будущих implementation checks, **не инструкция
-по запуску уже готового продуктового редактора**. Сейчас продуктовый код не изменён. Не запускать
-отсутствующие команды/suites как готовые; существующие baseline команды ниже
-отмечены отдельно.
+Guide для isolated implementation checks и исторического non-product spike.
+Текущий production candidate: compact inventory, selected-record modal, оба
+направления, automatic preview и explicit Save. Человеческое review принято с
+timing disposition в `acceptance.md`. Authority: `review-refinements.md`.
+Non-product §2 не является описанием текущего product UX.
+
+Current native commands (fresh directory для каждого запуска, сериализованно):
+
+```bash
+E2E_APP_ASAR="$HOME/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian-1.15.1.asar" E2E_WORKDIR="$PWD/tmp/005-review-fresh" bash tests/e2e/run-isolated.sh --suite v2-mapping-authoring
+E2E_APP_ASAR="$HOME/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian-1.15.1.asar" E2E_WORKDIR="$PWD/tmp/005-security-fresh" bash tests/e2e/run-isolated.sh --suite v2-mapping-preview
+```
+
+Для bundled 1.12.7 убрать `E2E_APP_ASAR`, задать
+`OBSIDIAN_EXPECTED_VERSION=1.12.7`; проверить фактическую версию в report.
+Runner использует owned Xvfb/X11, не пользовательский Wayland compositor.
 
 ## Prerequisites and safety
 
@@ -76,12 +88,12 @@ Expected: capability report содержит реальные passes/failures и
 
 ## 3. G2: первый законченный пользовательский сценарий
 
-**Минимальный сценарий**: fixture issue → один fromJira draft → completion
-вложенного поля → явный Test → соседний результат/ошибка без saves/writes.
+**Минимальный сценарий**: inventory → selected record → fixture issue →
+completion → automatic preview обоих направлений → explicit Save/readback.
 
 Минимальные prerequisites: общий sample controller и captured read context,
 one-row native Modal workspace, CM6 completion, proved G1 runner, result
-provenance/stale states. Полные builtins каталоги, toJira note reader и Apply
+provenance/stale states. Полные builtins каталоги и toJira note reader
 не prerequisites первого сценария.
 
 1. Через View raw issue mechanism загрузить `DEMO-1` с loopback fixture Jira.
@@ -89,16 +101,16 @@ provenance/stale states. Полные builtins каталоги, toJira note rea
    `0`, `false`, `null`, special-name keys.
 2. Открыть editor, создать один draft, набрать `issue.fields.` и выбрать
    вложенный путь. Убедиться, что подсказки у cursor и source identity видна.
-3. До Test проверить отсутствие expression execution и записи mapping settings.
-4. Явно запустить Test: получить expected fixture value рядом.
-5. Ввести неправильный путь/ошибку и снова Test: получить понятную ошибку.
+3. До Save проверить отсутствие записи mapping settings; preview исполняется
+   только в QuickJS/WASM, не в host realm.
+4. Дождаться debounced результата; manual JSON value проверяет To Jira.
+5. Ввести неправильный путь/ошибку: получить понятную ошибку автоматически.
 6. Сменить sample/connection во время pending fetch; draft не теряется,
    old completion/result stale, late response не подменяет current data.
-7. Закрыть через Escape/backdrop/back: Cancel оставляет draft; prompt Apply
-   в non-product prototype не выполняет настоящий settings commit.
-   Если Apply пока макет, явно указать, какие close-path проверки ещё не приняты.
-8. Сравнить before/after note и settings **mapping payloads**; read-only flow
-   не пишет ни mappings, ни заметки. Ledger допускает только sample/auth read
+7. Close с правками: Continue оставляет форму; Discard закрывает без Save.
+   Затем Save/reopen проверяет точный readback; confirmed delete удаляет запись.
+8. Сравнить before/after notes и settings **mapping payloads**: только явные
+   выбранные операции меняют mappings, notes не меняются. Ledger допускает только sample/auth read
    requests существующего transport, но никаких Jira mutation calls или
    guest-initiated network. Не путать refresh session cookie с сохранением draft.
 
@@ -114,9 +126,20 @@ fold/search/scroll и disabled states. Physical mobile отдельно от nar
 
 ## 4. Production acceptance после G3 и отдельного разрешения
 
+Реализация и initial QuickJS risk/target policy разрешены. Native
+`v2-mapping-authoring` проверяет automatic preview/Save/readback/privacy/timing;
+`v2-mapping-preview` проверяет production client/Worker через test-only corpus
+driver, включая real modal cycles. Cleanup исправлен уменьшением guest stack
+до 64 KiB; T016 security gate пройден. Index/completion timing измерены; T017
+human review/SC-001 accepted with the documented exception, не три точных
+≤180s прогона. Exact Android target принят; остальные targets не выводятся из него.
+Решение:
+`specs/005-mapping-authoring/preview-adoption.md`. Рабочий vault этим этапом
+не обновлять; команды запускать только в fresh isolated workdir.
+
 | Scenario                            | Expected / proof                                                                                                                  |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Apply / Discard / failed save       | exact expected-snapshot commit; no silent hide/init save; retained failed draft                                                   |
+| Per-record Save / Discard / failed save | exact expected-snapshot commit; no silent hide/init save; retained failed form                                                 |
 | Ownership/settings races            | commit-time revalidation; conflict preserved; unrelated settings intact                                                           |
 | Builtin copy / collision            | original immutable; rename/confirmed replacement in draft; Cancel no changes                                                      |
 | Both directions/API versions        | visible argument source; manual and selected note value; known helper parity                                                      |
@@ -131,6 +154,22 @@ fold/search/scroll и disabled states. Physical mobile отдельно от nar
 Новые suites зарегистрировать в existing runner, выбрать names при tasks phase;
 не вводить второй E2E framework. Только после parity удалить old Test component,
 его стили/locales и проверить no callers через sourceLayout.
+
+### Lifecycle T060 / desktop portion of T022
+
+```bash
+E2E_LOCALE=en E2E_WORKDIR="$PWD/tmp/005-drafts-en" bash tests/e2e/run-isolated.sh --suite v2-mapping-drafts
+E2E_LOCALE=ru E2E_WORKDIR="$PWD/tmp/005-drafts-ru" bash tests/e2e/run-isolated.sh --suite v2-mapping-drafts
+```
+
+The existing runner supplies 1000 ms fake-Jira latency for this suite unless
+explicitly overridden. The GET must remain in flight when the plugin is unloaded.
+Checks cover mapping/registry changes before and inside serialization, dirty
+Escape/backdrop, queued Save cancellation and late real sample/guest delivery.
+The guest result is genuinely executed before being held at its delivery boundary.
+Compare exact plugin data and all note/Base hashes; inspect conflict/Discard
+screens in both locales/themes at 1440/390. Already-dispatched filesystem writes
+are not rollbackable; physical mobile-back still requires a real device.
 
 ### Измерения T017/T048
 
@@ -157,7 +196,7 @@ T019 pure normalization предшествует T016. Для T016 добави�
 `v2-mapping-preview` в существующий native runner и выполнить gate §8
 [authoring contract](contracts/authoring.md): legacy/helpers corpus,
 host-memory/repeated-disposal measurements, offline/limits и target matrix.
-До принятого решения Test остаётся unavailable; unsafe fallback запрещён.
+Решение принято; непроверенные host targets остаются unavailable. Unsafe fallback запрещён.
 Численные memory thresholds — запланированные критерии, не результаты run7.
 
 T017/T034 добавляют synthetic privacy-sentinels и проверяют diagnostics/exports
@@ -165,6 +204,56 @@ T017/T034 добавляют synthetic privacy-sentinels и проверяют d
 No-write hashes сами по себе не подтверждают отсутствие логирования.
 
 ## 5. Timekeep regression
+
+### Large statistics report (first T061 scenario)
+
+```bash
+E2E_LOCALE=en E2E_WORKDIR="$PWD/tmp/005-report-scale-en" bash tests/e2e/run-board.sh --suite v2-settings-scale
+E2E_LOCALE=ru E2E_WORKDIR="$PWD/tmp/005-report-scale-ru" bash tests/e2e/run-board.sh --suite v2-settings-scale
+```
+
+Real note fixtures contain 20 periods, 80 groups and 1720 entries. Verify the
+single report scroll region (448 px at the fixture viewport), Enter/Space group
+toggles, PageDown scrolling, reachable final entry and following settings,
+unchanged note/settings bytes and no Jira requests. Inspect both themes at
+1440 and 800 px desktop viewports; the latter has approximately 392 px plugin
+content alongside the real host navigation. This is not a mobile claim.
+Physical-phone checks remain mandatory before publication. This report suite
+does not close the automation/layout/100-mapping portions of T061.
+
+Folder inventory and shared-chevron correction:
+
+```bash
+E2E_LOCALE=en E2E_WORKDIR="$PWD/tmp/005-folder-inventory-en" bash tests/e2e/run-board.sh --suite v2-settings-inventory
+E2E_LOCALE=ru E2E_WORKDIR="$PWD/tmp/005-folder-inventory-ru" bash tests/e2e/run-board.sh --suite v2-settings-inventory
+```
+
+Uses 100 persisted disabled rules and real folders, not scheduled/live requests.
+Check the bounded rule list, Add outside it, PageDown, last-rule keyboard Edit
+and native Cancel, Add/Cancel without saves; both shared-chevron directions,
+a real transform transition and reduced motion. Preserve per-result Details/
+search; do not conflate their scroller with the whole rule inventory.
+Rerun `v2-settings-scale` after shared icon styles change to retain report parity.
+
+Remaining layout/mapping scale:
+
+```bash
+E2E_LOCALE=en E2E_WORKDIR="$PWD/tmp/005-layout-scale-en" bash tests/e2e/run-board.sh --suite v2-settings-layout-scale
+E2E_LOCALE=ru E2E_WORKDIR="$PWD/tmp/005-layout-scale-ru" bash tests/e2e/run-board.sh --suite v2-settings-layout-scale
+E2E_WORKDIR="$PWD/tmp/005-layout-regression" bash tests/e2e/run-board.sh --suite v2-us7
+```
+
+The scale suite uses 8 rows / 24 open fields with long preview values and
+100 exact multiline mapping records. Verify global row/preview bounds,
+PageDown and visible tails, outer add/Apply/Discard, draft-only keyboard reorder,
+explicit Apply and persisted reopen. The board dialog must retain its actual
+native modal scroll owner without another bounded row scroller; inspect the
+ancestor, not an assumed `.modal-content` selector. Last-record keyboard Edit
+must show exact full source rather than its clipped inventory excerpt.
+Check both themes at 1440/800 desktop widths in each locale; physical phone
+remains deferred until before publication. Keep the existing US7 drag/defaults/
+conflict/lost-ack/Refresh/readback tests rather than duplicating their coordinator.
+Rerun `v2-mapping-inspector` for current-candidate 1 MiB JSON/search/copy evidence.
 
 Fixture: correct completed 2 min + reversed completed interval. Expected
 initial sum 2 min, warning с сообщением о неполноте, Start доступен.
@@ -180,8 +269,9 @@ E2E_WORKDIR="$PWD/tmp/005-timekeep-card-run1" bash tests/e2e/run-isolated.sh --s
 E2E_WORKDIR="$PWD/tmp/005-timekeep-proof-run1" bash tests/e2e/run-isolated.sh --suite v2-timekeep-proof
 ```
 
-Добавить warning-cycle acceptance в owner suites; наличие текущего suite не
-означает, что он уже покрывает новый warning. Проверить актуальность screenshot
+Warning-cycle acceptance вызывается `v2-timekeep-card` через `proveHistoryWarning`
+и `inspectHistoryWarning` из `v2-timekeep-proof.mjs`; standalone proof проверяет
+взаимодействие с нативным Timekeep. Проверить актуальность screenshot
 после последних UI edits. Wrapper использует собственную временную копию
 checkout; не направлять его в working vault и не копировать приватные fixture data.
 

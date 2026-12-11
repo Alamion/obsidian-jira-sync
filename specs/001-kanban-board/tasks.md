@@ -59,12 +59,12 @@ E0 подтверждает прогон реально существовавш
 | T002 | Готово   | `tests/e2e/fixtures/board/generate.mjs`, `v2Fixtures.test.ts`, реальные 429-note journeys; E0/E2                                                        |
 | T003 | Готово   | Account-scoped loopback metadata/fault fixtures и `fakeJira.test.ts`; E0/E4                                                                             |
 | T004 | Заменено | Native suite discovery/isolation есть в `tests/e2e/run-board.sh`; `run-design-probes.sh` удалён, prototype runner отдельный; E7                         |
-| T005 | Готово   | Credential-free approved prototype scenarios сохранены в `docs/prototypes/kanban-v2/scenarios.json`                                                     |
+| T005 | Готово   | Credential-free approved prototype scenarios сохранены в `specs/001-kanban-board/prototype/scenarios.json`                                                     |
 | T006 | Готово   | Approved prototype/reference и отдельный `tests/e2e/run-prototype-review.sh`; E7/E8                                                                     |
 | T007 | Заменено | Native probe был выполнен, затем retired; реальные native query/settings проверки — E1/E2. Не создавать старый probe заново                             |
 | T008 | Заменено | Timekeep feasibility доказана production-owner native `v2-timekeep-proof`/interop E6, не отсутствующим `experiments/timekeep.mjs`; это не preview proof |
 | T009 | В 005    | Изолированный bounded preview и capability/timeout proof отсутствуют; retired runner не является готовым инструментом. Planning gate 005                |
-| T010 | Готово   | Prototype approval сохранён в `docs/prototypes/kanban-v2/review.md`; не заменяет approval будущего editor 005                                           |
+| T010 | Готово   | Prototype approval сохранён в `specs/001-kanban-board/prototype/review.md`; не заменяет approval будущего editor 005                                           |
 | T011 | Готово   | V1/V2 codec, opaque config, explicit exact-note membership; E1                                                                                          |
 | T012 | Готово   | Sparse defaults/whole-layout resolution, source/effective distinction; E1/E3                                                                            |
 | T013 | Готово   | Origin/copy/replacement/source/recovery regressions; E1                                                                                                 |

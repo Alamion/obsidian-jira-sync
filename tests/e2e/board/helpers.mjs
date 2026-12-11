@@ -5,7 +5,7 @@ import { connect, delay } from '../cdp-client.mjs';
 import { assertLoopbackUrl } from '../fake-jira.mjs';
 
 /** Runs only in the isolated renderer. Fail closed if the Electron opener cannot be captured. */
-function captureExternalOpens() {
+export function captureExternalOpens() {
 	if (window.__boardExternalCapture) return true;
 	const shell = window.require('electron').shell;
 	const destinations = [];
@@ -28,8 +28,12 @@ function captureExternalOpens() {
 		originals.set(name, original);
 	}
 	const originalOpen = window.open;
-	window.open = (destination) => {
+	window.open = (destination, ...args) => {
 		destinations.push({ kind: 'window.open', destination: String(destination) });
+		// Native Obsidian popouts bootstrap an about:blank window. Only an explicit,
+		// short-lived fixture opt-in may delegate that exact URL; HTTP stays captured.
+		if (window.__boardExternalCapture?.allowInternalPopout === true && String(destination) === 'about:blank')
+			return originalOpen.call(window, destination, ...args);
 		return null;
 	};
 	const listener = (event) => {
@@ -45,6 +49,7 @@ function captureExternalOpens() {
 	window.__boardExternalCapture = {
 		destinations,
 		errors,
+		allowInternalPopout: false,
 		restore() {
 			for (const [name, original] of originals) shell[name] = original;
 			window.open = originalOpen;
@@ -125,6 +130,9 @@ export async function createBoardHelpers(
 		await assertHostVersion();
 		await client.evaluate(captureScript);
 		await client.send('Page.addScriptToEvaluateOnNewDocument', { source: preloadScript });
+		const locale = process.env.E2E_LOCALE ?? 'en';
+		assert(['en', 'ru'].includes(locale), 'E2E_LOCALE must select a supported native fixture locale');
+		await client.evaluate(`localStorage.setItem('language',${JSON.stringify(locale)});null`);
 		// Reload after installing the preload hook so plugin imports cannot retain an uncaptured opener.
 		await reload(
 			`typeof app !== 'undefined' && app.workspace.layoutReady && Boolean(app.plugins?.plugins['jira-sync']) && Boolean(window.__boardExternalCapture)`,

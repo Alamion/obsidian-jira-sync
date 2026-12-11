@@ -27,8 +27,7 @@ export class IssueCommentModal extends Modal {
 				this.commentText = value;
 			});
 		textarea.inputEl.rows = 10;
-		textarea.inputEl.style.width = '100%';
-		textarea.inputEl.style.marginBottom = '0.75em';
+		textarea.inputEl.addClass('jira-comment-textarea');
 		textarea.inputEl.addEventListener('keydown', (e) => {
 			if (e.ctrlKey && e.key === 'Enter') {
 				e.preventDefault();

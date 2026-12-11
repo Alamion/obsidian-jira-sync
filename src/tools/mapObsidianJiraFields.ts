@@ -138,7 +138,7 @@ export function localToJiraFields(
 			const mapping = customFieldMappings[key];
 
 			try {
-				const result = mapping.toJira(value, apiVersion);
+				const result = mapping.toJira(value, apiVersion, data_source);
 
 				// Skip fields that shouldn't be sent to Jira
 				if (result === null) continue;

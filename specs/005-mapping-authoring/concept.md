@@ -8,8 +8,8 @@
 `specs/005-mapping-authoring/spec.md`. Решения согласованы 2026-12-07–08.
 Phase 0/1 планирование и executable tasks подготовлены.
 Desktop non-product spike/прототип проверены и приняты на T013; задачи
-зафиксированы. Полная capability/adoption matrix и production-реализация
-ещё не выполнены; разрешения реализации нет.
+зафиксированы. Реализация разрешена и начата с T014/T015/T019; полный
+production-сценарий и capability/adoption matrix ещё не приняты.
 Evidence: `specs/005-mapping-authoring/prototype-evidence.md`.
 
 Этот концепт сохраняет историю исходных предложений. Открытые ниже варианты

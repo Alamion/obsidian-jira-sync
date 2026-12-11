@@ -1,4 +1,4 @@
-import { TFile } from 'obsidian';
+import { TFile, Notice } from 'obsidian';
 import JiraPlugin from '../main';
 import { IssueWorkLogModal } from '../modals';
 import { addWorkLog } from '../api';
@@ -18,7 +18,9 @@ export function registerUpdateWorkLogManuallyCommand(plugin: JiraPlugin): void {
 }
 
 async function processManualWorkLog(plugin: JiraPlugin, _: TFile, issueKey: string): Promise<void> {
-	new IssueWorkLogModal(plugin.app, async (timeSpent: string, startDate: string, comment: string) => {
-		await addWorkLog(plugin, issueKey, timeSpent, startDate, comment);
+	new IssueWorkLogModal(plugin.app, (timeSpent: string, startDate: string, comment: string) => {
+		void addWorkLog(plugin, issueKey, timeSpent, startDate, comment).catch(() => {
+			new Notice(useTranslations('settings.common').t('operation_failed'));
+		});
 	}).open();
 }

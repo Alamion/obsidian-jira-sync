@@ -361,6 +361,8 @@ export async function run(h, { manifest, vaultPath }) {
 		true,
 	);
 	assert.equal(await h.evaluate(`globalThis.__globalDefaultsIO.writes`), 1);
+	await h.bounds(global + ' [data-action="refresh-global-defaults"]');
+	await shot('global-defaults-unconfirmed-recovery');
 	await h.evaluate(
 		`(()=>{const plugin=app.plugins.plugins['jira-sync'];plugin.saveData=globalThis.__globalDefaultsIO.save;plugin.loadData=globalThis.__globalDefaultsIO.load;return null;})()`,
 	);

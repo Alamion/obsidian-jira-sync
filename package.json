@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-jira-sync",
-	"version": "1.9.0",
+	"version": "1.10.0",
 	"packageManager": "yarn@1.22.22",
 	"description": "Two-way Jira synchronization, issue notes, Kanban boards and time tracking for Obsidian.",
 	"main": "main.js",
@@ -20,17 +20,23 @@
 		"test:int": "vitest run --config tests/vitest.config.ts tests/__tests__/api/",
 		"test:e2e:board": "bash tests/e2e/run-isolated.sh",
 		"check:vault-layout": "node scripts/check-vault-layout.mjs",
+		"scanner:preflight": "node scripts/scanner-preflight.mjs",
+		"scanner:tools": "node tools/obsidian-review/.yarn/releases/yarn-4.10.0.cjs --cwd tools/obsidian-review install --immutable",
 		"format": "prettier --write ."
 	},
 	"keywords": [],
 	"author": "Alamion",
 	"license": "MIT",
 	"devDependencies": {
+		"@codemirror/autocomplete": "6.20.1",
 		"@codemirror/lang-javascript": "^6.2.4",
+		"@codemirror/lang-json": "6.0.2",
 		"@codemirror/language": "^6.11.3",
-		"@codemirror/state": "6.5.0",
+		"@codemirror/search": "6.7.3",
+		"@codemirror/state": "6.7.6",
 		"@codemirror/view": "^6.38.1",
 		"@eslint/js": "~10.0.1",
+		"@lezer/highlight": "^1.2.3",
 		"@types/lodash": "^4.17.16",
 		"@types/node": "^20.0.0",
 		"@types/sortablejs": "^1.15.9",
@@ -53,13 +59,16 @@
 		"vitest": "~4.1.12"
 	},
 	"resolutions": {
+		"@codemirror/state": "6.7.6",
+		"@codemirror/view": "6.41.1",
 		"vite": "~8.4.0"
 	},
 	"dependencies": {
+		"@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
 		"acorn": "^8.14.1",
 		"croner": "11.0.1",
-		"highlight.js": "^11.11.1",
 		"lodash": "^4.17.23",
+		"quickjs-emscripten-core": "0.32.0",
 		"sortablejs": "^1.15.7",
 		"yaml": "^2.7.0"
 	}

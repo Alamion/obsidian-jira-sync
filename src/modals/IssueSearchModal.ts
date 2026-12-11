@@ -36,7 +36,7 @@ export class IssueSearchModal extends Modal {
 
 		this.previewEl = this.contentEl.createDiv();
 		this.preview = new JQLPreview(this.plugin, this.previewEl, 1, false);
-		this.preview.loadPreview('');
+		void this.preview.loadPreview('');
 
 		new Setting(this.contentEl).addButton((btn) =>
 			btn

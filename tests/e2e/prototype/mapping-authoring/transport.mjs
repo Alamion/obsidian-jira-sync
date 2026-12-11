@@ -44,5 +44,5 @@ export function createPreview(workerSource) {
 			}
 		});
 	};
-	return { run, cancel };
+	return { run, cancel, isRunning: () => Boolean(active) };
 }

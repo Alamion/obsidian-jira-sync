@@ -23,14 +23,14 @@ export async function updateIssueStatus(plugin: JiraPlugin, file: TFile, issueKe
 	try {
 		const issueTransitions = await fetchIssueTransitions(plugin, issueKey as string);
 		// Update the issue with all data from the file
-		new IssueStatusModal(plugin.app, issueTransitions, async (transition: JiraTransitionType) => {
-			try {
-				await updateStatusFromFile(plugin, file, transition);
-				new Notice(t('success', { issueKey }));
-			} catch (error: unknown) {
-				new Notice(t('error') + ': ' + ((error as Error).message || 'Unknown error'), 3000);
-				console.error(error);
-			}
+		new IssueStatusModal(plugin.app, issueTransitions, (transition: JiraTransitionType) => {
+			void updateStatusFromFile(plugin, file, transition)
+				.then(() => {
+					new Notice(t('success', { issueKey }));
+				})
+				.catch((error: unknown) => {
+					new Notice(t('error') + ': ' + ((error as Error).message || 'Unknown error'), 3000);
+				});
 		}).open();
 	} catch (error: unknown) {
 		new Notice(t('error') + ': ' + ((error as Error).message || 'Unknown error'));

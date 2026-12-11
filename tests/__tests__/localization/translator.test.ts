@@ -1,10 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import * as host from 'obsidian';
 import { useTranslations, t } from '../../../src/localization/translator';
 
 describe('translator', () => {
+	beforeEach(() => vi.spyOn(host, 'getLanguage').mockReturnValue('en'));
 	const originalLanguage = window.localStorage.getItem('language');
 
 	afterEach(() => {
+		vi.restoreAllMocks();
 		if (originalLanguage) {
 			window.localStorage.setItem('language', originalLanguage);
 		} else {
@@ -25,9 +28,24 @@ describe('translator', () => {
 		});
 
 		it('returns correct locale when language is set', () => {
-			// ru locale may not be compiled; test with en
+			vi.mocked(host.getLanguage).mockReturnValue('ru');
 			const { locale } = useTranslations();
-			expect(locale).toBe('en');
+			expect(locale).toBe('ru');
+		});
+		it('uses the host language instead of localStorage and resolves it on each translation', () => {
+			window.localStorage.setItem('language', 'ru');
+			const translator = useTranslations('modals.jql_search');
+			expect(translator.t('jql.name')).toBe('JQL Query');
+			vi.mocked(host.getLanguage).mockReturnValue('ru');
+			expect(translator.t('jql.name')).not.toBe('JQL Query');
+			vi.mocked(host.getLanguage).mockReturnValue('unsupported');
+			expect(translator.t('jql.name')).toBe('JQL Query');
+		});
+		it('rejects inherited locale/translation keys and preserves legacy list translations', () => {
+			vi.mocked(host.getLanguage).mockReturnValue('__proto__');
+			expect(useTranslations().locale).toBe('en');
+			expect(t('constructor')).toBe('constructor');
+			expect(Array.isArray(t('months', 'modals.worklog'))).toBe(true);
 		});
 	});
 

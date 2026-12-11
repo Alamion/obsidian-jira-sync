@@ -1,0 +1,20 @@
+title: JSON задачи
+find: Найти
+find_placeholder: Поиск ключей или значений
+previous: Назад
+next: Далее
+clear: Очистить
+close_search: Закрыть поиск
+fold: Свернуть всё
+unfold: Развернуть всё
+copy: Скопировать весь JSON
+expand: Развернуть JSON
+restore: Вернуть JSON в настройки
+close_expanded: Вернуться к настройкам
+copied: Весь JSON скопирован
+copy_failed: Не удалось скопировать JSON в буфер обмена.
+parsing: JSON ещё разбирается. Повторите сворачивание чуть позже.
+empty_search: Введите текст для поиска ключей и значений.
+no_matches: Совпадений нет
+matches: Совпадение найдено
+ready_search: Нажмите Enter для поиска совпадений.

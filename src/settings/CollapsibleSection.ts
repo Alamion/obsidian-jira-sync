@@ -42,13 +42,12 @@ export class CollapsibleSection {
 		// Create the header element
 		const headerEl = document.createElement('div');
 		this.headerEl = headerEl;
-		headerEl.className = 'jira-collapsible-header';
+		headerEl.classList.add('jira-collapsible-header');
 		this.titleEl = document.createElement('span');
 		this.titleEl.className = 'jira-collapsible-title';
 		this.titleEl.textContent = headerText;
 		headerEl.append(this.titleEl);
 		this.containerEl.append(headerEl);
-		headerEl.style.cursor = 'pointer';
 		headerEl.tabIndex = 0;
 		headerEl.setAttribute('role', 'button');
 		headerEl.setAttribute('aria-expanded', String(this.isOpen));
@@ -79,12 +78,12 @@ export class CollapsibleSection {
 		// Content wrapper
 		this.contentEl = document.createElement('div');
 		this.contentEl.className = 'jira-collapsible-content';
+		this.contentEl.classList.toggle('is-hidden', !this.isOpen);
 		this.containerEl.append(this.contentEl);
 
 		if (!lazy || this.isOpen) this.renderChild();
 
 		if (!this.isOpen) {
-			this.contentEl.style.display = 'none';
 			this.containerEl.classList.add('collapsed');
 		}
 
@@ -131,10 +130,10 @@ export class CollapsibleSection {
 
 		if (this.isOpen) {
 			this.renderChild();
-			this.contentEl.style.display = '';
+			this.contentEl.classList.remove('is-hidden');
 			this.containerEl.classList.remove('collapsed');
 		} else {
-			this.contentEl.style.display = 'none';
+			this.contentEl.classList.add('is-hidden');
 			this.containerEl.classList.add('collapsed');
 		}
 		this.headerEl.setAttribute('aria-expanded', String(this.isOpen));

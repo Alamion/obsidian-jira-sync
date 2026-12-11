@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { parse, stringify } from 'yaml';
 import { writeFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
-import { run as proveInterop } from './v2-timekeep-proof.mjs';
+import { run as proveInterop, proveHistoryWarning, inspectHistoryWarning } from './v2-timekeep-proof.mjs';
 
 export async function run(h, context) {
 	const { vaultPath } = context;
@@ -71,6 +71,10 @@ export async function run(h, context) {
 			['Absent', 'No tracker body.\n'],
 			['Malformed', '```timekeep\n{"entries":[{"bad":true}]}\n```\n'],
 			['Multiple', empty + '\nBetween trackers.\n' + empty],
+			['2 Reversed', reference([
+				{ name: 'Good old interval', startTime: '2026-01-01T10:00:00Z', endTime: '2026-01-01T10:01:00Z', subEntries: null, extra: { keep: true } },
+				{ name: 'Reversed old interval', startTime: '2026-01-01T10:00:00Z', endTime: '2026-01-01T09:00:00Z', subEntries: null },
+			]) + '\nOther tracker, untouched.\n' + empty],
 			[
 				'Nested',
 				'```timekeep\n' +
@@ -250,6 +254,9 @@ export async function run(h, context) {
 			'layout editor adds a real timer without preview writes; board Stop/Start and already-open native Stop preserve four exact periods',
 			true,
 		);
+		const warningPath = `${folder}/2 Reversed.md`;
+		await proveHistoryWarning(h, { vaultPath, path: warningPath, root: tracker(warningPath), toggle: toggle(warningPath, 0) });
+		await inspectHistoryWarning(h, { vaultPath, root: tracker(warningPath), locale: 'en' });
 
 		const absent = `${folder}/Absent.md`,
 			bad = `${folder}/Malformed.md`,
@@ -329,6 +336,7 @@ export async function run(h, context) {
 		await h.waitFor(
 			`document.querySelector(${JSON.stringify(toggle(file))})?.getAttribute('aria-label')==='Старт'`,
 		);
+		await inspectHistoryWarning(h, { vaultPath, root: tracker(warningPath), locale: 'ru' });
 		await h.waitFor(
 			`![...document.querySelectorAll(${JSON.stringify(surface + ' .jira-kanban-timekeep-status')})].some(el=>el.textContent.includes('Загрузка'))`,
 		);

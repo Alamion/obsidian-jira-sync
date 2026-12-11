@@ -4,17 +4,18 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parse } from 'yaml';
 import { connect } from './cdp-client.mjs';
+import { execFileSync } from 'node:child_process';
 
 const options = {};
 for (let index = 2; index < process.argv.length; index += 2) {
 	const name = process.argv[index];
-	assert(['--port', '--vault-name', '--manifest', '--report', '--shot'].includes(name));
+	assert(['--port', '--vault-name', '--manifest', '--report', '--shot', '--serial'].includes(name));
 	assert(process.argv[index + 1] && !options[name]);
 	options[name] = process.argv[index + 1];
 }
 for (const name of ['--port', '--vault-name', '--manifest', '--report', '--shot']) assert(options[name], name);
 const expected = JSON.parse(await readFile(options['--manifest'], 'utf8'));
-assert.equal(expected.kind, 'offline-mobile-smoke');
+assert(['offline-mobile-smoke', 'offline-android-acceptance'].includes(expected.kind));
 const vaultName = options['--vault-name'];
 const scope = `typeof app !== 'undefined' && app.vault?.getName() === ${JSON.stringify(vaultName)}`;
 const report = { passed: false, physicalDevice: true, humanTouchVerified: false, checks: [] };
@@ -155,6 +156,7 @@ try {
 	preload = await client.send('Page.addScriptToEvaluateOnNewDocument', { source });
 	const token = 'device-' + Date.now();
 	await evaluate(`window.__kanbanOldDocument = ${JSON.stringify(token)}`);
+	await evaluate(`(async()=>{app.workspace.requestSaveLayout();await app.workspace.requestSaveLayout.run();return null})()`);
 	await client.send('Page.reload');
 	await client.waitFor(
 		`window.__kanbanOldDocument !== ${JSON.stringify(token)} && (${scope}) && app.plugins?.plugins['jira-sync']?.kanbanAvailability?.available === true && document.querySelectorAll('.jira-kanban-card').length === 5`,
@@ -183,9 +185,11 @@ try {
 	if (identified) {
 		try {
 			await evaluate('true');
-			const shot = await client.send('Page.captureScreenshot', { format: 'png' });
 			await mkdir(dirname(options['--shot']), { recursive: true });
-			await writeFile(options['--shot'], Buffer.from(shot.data, 'base64'));
+			const shot = options['--serial']
+				? execFileSync('adb', ['-s', options['--serial'], 'exec-out', 'screencap', '-p'], { maxBuffer: 8 * 1024 * 1024 })
+				: Buffer.from((await client.send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
+			await writeFile(options['--shot'], shot);
 			report.screenshot = options['--shot'];
 			await evaluate('window.__kanbanDeviceRestore?.()');
 		} catch {

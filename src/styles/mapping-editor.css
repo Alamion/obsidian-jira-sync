@@ -1,364 +1,261 @@
 /* Owner: mapping. See src/styles/README.md for callers and cascade. */
 
-:where(.jira-sync-settings) {
-	.test-mappings-desc {
-		margin-bottom: 1em;
-		color: var(--text-muted);
+.jira-mapping-authoring .mapping-authoring-grid,
+.jira-mapping-catalog .mapping-catalog-sources {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 16px;
+}
+.jira-mapping-authoring .mapping-authoring-metadata {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 0 16px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.jira-mapping-authoring :is(.mapping-authoring-context, .mapping-authoring-inputs) {
+	display: block;
+	padding-top: 4px;
+}
+.jira-mapping-authoring .mapping-authoring-inputs :is([data-mapping='note-value'], [data-mapping='note-status']) {
+	margin-block: 0;
+}
+.jira-mapping-authoring .mapping-authoring-spoiler {
+	margin-top: 12px;
+	border-top: 1px solid var(--background-modifier-border);
+}
+.jira-mapping-authoring .mapping-authoring-spoiler > summary {
+	cursor: pointer;
+	padding-block: 6px;
+	color: var(--text-muted);
+	font-weight: var(--font-medium);
+}
+.jira-mapping-authoring .mapping-authoring-spoiler[open] {
+	padding-bottom: 8px;
+}
+.jira-mapping-authoring .mapping-authoring-spoiler > .setting-item-description {
+	margin-block: 0 8px;
+}
+.jira-mapping-authoring .mapping-authoring-test-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.jira-mapping-authoring .mapping-authoring-test {
+	border-top: 1px solid var(--background-modifier-border);
+	padding-top: 8px;
+}
+.jira-mapping-authoring .mapping-authoring-test-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.jira-mapping-authoring .mapping-authoring-test-title {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+.jira-mapping-authoring .mapping-authoring-test-remove {
+	background: none;
+	border: none;
+	box-shadow: none;
+	cursor: pointer;
+	color: var(--text-muted);
+	padding: 2px 6px;
+}
+.jira-mapping-authoring .mapping-authoring-test-remove:hover {
+	color: var(--text-normal);
+	background: var(--background-modifier-hover);
+}
+.jira-mapping-authoring .mapping-authoring-test-editor {
+	min-height: 64px;
+}
+.jira-mapping-authoring .mapping-authoring-test .value-display {
+	margin-block: 4px 0;
+	max-height: 160px;
+	overflow: auto;
+}
+.jira-mapping-authoring :is(.mapping-authoring-context, .mapping-authoring-inputs) textarea {
+	width: 100%;
+	min-height: var(--input-height);
+	height: var(--input-height);
+	max-height: 6rem;
+	resize: vertical;
+}
+.modal.jira-mapping-authoring
+	:is(.mapping-authoring-metadata, .mapping-authoring-context, .mapping-authoring-inputs)
+	> .setting-item,
+.modal.jira-mapping-authoring
+	:is(.mapping-authoring-metadata, .mapping-authoring-context, .mapping-authoring-inputs)
+	> .setting-item:first-child,
+.modal.jira-mapping-authoring
+	:is(.mapping-authoring-metadata, .mapping-authoring-context, .mapping-authoring-inputs)
+	> .setting-item
+	+ .setting-item {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0;
+	margin: 0;
+	padding-block: 8px;
+	border: 0;
+}
+.modal.jira-mapping-authoring
+	:is(.mapping-authoring-metadata, .mapping-authoring-context, .mapping-authoring-inputs)
+	.setting-item-info {
+	margin: 0 0 4px;
+	width: 100%;
+}
+.modal.jira-mapping-authoring
+	:is(.mapping-authoring-metadata, .mapping-authoring-context, .mapping-authoring-inputs)
+	.setting-item-control {
+	width: 100%;
+	justify-content: flex-start;
+	margin-top: auto;
+}
+.jira-mapping-authoring
+	:is(.mapping-authoring-metadata, .mapping-authoring-context, .mapping-authoring-inputs)
+	:is(input, select) {
+	flex: 1;
+	width: 100%;
+}
+.jira-mapping-authoring .setting-item-control {
+	min-width: 0;
+}
+.jira-mapping-authoring :is(input, select, textarea) {
+	max-width: 100%;
+}
+.jira-mapping-authoring .mapping-authoring-direction,
+.jira-mapping-catalog .mapping-catalog-sources > div {
+	min-width: 0;
+}
+.jira-mapping-authoring .mapping-authoring-direction h3,
+.jira-mapping-catalog .mapping-catalog-sources h3 {
+	margin-block: 4px 8px;
+	font-size: var(--font-ui-medium);
+}
+.jira-mapping-authoring .mapping-authoring-direction .setting-item {
+	padding-block: 0 8px;
+	border: 0;
+}
+.jira-mapping-authoring .mapping-authoring-direction textarea {
+	min-height: 3em;
+	resize: vertical;
+}
+.jira-mapping-authoring .mapping-authoring-problem {
+	color: var(--text-error);
+	margin-block: 0;
+}
+.jira-mapping-authoring .mapping-authoring-problem:empty {
+	display: none;
+}
+.jira-field-mappings .jira-mapping-record-list {
+	max-height: min(28rem, 55vh);
+	overflow-y: auto;
+}
+.jira-field-mappings .setting-item-info {
+	min-width: 0;
+}
+.jira-field-mappings .setting-item-name {
+	overflow-wrap: anywhere;
+}
+.jira-field-mappings .jira-mapping-record-list .setting-item-description {
+	min-width: 0;
+}
+.jira-field-mappings .jira-mapping-record-direction {
+	display: grid;
+	grid-template-columns: 5rem minmax(0, 1fr);
+	column-gap: var(--size-4-2);
+	align-items: baseline;
+}
+.jira-field-mappings .jira-mapping-record-label {
+	color: var(--text-muted);
+	font-weight: var(--font-semibold);
+}
+.jira-field-mappings .jira-mapping-record-direction code {
+	display: block;
+	font-size: var(--font-ui-smaller);
+	font-family: var(--font-monospace);
+	color: var(--text-normal);
+	background: transparent;
+	padding: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.jira-mapping-authoring .mapping-authoring-editor {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	overflow: hidden;
+}
+.jira-mapping-authoring .mapping-authoring-editor .cm-editor {
+	max-height: 200px;
+}
+.jira-mapping-authoring .mapping-authoring-editor .cm-scroller {
+	overflow: auto;
+	font-family: var(--font-monospace);
+}
+.jira-mapping-authoring .mapping-authoring-editor .cm-content {
+	color: var(--text-normal);
+	min-height: 7em;
+	padding: 8px;
+}
+.jira-mapping-authoring .mapping-authoring-editor .cm-editor .cm-scroller .cm-selectionBackground {
+	background: var(--text-selection);
+}
+.jira-mapping-authoring .mapping-authoring-editor .cm-cursor {
+	border-left-color: var(--text-normal);
+}
+.jira-mapping-authoring .mapping-authoring-editor .cm-editor.cm-focused {
+	outline: 1px solid var(--interactive-accent);
+}
+.jira-mapping-authoring .value-display,
+.jira-mapping-catalog .value-display {
+	max-height: 260px;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	word-break: normal;
+}
+.jira-mapping-authoring .cm-tooltip-autocomplete {
+	max-width: min(480px, calc(100vw - 72px));
+	max-height: 200px;
+	overflow: auto;
+	background: var(--background-primary);
+	color: var(--text-normal);
+}
+.jira-mapping-authoring .cm-tooltip-autocomplete .cm-completionLabel {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.jira-mapping-authoring .cm-tooltip-autocomplete .cm-completionDetail {
+	display: none;
+}
+.is-mobile .jira-mapping-authoring .mapping-authoring-grid {
+	grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 600px) {
+	.jira-mapping-authoring .mapping-authoring-grid,
+	.jira-mapping-catalog .mapping-catalog-sources {
+		grid-template-columns: minmax(0, 1fr);
 	}
-
-	.test-mapping-items-list {
-		display: flex;
-		flex-direction: column;
-		gap: 1.2em;
+	.jira-mapping-authoring .mapping-authoring-metadata {
+		grid-template-columns: minmax(0, 1fr);
 	}
-
-	.test-mapping-item {
-		background: var(--background-secondary-alt);
-		border-radius: 8px;
-		padding: 1em 1em 1em 1.2em;
-		position: relative;
-		box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-	}
-
-	.value-container {
-		margin-bottom: 0.5em;
-	}
-
-	.value-display {
-		background: var(--background-secondary);
-		border-radius: 4px;
-		padding: 0.5em 0.8em;
-		font-size: 0.98em;
-		min-height: 2em;
-		margin-top: 0.2em;
-		white-space: pre-wrap;
-		word-break: break-all;
-		border: 1px solid var(--background-modifier-border);
-	}
-
-	.test-mapping-item .from-jira-container {
-		margin-bottom: 0.5em;
-	}
-
-	.test-mapping-item .from-jira-input {
-		width: 100%;
-		min-height: 2.2em;
-		font-size: 1em;
-		margin-top: 0.2em;
-		border-radius: 4px;
-		border: 1px solid var(--background-modifier-border);
-		background: var(--background-secondary);
-		color: var(--text-normal);
-		padding: 0.3em 0.5em;
-		resize: vertical;
-	}
-
-	.field-mappings-list {
-		margin: 20px 0;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-		background: var(--background-primary-alt);
-		padding: 20px;
-		border-radius: 8px;
-		border: 1px solid var(--background-modifier-border);
-	}
-
-	.field-mapping-item {
-		background: var(--background-primary);
-		border: 1px solid var(--background-modifier-border);
-		border-radius: 8px;
-		padding: 20px;
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-		position: relative;
-		transition: all 0.2s ease;
-	}
-
-	.field-mapping-item:hover {
-		border-color: var(--interactive-accent);
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-	}
-
-	.field-name-container {
-		margin-bottom: 16px;
-		padding-bottom: 12px;
-		border-bottom: 2px solid var(--background-modifier-border);
-	}
-
-	.field-mapping-label {
-		font-weight: 600;
-		color: var(--text-normal);
-		font-size: 0.9em;
-		letter-spacing: 0.5px;
-		display: block;
-		margin-bottom: 8px;
-	}
-
-	.field-name-input,
-	.jira-field-name-input {
-		width: 100%;
-		padding: 10px 12px;
-		border: 2px solid var(--background-modifier-border);
-		border-radius: 6px;
-		background: var(--background-secondary);
-		font-size: 1em;
-		font-weight: 500;
-		transition: border-color 0.2s ease;
-	}
-
-	.field-name-input:focus,
-	.jira-field-name-input:focus {
-		border-color: var(--interactive-accent);
-		outline: none;
-		box-shadow: 0 0 0 3px rgba(var(--interactive-accent-rgb), 0.1);
-	}
-
-	.functions-container {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 20px;
-		margin-top: 16px;
-	}
-
-	.to-jira-container,
-	.from-jira-container {
-		background: var(--background-secondary-alt);
-		padding: 16px;
-		border-radius: 6px;
-		border: 1px solid var(--background-modifier-border-hover);
-	}
-
-	.test-mapping-item .from-jira-container {
-		background: var(--transparent);
-		padding: 0;
-		border: 0;
-	}
-
-	.to-jira-input,
-	.from-jira-input {
-		width: 100%;
-		min-height: 40px;
-		padding: 12px;
-		border: 1px solid var(--background-modifier-border);
-		border-radius: 4px;
-		background: var(--background-primary);
-		font-family: var(--font-monospace);
-		font-size: 0.9em;
-		line-height: 1.4;
-		resize: vertical;
-		transition: border-color 0.2s ease;
-	}
-
-	.to-jira-input:focus,
-	.from-jira-input:focus {
-		border-color: var(--interactive-accent);
-		outline: none;
-		box-shadow: 0 0 0 2px rgba(var(--interactive-accent-rgb), 0.1);
-	}
-
-	.field-mapping-item .invalid {
-		border-color: var(--color-red) !important;
-		background-color: rgba(var(--color-red-rgb), 0.1) !important;
-		box-shadow: 0 0 0 2px rgba(var(--color-red-rgb), 0.2) !important;
-	}
-
-	.remove-field-btn {
-		position: absolute;
-		top: 8px;
-		right: 16px;
-		background: var(--background-modifier-error);
-		color: var(--text-on-accent);
-		border: none;
-		border-radius: 50%;
-		width: 28px;
-		height: 28px;
-		font-size: 14px;
-		cursor: pointer;
-		transition: all 0.2s ease;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-	}
-
-	.remove-field-btn:hover {
-		background: var(--background-modifier-error-hover);
-		transform: scale(1.1);
-	}
-
-	.button-view {
-		justify-content: flex-start;
-		display: flex;
-		flex-direction: row;
-		width: 100%;
-		gap: 12px;
-		margin-top: 20px;
-		padding-top: 16px;
-		border-top: 1px solid var(--background-modifier-border);
-	}
-
-	.button-view button {
-		width: fit-content;
-		padding: 10px 16px;
-		border: none;
-		border-radius: 6px;
-		font-weight: 500;
-		cursor: pointer;
-		transition: all 0.2s ease;
-		display: flex;
-		align-items: center;
+	.jira-mapping-authoring .setting-item,
+	.jira-mapping-catalog .setting-item {
+		flex-wrap: wrap;
 		gap: 8px;
-		position: relative;
 	}
-
-	.add-field-mapping-btn {
-		background: var(--interactive-accent);
-		color: var(--text-on-accent);
+	.jira-mapping-authoring .setting-item-control,
+	.jira-mapping-catalog .setting-item-control {
+		flex-wrap: wrap;
+		justify-content: flex-start;
+		width: 100%;
 	}
-
-	.add-field-mapping-btn:hover {
-		background: var(--interactive-accent-hover);
-		transform: translateY(-1px);
-		box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-	}
-
-	.reset-field-mappings-btn,
-	.reload-field-mappings-btn {
-		background: var(--background-secondary);
-		color: var(--text-normal);
-		border: 1px solid var(--background-modifier-border);
-	}
-
-	.reset-field-mappings-btn:hover,
-	.reload-field-mappings-btn:hover {
-		background: var(--background-secondary-alt);
-		border-color: var(--interactive-accent);
-		transform: translateY(-1px);
-	}
-
-	.button-view button::after {
-		content: attr(data-tooltip);
-		position: absolute;
-		bottom: 100%;
-		left: 50%;
-		transform: translateX(-50%);
-		background: var(--background-tooltip);
-		color: var(--text-on-accent);
-		padding: 6px 10px;
-		border-radius: 4px;
-		font-size: 0.8em;
-		white-space: nowrap;
-		opacity: 0;
-		pointer-events: none;
-		transition: opacity 0.2s ease;
-		margin-bottom: 8px;
-	}
-
-	.button-view button:hover::after {
-		opacity: 1;
-	}
-
-	.mapping-examples {
-		margin-top: 24px;
-		padding: 20px;
-		background: var(--background-secondary-alt);
-		border: 1px solid var(--background-modifier-border);
-		border-radius: 8px;
-	}
-
-	.mapping-examples h4 {
-		color: var(--text-normal);
-		margin-bottom: 16px;
-		font-size: 1.1em;
-	}
-
-	.mapping-examples ul {
-		list-style: none;
-		padding: 0;
-		display: grid;
-		gap: 12px;
-	}
-
-	.mapping-examples li {
-		background: var(--background-primary);
-		padding: 16px;
-		border-radius: 6px;
-		border: 1px solid var(--background-modifier-border-hover);
-		position: relative;
-	}
-
-	.use-example-btn {
-		position: absolute;
-		top: 12px;
-		right: 12px;
-		padding: 6px 12px;
-		background: var(--interactive-accent);
-		color: var(--text-on-accent);
-		border: none;
-		border-radius: 4px;
-		font-size: 0.8em;
-		cursor: pointer;
-		transition: background 0.2s ease;
-	}
-
-	.use-example-btn:hover {
-		background: var(--interactive-accent-hover);
-	}
-}
-
-:where(.jira-sync-settings) {
-	@media (max-width: 768px) {
-		.functions-container {
-			grid-template-columns: 1fr;
-			gap: 12px;
-		}
-
-		.button-view {
-			flex-direction: column;
-			align-items: stretch;
-		}
-
-		.button-view button {
-			justify-content: center;
-		}
-	}
-}
-.jira-sync-settings {
-	.field-mapping-item,
-	.functions-container > *,
-	.field-name-container .jira-row > *,
-	.mapping-examples,
-	.mapping-examples li {
-		min-width: 0;
-	}
-	.mapping-examples ul {
-		grid-template-columns: minmax(0, 1fr);
-	}
-	.mapping-examples li {
-		overflow-wrap: anywhere;
-	}
-	.mapping-examples pre {
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-}
-@container jira-sync-settings (max-width: 600px) {
-	.functions-container {
-		grid-template-columns: minmax(0, 1fr);
-	}
-	.field-mapping-item {
-		padding: 12px;
-	}
-	.field-mappings-list {
-		padding: 8px;
-	}
-	.field-name-container .jira-row {
-		flex-direction: column;
-	}
-	.mapping-examples {
-		padding: 12px;
-	}
-	.mapping-examples li {
-		padding: 12px;
+	.jira-mapping-authoring .setting-item-control input,
+	.jira-mapping-authoring .setting-item-control select,
+	.jira-mapping-catalog .setting-item-control :is(input, select) {
+		width: 100%;
+		max-width: 100%;
 	}
 }

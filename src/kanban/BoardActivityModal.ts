@@ -1,4 +1,4 @@
-import { Component, Modal, Setting } from 'obsidian';
+import { Component, Modal, Setting, getLanguage } from 'obsidian';
 import type { App } from 'obsidian';
 import { useTranslations } from '../localization/translator';
 import { moveReason } from './moveMessages';
@@ -262,7 +262,7 @@ export class BoardActivityModal extends Modal {
 			if (Number.isFinite(date.getTime())) {
 				time.dateTime = date.toISOString();
 				try {
-					time.textContent = date.toLocaleString(window.localStorage.getItem('language') || undefined);
+					time.textContent = date.toLocaleString(getLanguage());
 				} catch {
 					time.textContent = date.toLocaleString();
 				}

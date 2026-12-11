@@ -2,13 +2,14 @@
 
 A two-way Jira synchronization plugin for Obsidian. Templates, custom field mapping, time tracking, and batch operations — all without leaving your notes.
 
-![demo.gif](docs/images/demo.gif)
+![Basic workflow: fetch a Jira issue, work on its Obsidian note and synchronize changes](docs/images/demo.gif)
 
 ## Features
 
 - **Full two-way sync** — fetch issues from Jira, edit in Obsidian, push changes back
 - **Custom templates** — structure your issue notes however you want using `jira-sync-section`, `jira-sync-line`, and `jira-sync-inline` markers that are hidden from view
 - **Deep field mapping** — sync any Jira field, including custom fields from ScriptRunner, Insight, and other add-ons. Built-in mappings for 15+ standard fields, with support for custom JavaScript transform functions
+- **Mapping authoring** — edit one field at a time, navigate nested suggestions, preview both directions with explicit inputs, inspect/search JSON and copy built-in examples without replacing your mappings
 - **Time tracking** — built-in work log statistics and batch submission. Supports Timekeep and Super Simple Time Tracker formats
 - **Status management** — transition issues through workflows directly from Obsidian
 - **Multiple authentication methods** — Bearer Token (PAT), Basic Auth, or Session Cookie
@@ -17,9 +18,15 @@ A two-way Jira synchronization plugin for Obsidian. Templates, custom field mapp
 - **Scheduled folder refresh** — keep existing notes current and optionally import missing notes from explicit JQL queries. Simple or cron schedules run while Obsidian is open; new rules start disabled
 - **Inline comments** — add comments to Jira issues with text selection support
 
-![demo_image.png](docs/images/demo_image.png)
+![Jira issue and its Obsidian note: mapped properties, description and comments](docs/images/demo_image.png)
 
-![field_mapping_demo.png](docs/images/field_mapping_demo.png)
+_Jira ↔ Obsidian: issue fields become note properties and synchronized sections._
+
+### Mapping editor
+
+![Mapping editor with independent From Jira and To Jira previews](docs/images/mapping-editor-en-dark.png)
+
+_Actual Obsidian UI with fictional data. Preview does not save settings or modify Jira._
 
 ## Kanban boards
 
@@ -57,7 +64,9 @@ hidden directory trees. This read-only development check does not change vault s
 
 ### Installation
 
-1. Install from Community Plugins → search "Jira Issue Manager"
+1. In Community Plugins, search for "Jira Issue Manager". Installation through this
+   channel requires an approved listing; if unavailable or disabled, a GitHub
+   release alone does not establish store availability.
 2. Open Settings → configure Jira URL and authentication
 3. Use `Get issue from Jira with custom key` from the command palette
 4. Edit your note — changes sync back with `Update issue in Jira`
@@ -67,6 +76,7 @@ hidden directory trees. This read-only development check does not change vault s
 - [English guide](docs/how_to_en.md)
 - [Russian guide](docs/how_to_ru.md)
 - [Template examples](docs/template_example.md)
+- Mapping editor, built-in examples and JSON inspection: [English](docs/how_to_en.md#field-mapping) · [Русский](docs/how_to_ru.md#маппинг-полей)
 - Kanban boards: [English](docs/kanban_en.md) · [Русский](docs/kanban_ru.md)
 
 ### Building review artifacts

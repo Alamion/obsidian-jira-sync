@@ -11,4 +11,4 @@ tests/test-config.local.json
 package-lock.json
 yarn.lock
 pnpm-lock.yaml
-docs/prototypes/kanban-v2/approved.sha256
+specs/001-kanban-board/prototype/approved.sha256

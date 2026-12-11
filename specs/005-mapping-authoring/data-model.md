@@ -13,7 +13,7 @@
 - `selectedRowId`, editor focus/scroll/folds — ephemeral UI state.
 
 Владелец — plugin-scoped session с native Modal child/UI owner.
-Закрытие после принятого Apply/Discard очищает session; collapse/view context
+Закрытие после принятого Save/Discard очищает session; collapse/view context
 не должен вызывать save. Forced unload отменяет operations, удаляет private
 samples; отмена shutdown не обещается. Повторный render не создаёт второй draft.
 
@@ -22,8 +22,9 @@ samples; отмена shutdown не обещается. Повторный rende
 - `baseSnapshot`: exact persisted fieldMappingsStrings + validation flag и
   применимая authored builtin revision; сравнение без reordering.
 - `baseGeneration`: optimistic token, `editRevision`, `dirty`.
-- `rows`: `{rowId, fieldName, jiraFieldName?, fromJira, toJira}[]`.
-- `validationEnabled`, `status`: clean | dirty | applying | conflict | save-error.
+- `rows`: `{rowId, fieldName, jiraFieldName?, fromJira, toJira}[]`; modal редактирует одну запись.
+- `status`: clean | dirty | applying | conflict | save-error. Persisted
+  `enableFieldValidation` сохранён инертным для совместимости, UI toggle отсутствует.
 - `diagnostics`: field/row + code; без исполнения выражения.
 
 `rowId` не persisted key. Имена непустые после trim, unique после принятых
@@ -35,15 +36,15 @@ Record строится только после duplicate/shape validation.
 Transitions:
 
 ```text
-clean --edit/copy/remove/reset--> dirty
-dirty --Apply--> applying --confirmed save--> clean(new base)
+clean --edit/copy--> dirty
+dirty --record Save--> applying --confirmed save--> clean(new base)
 applying --precondition/ownership failure--> conflict(draft retained)
 applying --save failure--> save-error(draft retained)
 dirty/conflict/save-error --explicit Discard--> clean(latest applied state)
 ```
 
 Editing во время applying блокируется либо отдельная edit revision сохраняется;
-первый вариант выбран для простоты. Double Apply single-flight.
+первый вариант выбран для простоты. Double Save single-flight.
 Discard при внешнем изменении читает актуальное applied state, а не восстанавливает
 устаревшую копию в settings. Конфликт не auto-merge.
 Встроенные копии — обычные draft rows; original никогда не мутируется.
@@ -58,7 +59,7 @@ Discard при внешнем изменении читает актуально
 
 request captures current source atomically; completion publishes only matching
 session/generation/context. Error может сохранить прежние bytes как stale,
-но Test для нового контекста требует актуального sample. Credentials никогда
+но автоматический preview нового контекста требует актуального sample. Credentials никогда
 не становятся полем sample/worker payload.
 
 ## TemplateContext / NoteValue
@@ -87,6 +88,13 @@ Note rename/delete/modify и template switch инвалидируют result.
 
 Не сериализуется. Ограничение completion index: depth 32, 50 000 nodes,
 max 100 displayed matches; явно indicate partial, manual typing сохраняется.
+
+Текущий `MappingCompletionIndex` хранит `partialRoots` вместе с `partial`:
+имена только тех пространств (`issue`, `value`, `data_source`), где достигнут
+depth/node budget. Merge сохраняет уникальные имена. Ограничение количества
+видимых matches само по себе не выставляет partial. UI использует эти метаданные
+для advisory у соответствующего редактора; вычисление остаётся lazy/token-cached,
+смена входов убирает устаревшее пояснение без нового preview/fetch из самого hint.
 Полный JSON inspector не обрезается по этим лимитам.
 
 ## TemporaryTest / PreviewRequest / PreviewResult

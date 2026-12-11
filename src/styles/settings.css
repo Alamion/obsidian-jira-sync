@@ -1,11 +1,5 @@
 /* Owner: settings. See src/styles/README.md for callers and cascade. */
 
-.jira-row {
-	display: flex;
-	flex-direction: row;
-	gap: 10px;
-}
-
 .jira-collapsible-section {
 	padding: 8px;
 	border-left: 2px solid var(--background-modifier-border);
@@ -21,9 +15,32 @@
 	padding: 4px 0;
 }
 
+.jira-collapse-icon {
+	transition: transform 0.2s ease;
+	flex-shrink: 0;
+}
+
+:where(.jira-sync-settings) .jira-collapse-icon {
+	background-color: var(--background-secondary-alt);
+	border-radius: 13px;
+	width: 25px;
+	height: 25px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.jira-collapsible-header[aria-expanded='false'] > .jira-collapse-icon {
+	transform: rotate(-90deg);
+}
+
 .jira-collapsible-content {
 	margin-top: 20px;
 	padding-left: 20px;
+}
+
+.jira-collapsible-content.is-hidden {
+	display: none;
 }
 
 :where(.jira-sync-settings) {
@@ -44,11 +61,6 @@
 	}
 }
 
-:where(.jira-sync-settings) {
-	.break-line {
-		white-space: pre-line;
-	}
-}
 .jira-sync-settings {
 	container-type: inline-size;
 	container-name: jira-sync-settings;
@@ -83,6 +95,12 @@
 	overflow-wrap: anywhere;
 	margin-top: 0;
 	padding-inline-end: var(--size-4-2);
+}
+.jira-sync-settings .jira-automation-rule-list {
+	max-height: min(28rem, 50vh);
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+	scrollbar-gutter: stable;
 }
 .jira-automation-details-list > ul {
 	margin-block: var(--size-4-2);

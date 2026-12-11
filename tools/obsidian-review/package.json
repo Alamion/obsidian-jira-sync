@@ -1,0 +1,15 @@
+{
+	"name": "obsidian-review-scanner",
+	"private": true,
+	"version": "0.0.0",
+	"description": "Pinned official Obsidian scanner toolchain; never bundled into the plugin runtime.",
+	"license": "MIT",
+	"dependencies": {
+		"eslint": "9.37.0",
+		"eslint-plugin-obsidianmd": "0.4.1",
+		"stylelint": "17.6.0",
+		"stylelint-no-unsupported-browser-features": "8.1.1",
+		"typescript": "6.0.3",
+		"typescript-eslint": "8.61.1"
+	}
+}

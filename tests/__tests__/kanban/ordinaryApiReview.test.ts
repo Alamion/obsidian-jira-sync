@@ -64,6 +64,36 @@ describe('production ordinary Jira API review regressions', () => {
 			.mockResolvedValueOnce(reply({ issues: [], startAt: 1, total: 1 }));
 		expect(await fetchIssuesByJQL(h.plugin, 'x')).toHaveLength(1);
 	});
+	it('Server accepts a key-only page that omits the fields property', async () => {
+		const h = moveHarness();
+		h.settings.connections[0].apiVersion = '2';
+		vi.mocked(requestUrl).mockResolvedValueOnce(
+			reply({
+				issues: [
+					{ id: '1', key: 'T-1', self: 'https://jira.invalid/context/rest/api/2/issue/1' },
+					{ id: '2', key: 'T-2', self: 'https://jira.invalid/context/rest/api/2/issue/2' },
+				],
+				startAt: 0,
+				total: 2,
+			}),
+		);
+		const issues = await fetchIssuesByJQL(h.plugin, 'x', 10, ['key']);
+		expect(issues.map((entry) => entry.key)).toEqual(['T-1', 'T-2']);
+		expect(issues.every((entry) => entry.fields !== null && typeof entry.fields === 'object')).toBe(true);
+		expect(JSON.parse(vi.mocked(requestUrl).mock.calls[0][0].body!)).toMatchObject({
+			fields: ['key'],
+			maxResults: 10,
+			startAt: 0,
+		});
+	});
+	it('Server still rejects a page that omits requested real fields', async () => {
+		const h = moveHarness();
+		h.settings.connections[0].apiVersion = '2';
+		vi.mocked(requestUrl).mockResolvedValueOnce(
+			reply({ issues: [{ id: '1', key: 'T-1' }], startAt: 0, total: 1 }),
+		);
+		await expect(fetchIssuesByJQL(h.plugin, 'x', 10, ['summary'])).rejects.toThrow('invalid-search-page');
+	});
 	it('stops if the captured connection is edited between pages, without borrowing another account', async () => {
 		const h = moveHarness();
 		h.settings.connections[0].apiVersion = '3';

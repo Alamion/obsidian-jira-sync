@@ -99,7 +99,7 @@ export class KanbanSettingsComponent implements SettingsComponent {
 				if (active && store.unconfirmed) {
 					message.textContent = t('v2.defaults.unconfirmed');
 					refresh.settingEl.hidden = false;
-					refresh.settingEl.style.display = '';
+					refresh.settingEl.show();
 					controls.disabled = true;
 				}
 				return false;

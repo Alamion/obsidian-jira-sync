@@ -37,6 +37,29 @@ function fixture(paused = () => false) {
 	return { body, remembered, render, column, changed };
 }
 describe('progressive lazy card materialization', () => {
+	it('transfers pending frames to an adopted owner window and removes its resize listener on unload', () => {
+		const mainRequest = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(11);
+		const mainCancel = vi.spyOn(window, 'cancelAnimationFrame');
+		const h = fixture();
+		h.column.mount(['a'], h.body, 'root');
+		expect(mainRequest).toHaveBeenCalledOnce();
+		const iframe = document.createElement('iframe');
+		document.body.append(iframe);
+		const child = iframe.contentWindow!;
+		const request = vi.fn(() => 22);
+		const cancel = vi.fn();
+		Object.defineProperty(child, 'requestAnimationFrame', { configurable: true, value: request });
+		Object.defineProperty(child, 'cancelAnimationFrame', { configurable: true, value: cancel });
+		child.document.body.append(h.body);
+		h.column.schedule();
+		expect(mainCancel).toHaveBeenCalledWith(11);
+		expect(request).toHaveBeenCalledOnce();
+		h.column.unload();
+		expect(cancel).toHaveBeenCalledExactlyOnceWith(22);
+		child.dispatchEvent(new child.Event('resize'));
+		expect(request).toHaveBeenCalledOnce();
+		iframe.remove();
+	});
 	it('fills the initial batch when a previously short column grows, even before viewport callbacks', () => {
 		const h = fixture();
 		h.remembered.set('growing', 1);

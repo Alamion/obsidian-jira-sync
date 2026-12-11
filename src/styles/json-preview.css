@@ -1,36 +1,138 @@
 /* Owner: json. See src/styles/README.md for callers and cascade. */
-
-:where(.jira-raw-issue-container) {
-	pre code.hljs {
-		display: block;
-		overflow-x: auto;
-		padding: 1em;
-	}
-	code.hljs {
-		padding: 3px 5px;
-	}
-	.hljs {
-		color: var(--text-normal);
-		background: var(--background-secondary);
-	}
+.jira-json-inspector {
+	min-width: 0;
 }
-.jira-raw-issue-container {
-	.hljs-attr {
-		color: var(--text-accent);
-		font-weight: 600;
+.jira-json-inspector .setting-item {
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+}
+.jira-json-inspector .setting-item-control {
+	flex-direction: row;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+	min-width: 0;
+}
+.jira-json-document .cm-editor {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-primary);
+	color: var(--text-normal);
+}
+.jira-json-document .cm-scroller {
+	max-height: min(28rem, 50vh);
+	overflow: auto;
+	font-family: var(--font-monospace);
+}
+.jira-json-document .cm-content {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+.jira-json-document .cm-gutters {
+	background: var(--background-secondary);
+	color: var(--text-muted);
+	border-color: var(--background-modifier-border);
+}
+.jira-json-document .cm-panels {
+	background: var(--background-primary);
+	color: var(--text-normal);
+}
+.jira-json-search {
+	padding: var(--size-4-2);
+}
+.jira-json-search .setting-item {
+	padding: 0;
+	border: 0;
+}
+.jira-json-search .setting-item-info {
+	display: none;
+}
+.jira-json-search .setting-item-control {
+	width: 100%;
+	justify-content: flex-start;
+}
+.jira-json-search input {
+	min-width: 0;
+	max-width: 100%;
+}
+.jira-json-search p {
+	margin-block: var(--size-4-1) 0;
+}
+.jira-json-inspector .jira-json-key {
+	color: var(--text-accent);
+	font-weight: var(--font-semibold);
+}
+.jira-json-inspector .jira-json-string {
+	color: var(--text-normal);
+}
+.jira-json-inspector .jira-json-literal {
+	color: var(--text-muted);
+}
+.jira-json-inspector .jira-json-punctuation {
+	color: var(--text-muted);
+}
+.jira-json-document .cm-searchMatch {
+	background-color: var(--text-highlight-bg);
+	outline: 1px solid var(--background-modifier-border);
+}
+.jira-json-document .cm-searchMatch-selected {
+	outline: 2px solid var(--interactive-accent);
+}
+.jira-json-document .cm-selectionBackground {
+	background: var(--text-selection);
+}
+.jira-json-document .cm-focused {
+	outline: 1px solid var(--interactive-accent);
+}
+
+.jira-json-expanded .jira-kanban-inspector-list {
+	display: flex;
+	overflow: hidden;
+}
+.jira-json-expanded .jira-json-inspector,
+.jira-json-expanded .jira-json-document,
+.jira-json-expanded .cm-editor {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+}
+.jira-json-expanded .jira-json-document .cm-scroller {
+	flex: 1;
+	min-height: 0;
+	max-height: none;
+}
+@media (max-height: 500px) and (min-width: 600px) {
+	.is-mobile .jira-json-expanded .jira-json-inspector > .setting-item > .setting-item-info {
+		display: none;
 	}
-	.hljs-string {
-		color: var(--text-normal);
+	.is-mobile .jira-json-expanded .jira-json-inspector > .setting-item {
+		padding-block: 0;
 	}
-	.hljs-number,
-	.hljs-literal {
-		color: var(--text-normal);
+	.is-mobile .jira-json-expanded .jira-json-search .setting-item-control {
+		flex-direction: row;
+		flex-wrap: nowrap;
 	}
-	.hljs-literal .hljs-keyword {
-		color: inherit;
-		font-weight: 600;
+	.is-mobile .jira-json-expanded .jira-json-search {
+		display: flex;
+		align-items: center;
+		gap: var(--size-4-2);
+		padding-block: var(--size-4-1);
 	}
-	.hljs-punctuation {
-		color: var(--text-muted);
+	.is-mobile .jira-json-expanded .jira-json-search .setting-item {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+	}
+	.is-mobile .jira-json-expanded .jira-json-search p {
+		margin: 0;
+		max-width: 25%;
+	}
+	.is-mobile .jira-json-expanded .jira-json-search input {
+		flex: 1 1 0;
+		width: auto;
 	}
 }

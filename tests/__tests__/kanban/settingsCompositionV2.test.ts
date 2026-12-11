@@ -20,6 +20,15 @@ function constructors(path: string, name: string): ts.NewExpression[] {
 }
 
 describe('shared settings composition boundaries', () => {
+	it('uses native hide/show for the board-settings uncertain-save recovery action', () => {
+		const modal = readFileSync('src/kanban/settings/BoardSettingsModal.ts', 'utf8');
+		expect(modal).toMatch(/refresh\.hidden = true;\s*refresh\.hide\(\);/);
+		expect(modal).toMatch(/refresh\.hidden = false;\s*refresh\.show\(\);/);
+	});
+	it('reveals the existing Refresh action after uncertain global persistence', () => {
+		const component = readFileSync('src/settings/components/KanbanSettingsComponent.ts', 'utf8');
+		expect(component).toMatch(/refresh\.settingEl\.hidden = false;\s*refresh\.settingEl\.show\(\);/);
+	});
 	it('places the Kanban section after the existing plugin sections', () => {
 		const sections = constructors('src/settings/JiraSettingTab.ts', 'CollapsibleSection');
 		expect(sections.map((section) => section.arguments?.[2].getText())).toEqual([
@@ -27,7 +36,6 @@ describe('shared settings composition boundaries', () => {
 			'this.generalSettings',
 			'this.fieldMappingsSettings',
 			'this.fetchIssue',
-			'this.testFieldMappings',
 			'this.timekeepSettings',
 			'this.kanbanSettings',
 			'this.automationSettings',

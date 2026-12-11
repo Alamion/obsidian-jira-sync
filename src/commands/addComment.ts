@@ -20,13 +20,10 @@ export function registerAddCommentCommand(plugin: JiraPlugin): void {
 
 			if (!checking) {
 				const selectedText = editor.getSelection();
-				new IssueCommentModal(plugin.app, selectedText, async (commentText: string) => {
-					try {
-						await addComment(plugin, issueKey, commentText);
-					} catch (error: any) {
-						new Notice(t('error') + ': ' + (error.message || 'Unknown error'));
-						console.error(error);
-					}
+				new IssueCommentModal(plugin.app, selectedText, (commentText: string) => {
+					void addComment(plugin, issueKey, commentText).catch((error: unknown) => {
+						new Notice(t('error') + ': ' + (error instanceof Error ? error.message : 'Unknown error'));
+					});
 				}).open();
 			}
 

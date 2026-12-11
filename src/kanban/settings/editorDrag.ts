@@ -13,11 +13,11 @@ export function dragGrip(label: string): HTMLElement {
 }
 export function dragImage(event: DragEvent, element: HTMLElement): () => void {
 	const modal = element.closest<HTMLElement>('.modal');
-	const previousHeight = modal?.style.height;
-	const previousAnchor = modal?.style.overflowAnchor;
+	const previousHeight = modal?.style.getPropertyValue('height');
+	const previousPriority = modal?.style.getPropertyPriority('height');
 	if (modal) {
 		modal.style.height = `${modal.getBoundingClientRect().height}px`;
-		modal.style.overflowAnchor = 'none';
+		modal.classList.add('jira-editor-drag-lock');
 	}
 	const image = element.cloneNode(true) as HTMLElement;
 	image.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
@@ -36,8 +36,9 @@ export function dragImage(event: DragEvent, element: HTMLElement): () => void {
 	return () => {
 		image.remove();
 		if (modal) {
-			modal.style.height = previousHeight ?? '';
-			modal.style.overflowAnchor = previousAnchor ?? '';
+			if (previousHeight) modal.style.setProperty('height', previousHeight, previousPriority);
+			else modal.style.removeProperty('height');
+			modal.classList.remove('jira-editor-drag-lock');
 		}
 	};
 }
@@ -50,7 +51,7 @@ export function sortableEditor(
 	handleSelector: string,
 	move: (id: string, before: string | null) => void,
 ): void {
-	root.style.display = 'flow-root';
+	root.classList.add('jira-kanban-editor-root');
 	const token = `jira-editor-${++sequence}`;
 	let dragged: HTMLElement | null = null,
 		cleanup: (() => void) | undefined;

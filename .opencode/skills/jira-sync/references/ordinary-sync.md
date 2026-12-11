@@ -76,6 +76,11 @@ Board/recovery contracts: [Kanban](kanban.md); background policy:
   approximate count is only a preview/progress hint. Server offset paging uses
   current `startAt`/`total`; empty pages below total, malformed/duplicate issues,
   repeated cursors and non-progress fail rather than report partial success.
+- Jira Server omits the entire `fields` property when a search asks for no real
+  issue field (for example only the pseudo-field `key`, used by additive discovery).
+  That key-only page is normalized to an empty field map; a page missing `fields`
+  for any requested real field still fails as malformed. Fake Jira mirrors the
+  omission so additive/folder JQL suites exercise the real response shape.
 - Limits are nonnegative safe integers; zero makes no request. Unlimited import
   remains bounded to 10000 pages. Explicit limit is caller-chosen partial scope.
 - `src/settings/components/JQLPreview.ts:loadPreview` accepts optional explicit

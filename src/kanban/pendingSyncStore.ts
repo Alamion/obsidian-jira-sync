@@ -1,4 +1,4 @@
-import type { TFile } from 'obsidian';
+import { TFile } from 'obsidian';
 import type JiraPlugin from '../main';
 import type { JiraIssue } from '../interfaces';
 import type {
@@ -464,16 +464,16 @@ export class PendingSyncStore {
 			this.plugin.registerEvent(this.plugin.app.metadataCache.on('changed', () => this.options.onChange?.()));
 		this.plugin.registerEvent(
 			this.plugin.app.vault.on('rename', (file, oldPath) => {
-				if (!('stat' in file)) return;
-				void this.followRename(file as TFile, oldPath).catch(() =>
+				if (!(file instanceof TFile)) return;
+				void this.followRename(file, oldPath).catch(() =>
 					this.options.onProblem?.('kanban-persistence-failed'),
 				);
 			}),
 		);
 		this.plugin.registerEvent(
 			this.plugin.app.vault.on('delete', (file) => {
-				if (!('stat' in file)) return;
-				void this.confirmNoteDisappeared(file as TFile).catch(() =>
+				if (!(file instanceof TFile)) return;
+				void this.confirmNoteDisappeared(file).catch(() =>
 					this.options.onProblem?.('kanban-persistence-failed'),
 				);
 			}),

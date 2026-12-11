@@ -317,7 +317,7 @@ export class StatusRefreshModal extends Modal {
 							this.additions.plugin,
 							sources,
 							() => this.alive,
-							this.additions.importIssue,
+							this.additions.importIssue.bind(this.additions),
 							({ key, result }) => {
 								const path = 'file' in result ? result.file.path : key;
 								const row = showResult(

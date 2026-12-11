@@ -97,6 +97,19 @@ export async function run(h, { manifest, vaultPath }) {
 		modal = '.jira-kanban-diagnostics',
 		summary = surface + ' [data-action="board-diagnostics"]';
 	await h.waitFor(`document.querySelector(${JSON.stringify(summary)})?.textContent.includes('3')`, 30000);
+	const toolbarSizes = await h.evaluate(
+		`(()=>{const bar=document.querySelector(${JSON.stringify(surface)} + ' .jira-kanban-toolbar');if(!bar)return null;const field=bar.querySelector('input[type="search"]');const buttons=[...bar.querySelectorAll('button')].filter(button=>!button.hidden);if(!field||!buttons.length)return null;const h=field.getBoundingClientRect().height;return {field:h,buttons:buttons.map(button=>button.getBoundingClientRect().height),centers:buttons.map(button=>Math.round((button.getBoundingClientRect().top+button.getBoundingClientRect().bottom)/2)),fieldCenter:Math.round((field.getBoundingClientRect().top+field.getBoundingClientRect().bottom)/2)};})()`,
+	);
+	assert(toolbarSizes, 'board toolbar with search field and buttons');
+	assert(
+		toolbarSizes.buttons.every((height) => Math.abs(height - toolbarSizes.field) <= 1),
+		`toolbar buttons match the search field height: ${JSON.stringify(toolbarSizes)}`,
+	);
+	assert(
+		toolbarSizes.centers.every((center) => Math.abs(center - toolbarSizes.fieldCenter) <= 2),
+		`toolbar controls share the search field centerline: ${JSON.stringify(toolbarSizes)}`,
+	);
+	h.check('board toolbar buttons match the search field height and centerline', true);
 	const extraScope = { ...pending, operationId: 'diagnostic-extra', connectionId: 'diagnostic-extra-account' };
 	await h.evaluate(
 		`(()=>{app.plugins.plugins['jira-sync'].settings.pendingKanbanSync={schemaVersion:1,entries:[${JSON.stringify(pending)},${JSON.stringify(extraScope)}]};app.workspace.activeLeaf.view.controller.view.updateMoveState();return null;})()`,

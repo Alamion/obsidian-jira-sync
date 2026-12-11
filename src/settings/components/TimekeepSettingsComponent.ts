@@ -48,7 +48,8 @@ export class TimekeepSettingsComponent implements SettingsComponent {
 		this.toggleCustomDateInputs();
 
 		// Initialize data
-		this.refreshData(true);
+		// refreshData owns its failure Notice.
+		void this.refreshData(true);
 	}
 
 	private renderSettings(containerEl: HTMLElement): void {
@@ -225,6 +226,9 @@ export class TimekeepSettingsComponent implements SettingsComponent {
 
 	private renderAllPeriodsDisplay(container: HTMLElement): void {
 		const display = container.createDiv('all-periods-display jira-copyable timekeep-fade-in');
+		display.tabIndex = 0;
+		display.setAttribute('role', 'region');
+		display.setAttribute('aria-label', t('display.all_periods'));
 		display.createEl('h3', {
 			text: t('display.all_periods'),
 			cls: 'timekeep-section-title',
@@ -288,19 +292,16 @@ export class TimekeepSettingsComponent implements SettingsComponent {
 
 		const grouped = this.groupAndSummarizeEntries(entries);
 		const tableContainer = container.createDiv('timekeep-table-container');
-		const groupCards: HTMLDivElement[] = [];
+		const groupCards: HTMLDetailsElement[] = [];
 
 		Object.entries(grouped).forEach(([file, issueMap]) => {
 			Object.entries(issueMap).forEach(([issueKey, group]) => {
 				// Create group card
-				const groupCard = tableContainer.createDiv('timekeep-group-card collapsed');
+				const groupCard = tableContainer.createEl('details', { cls: 'timekeep-group-card' });
 				groupCards.push(groupCard);
 
 				// Create group header
-				const groupHeader = groupCard.createDiv('timekeep-group-header');
-				groupHeader.addEventListener('click', () => {
-					groupCard.classList.toggle('collapsed');
-				});
+				const groupHeader = groupCard.createEl('summary', { cls: 'timekeep-group-header' });
 
 				// Group title
 				const groupTitle = groupHeader.createEl('div', {

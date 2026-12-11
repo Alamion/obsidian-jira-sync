@@ -1,0 +1,3 @@
+# Upstream Yarn embeds significant trailing spaces inside template literals.
+# Preserve the pinned distribution bytes; source whitespace checks stay enabled.
+/tools/obsidian-review/.yarn/releases/yarn-4.10.0.cjs whitespace=-blank-at-eol

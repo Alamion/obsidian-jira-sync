@@ -1,6 +1,13 @@
 /* Owner: report. See src/styles/README.md for callers and cascade. */
 
 :where(.jira-sync-settings) {
+	.all-periods-display {
+		max-height: min(28rem, 50vh);
+		overflow-y: auto;
+		overflow-wrap: anywhere;
+		scrollbar-gutter: stable;
+	}
+
 	.period-selector .setting-item-control {
 		flex-direction: column;
 		align-items: flex-end;
@@ -64,6 +71,8 @@
 		margin: 0;
 		border-bottom: 2px solid var(--interactive-accent);
 		display: flex;
+		flex-wrap: wrap;
+		gap: var(--size-4-2);
 		align-items: center;
 		justify-content: space-between;
 		border-radius: 8px 8px 0 0;
@@ -112,10 +121,18 @@
 		border-bottom: 1px solid var(--background-modifier-border);
 		cursor: pointer;
 		display: flex;
+		list-style: none;
 		align-items: center;
 		justify-content: space-between;
 		transition: all 0.2s ease;
 		border-left: 3px solid var(--interactive-accent);
+	}
+	.timekeep-group-header::-webkit-details-marker {
+		display: none;
+	}
+	.timekeep-group-header:focus-visible {
+		outline: 2px solid var(--interactive-accent);
+		outline-offset: -2px;
 	}
 
 	.timekeep-last-group-card .timekeep-group-header {
@@ -128,6 +145,7 @@
 	}
 
 	.timekeep-group-title {
+		min-width: 0;
 		font-weight: 600;
 		font-size: 1em;
 		color: var(--text-normal);
@@ -169,36 +187,19 @@
 		border: 1px solid var(--background-modifier-border);
 	}
 
-	.jira-collapse-icon {
-		background-color: var(--background-secondary-alt);
-		border-radius: 13px;
-		transition: transform 0.2s ease;
-		width: 25px;
-		height: 25px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-
-	.collapsed .jira-collapse-icon {
+	.timekeep-group-card:not([open]) .jira-collapse-icon {
 		transform: rotate(-90deg);
 	}
 
 	.timekeep-entries-container {
 		background: var(--background-primary);
-		max-height: 0;
-		overflow: hidden;
-	}
-
-	.timekeep-group-card:not(.collapsed) .timekeep-entries-container {
-		max-height: fit-content;
 	}
 
 	.timekeep-entry {
 		padding: 0.75rem 1.25rem;
 		border-bottom: 1px solid var(--background-modifier-border-hover);
 		display: grid;
-		grid-template-columns: 1fr auto auto;
+		grid-template-columns: minmax(0, 1fr) auto auto;
 		gap: 1rem;
 		align-items: center;
 		transition: background-color 0.2s ease;
@@ -224,9 +225,8 @@
 		font-family: var(--font-monospace);
 		font-size: 0.8em;
 		color: var(--text-normal);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 
 	.timekeep-entry-start-time {
@@ -284,7 +284,7 @@
 		border: 1px dashed var(--background-modifier-border);
 		margin-top: 1.5rem;
 	}
-	@media (max-width: 768px) {
+	@container jira-sync-settings (max-width: 600px) {
 		.timekeep-group-header {
 			flex-direction: column;
 			align-items: flex-start;

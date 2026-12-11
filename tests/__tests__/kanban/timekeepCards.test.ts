@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App, Component } from 'obsidian';
+import * as obsidian from 'obsidian';
 import { TimekeepCards } from '../../../src/kanban/integrations/timekeep';
 import { timerBlocks, timerState } from '../../../src/kanban/integrations/timekeepFormat';
 import { fixture } from './cardFixtures';
@@ -39,6 +40,53 @@ function setup(content = wrap(), version = '1.16.0') {
 	return { app, file, service, mount, process, read: () => app.vault.read(file) as Promise<string> };
 }
 describe('optional Timekeep card lifecycle and activation safety', () => {
+	it('shows excluded-count/incomplete-total help without blocking a new interval or changing history', async () => {
+		const old = [
+			{ name: 'Good', startTime: '2026-01-01T10:00:00Z', endTime: '2026-01-01T10:01:00Z', subEntries: null },
+			{ name: 'Reversed', startTime: '2026-01-01T10:00:00Z', endTime: '2026-01-01T09:00:00Z', subEntries: null, extra: 7 },
+		];
+		const h = setup(wrap({ entries: old })), a = h.mount();
+		await vi.waitFor(() => expect(a.button().disabled).toBe(false));
+		expect(a.el.querySelector('.jira-kanban-timekeep-total')!.textContent).toBe('1m');
+		const warning = a.el.querySelector<HTMLButtonElement>('[data-action="timekeep-warning"]')!;
+		const tooltip = vi.spyOn(obsidian, 'displayTooltip');
+		expect(warning.textContent).toBe('1');
+		expect(warning.hasAttribute('title')).toBe(false);
+		expect(warning.getAttribute('aria-label')).toContain('excluded');
+		expect(a.el.querySelector('.jira-kanban-timekeep-explanation')).toBeNull();
+		expect(a.el.querySelector('[data-action="timekeep-warning-close"]')).toBeNull();
+		warning.focus();
+		expect(tooltip).toHaveBeenCalledTimes(1);
+		warning.click();
+		expect(tooltip).toHaveBeenCalledTimes(2);
+		expect(h.process).not.toHaveBeenCalled();
+		a.button().click();
+		await vi.waitFor(() => expect(a.button().getAttribute('aria-label')).toBe('Stop'));
+		expect(a.el.querySelector('[data-action="timekeep-warning"]')).not.toBeNull();
+		a.button().click();
+		await vi.waitFor(() => expect(a.button().getAttribute('aria-label')).toBe('Start'));
+		const saved = timerBlocks(await h.read())[0].data!;
+		expect(saved.entries.slice(0, 2)).toEqual(old);
+		expect(saved.entries).toHaveLength(3);
+		expect(saved.entries[2].endTime).not.toBeNull();
+		a.owner.unload();
+		expect(h.mount().el.querySelector('[data-action="timekeep-warning"]')?.getAttribute('aria-label')).toContain('incomplete');
+	});
+
+	it('does not let a history warning bypass uncertain or unavailable guards', async () => {
+		const h = setup(wrap({ entries: [
+			{ name: 'Reversed', startTime: '2026-01-01T10:00:00Z', endTime: '2026-01-01T09:00:00Z', subEntries: null },
+		] })), a = h.mount();
+		await vi.waitFor(() => expect(a.button().disabled).toBe(false));
+		h.process.mockRejectedValueOnce(new Error('uncertain'));
+		a.button().click();
+		await vi.waitFor(() => expect(a.el.dataset.timekeepState).toBe('uncertain'));
+		expect(a.button().disabled).toBe(true);
+		expect(a.el.querySelector('[data-action="timekeep-warning"]')).not.toBeNull();
+		a.button().click();
+		expect(h.process).toHaveBeenCalledTimes(1);
+	});
+
 	it('retains the provider layout class, never styles a live timer as unavailable, and keeps preview non-writing', () => {
 		const h = fixture(),
 			dispose = vi.fn();

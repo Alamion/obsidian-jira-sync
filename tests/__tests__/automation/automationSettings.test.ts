@@ -64,6 +64,15 @@ const result = {
 	omittedProblems: 0,
 };
 describe('saved automation result summary', () => {
+	it('keeps Add outside a named keyboard-focusable rule inventory', () => {
+		const { container } = setup(null);
+		const list = container.querySelector<HTMLElement>('.jira-automation-rule-list')!;
+		expect(list.tabIndex).toBe(0);
+		expect(list.getAttribute('role')).toBe('region');
+		expect(list.getAttribute('aria-label')).toBe('automation.title');
+		expect(container.querySelector('[data-action="automation-add"]')?.closest('.jira-automation-rule-list')).toBeNull();
+		expect(list.querySelectorAll('.jira-automation-rule')).toHaveLength(1);
+	});
 	it('shows persisted status counts without expanding details or opening a modal', () => {
 		const { container } = setup(result);
 		const summary = container.querySelector('.jira-automation-result-counts')!;

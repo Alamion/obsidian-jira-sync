@@ -282,7 +282,6 @@ export class V2BoardSurface extends Component {
 		this.diagnosticsButton.dataset.action = 'board-diagnostics';
 		this.diagnosticsButton.setAttribute('aria-haspopup', 'dialog');
 		this.diagnosticsButton.hidden = true;
-		this.diagnosticsButton.style.display = 'none';
 		this.refreshButton.dataset.action = 'refresh-board';
 		this.refreshButton.hidden = !runtime;
 		this.refreshButton.setAttribute('aria-label', t('v2.board-refresh.title'));
@@ -2477,12 +2476,7 @@ export class V2BoardSurface extends Component {
 				column.kind === 'configured' ? column.label : t(column.kind === 'no-value' ? 'no-value' : 'unlisted');
 			count.className = 'jira-kanban-count';
 			count.textContent = String(column.totalCount);
-			if (settings.titleColor) {
-				header.style.color = settings.titleColor;
-				count.style.color = settings.titleColor;
-			}
 			header.style.color = settings.titleColor ?? 'var(--text-normal)';
-			count.style.color = 'inherit';
 			const toggle = document.createElement('button');
 			toggle.dataset.action = 'toggle-column';
 			toggle.setAttribute('aria-label', `${t(collapsed ? 'expand' : 'collapse')} ${title.textContent ?? ''}`);

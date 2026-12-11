@@ -26,6 +26,34 @@ the same editor. Sparse display overrides inherit independently; layouts/color
 maps replace atomically. Membership/columns/placements/collapse stay view-local.
 Settings and previews never grant Jira authority or execute mutations.
 
+`src/kanban/settings/CardLayoutEditor.ts` has focusable row and preview regions.
+`src/styles/kanban/card-layout-editor.css` bounds them only under
+`.jira-kanban-global-settings`; title/add/new-row and layout Apply/Discard are
+outside. Board settings keep their native modal scroll owner rather than a second
+nested row scroller. Reuse `sortableEditor` and the existing draft/commit path;
+do not cap data, truncate saved rows or change the eight-row add guard to solve
+overflow. Scale/native readback: `tests/e2e/board/v2-settings-layout-scale.mjs`;
+existing drag/persistence regression: `v2-us7`.
+Global defaults recovery initially hides its Refresh Setting with both `hidden`
+and inline `display: none` for host compatibility. When persistence becomes
+uncertain, clear `hidden` and use native `HTMLElement.show()` to restore display;
+changing `hidden` alone leaves recovery inaccessible. Do not assign a static
+inline display value: the pinned scanner rejects that; retain its severity.
+The existing `v2-us7` lost-ack/readback fixture owns this regression.
+Board-local recovery in `src/kanban/settings/BoardSettingsModal.ts` follows the
+same native hide/show rule alongside its `hidden` flag. Initial Refresh must not
+render; after uncertain verification it must be reachable and confirm via fresh
+readback, never replay the write. `v2-us6` covers initial visibility and a real
+native setter with one injected failed verification, then successful Refresh.
+`editorDrag.ts:dragImage` temporarily locks modal height; cleanup restores the
+previous inline declaration and priority (or absence), not an unconditional clear.
+
+V2 column count styling belongs to `src/styles/kanban/board.css`: the direct
+header count inherits the configured title color, like its chevron, in expanded
+and collapsed columns. Do not rely on the shared muted count rule or add inline
+static colors. Existing `v2-us6` verifies actual computed colors and contrast
+settings; V1's separate muted style is unchanged.
+
 ## Configuration and rendering
 
 - `src/kanban/JiraKanbanView.ts` adapts native Base query results;
@@ -114,6 +142,8 @@ Settings and previews never grant Jira authority or execute mutations.
 - Toolbar refresh is full mapped-note pull with optional changed-only/JQL.
   Diagnostics invoke the same modal/service with explicit status-only scope.
   Do not add a second general menu refresh or copy the service/modal.
+  Additive discovery searches only `key`; Jira Server then omits `fields`, which
+  `fetchIssuesByJQL` accepts for key-only pages (see ordinary-sync search rules).
 - `src/kanban/refreshPreferences.ts` remembers mode/JQL per Base path/ctime/view,
   including Cancel/restart and verified rename. Legacy vault preference is only
   a read-only fallback. Replaced identities cannot inherit preferences.
@@ -203,6 +233,23 @@ Settings and previews never grant Jira authority or execute mutations.
   `src/kanban/integrations/timekeepFormat.ts` own tracker semantics; cards reuse
   existing note blocks, never create/clone running trackers. Don't use the legacy
   reporting parser in `src/tools/timeTracker.ts` as a safe mutation boundary.
+- `analyzeTimerData` classifies valid/warning/malformed with the same structural
+  depth/count/date bounds. Only completed leaf intervals with end before start
+  are warnings, with index paths and excluded count. `timerBlocks` retains their
+  data; `timerState` omits those leaves from totals without rewriting them.
+  `validTimerData` remains strict for `kanbanNoteActions.ts` copy cleanup.
+  Do not pass tolerant classification to the copy caller or admit arbitrary
+  malformed data. Future-active Stop still conflicts.
+- Warning rows retain the ordinary duration and warning icon/count, not explanatory
+  paragraphs, incomplete-total text suffixes or a Close action. Use one native
+  Obsidian tooltip: public `setTooltip` for hover and `displayTooltip` (since
+  1.8.7) for focus/click/touch activation. The same localized text explains the
+  excluded intervals/incomplete total and supplies the accessible name. Never add
+  a browser `title` as a second tooltip or a custom overlay. Keep the tooltip out
+  of card flow: inline help/reflow was rejected in review and can move nearby
+  timer controls during pointer activation. Help remains available when separate
+  plugin/uncertain/file guards block writes. Styling belongs to native tooltips;
+  icon presentation stays in `kanban/timekeep.css`.
 - `KanbanRuntime.getTimekeepCards()` lazily owns one child service, clock and
   per-file locks/cache. All tracker fences have separate controls; absent blocks
   omit the entire cell/row, malformed blocks remain explained/non-writing.
@@ -220,6 +267,37 @@ Settings and previews never grant Jira authority or execute mutations.
   restart proof. `E2E_TIMEKEEP_DIR` supplies runtime artifacts only, never data.json
   or neighboring-plugin changes. Native tab opening may reuse an empty leaf:
   assert surviving board/target, not mandatory leaf-count increment.
+- Native `v2-timekeep-card` invokes `proveHistoryWarning` and
+  `inspectHistoryWarning` from `tests/e2e/board/v2-timekeep-proof.mjs` for the
+  warning → Start → Stop → reopen cycle, exact old entry/other-block preservation,
+  sum readback and EN/RU light/dark normal/narrow explanation checks. Standalone
+  `v2-timekeep-proof` remains the native third-party interop scenario.
+- Android fixtures compose `tests/e2e/prepare-device-vault.mjs` through
+  `tests/e2e/prepare-android-acceptance.mjs`: new output only, explicit jira-sync/
+  Timekeep runtime allowlists, no working plugin data or credentials. It also
+  seeds 100 mappings, 24 layout fields/8 rows and a 260-entry stopped report.
+  `tests/e2e/android-acceptance-fixture.test.mjs` covers transfer boundaries and
+  overwrite refusal. `tests/e2e/cdp-android-timekeep.mjs` selects an explicit test
+  vault/serial, drives real touch events and reuses `proveHistoryWarning`.
+  The shared proof accepts localized Start/Stop prefixes and compares **all**
+  previous entries, so repeat runs append evidence without resetting history.
+  It snapshots actual post-load settings before mutations: comparing a fresh
+  generated data.json with loaded settings can confuse normal migration/default
+  serialization with scenario writes. Phone screenshots use explicit-serial ADB;
+  CDP capture can hang after Android WebView reload even while the screen is awake.
+  WebView reload is not cold app startup; observed WebView HTTP is not native-bridge
+  visibility. Keep these limitations explicit in device reports.
+  `tests/e2e/cdp-android-final-inventory.mjs` adapts desktop inventory/layout checks:
+  idempotent disabled-rule preparation only in the explicit disposable vault,
+  then a no-write baseline. A separate local-format board inherits the 24-field
+  global layout; legacy `Flat.base` is not that editor.
+  `tests/e2e/cdp-android-native-timekeep.mjs` checks an already-open native renderer
+  against external transactional writes, then native Stop/Start/Stop. Reruns
+  retain all prior intervals and select the stable visible Start control.
+  `tests/e2e/cdp-device-smoke.mjs` accepts the composed offline-Android fixture,
+  retains exact-manifest/hash checks and supports `--serial` for ADB screenshots.
+  Flush `app.workspace.requestSaveLayout.run()` before its reload proof: reopening
+  START instead of the last board is otherwise a harness save-layout race.
 - `src/kanban/boardActivity.ts` / `src/kanban/BoardActivityModal.ts` own bounded
   500-event `kanban-activity.json` with normalized reasons, filters and exact-note
   path/ctime opening. Failure never changes successful operation outcome.

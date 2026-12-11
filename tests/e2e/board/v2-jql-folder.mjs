@@ -8,7 +8,6 @@ export async function run(h, { vaultPath, jiraOrigin }) {
 		key = 'JQLAUTO-701';
 	await h.seedJiraFixture('/jira-b', key);
 	await h.evaluate(`(async()=>{
-		localStorage.setItem('language','en');
 		await ${plugin}.saveSettings(()=>({currentConnectionIndex:0}));
 		await app.vault.createFolder(${JSON.stringify(folder)});
 		await app.vault.create('JQL automation anchor.md','Unrelated local work.\\n');
@@ -42,11 +41,24 @@ export async function run(h, { vaultPath, jiraOrigin }) {
 		),
 	);
 	await h.evaluate(
-		`(()=>{const e=document.querySelector('[data-jql-addition-enabled]');(e.tabIndex>=0?e:e.querySelector('input')).focus();return null})()`,
+		`(()=>{const e=document.querySelector('[data-jql-addition-enabled]');(e.querySelector('input')??e).focus();return null})()`,
+	);
+	h.check(
+		'keyboard input targets the native checkbox, not its focusable label wrapper',
+		await h.evaluate(`(()=>{
+			const e=document.querySelector('[data-jql-addition-enabled]');
+			return document.activeElement===(e.querySelector('input')??e);
+		})()`),
 	);
 	for (const enabled of [false, true]) {
 		for (const type of ['keyDown', 'keyUp'])
-			await h.client.send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+			await h.client.send('Input.dispatchKeyEvent', {
+				type,
+				key: ' ',
+				code: 'Space',
+				windowsVirtualKeyCode: 32,
+				...(type === 'keyDown' ? { text: ' ' } : {}),
+			});
 		await h.waitFor(
 			`document.querySelector('[data-jql-addition-enabled]').classList.contains('is-enabled')===${enabled}`,
 		);
@@ -78,7 +90,7 @@ export async function run(h, { vaultPath, jiraOrigin }) {
 	await h.click('[data-action="automation-edit"]');
 	await h.waitFor(`!!document.querySelector('[data-jql-addition-query]')`);
 	assert.equal(await h.evaluate(`document.querySelector('[data-jql-addition-query]').value`), 'key = ' + key);
-	for (const [locale, theme, width] of ['en', 'ru'].flatMap((locale) =>
+	for (const [locale, theme, width] of [process.env.E2E_LOCALE ?? 'en'].flatMap((locale) =>
 		['dark', 'light'].flatMap((theme) => [1440, 520].map((width) => [locale, theme, width])),
 	)) {
 		await h.click('[data-action="automation-cancel"]');
@@ -122,7 +134,7 @@ export async function run(h, { vaultPath, jiraOrigin }) {
 	await h.evaluate(
 		`(()=>{document.querySelector('.jira-automation-result-counts').scrollIntoView({block:'center'});return null})()`,
 	);
-	await image('006-folder-jql-created-ru-light');
+	await image(`006-folder-jql-created-${process.env.E2E_LOCALE ?? 'en'}-light`);
 	h.check(
 		'real minute-boundary JQL on an inactive account creates one stamped note without a board, focus change or Jira mutation',
 		true,

@@ -4,7 +4,7 @@ import {
 	STATUS_COLOR_PRESETS,
 	inferStatusColor,
 	resolveColumnColor,
-} from '../../../docs/prototypes/kanban-v2/status-colors.mjs';
+} from '../../../specs/001-kanban-board/prototype/status-colors.mjs';
 
 describe('reviewed bilingual status color defaults', () => {
 	it.each([

@@ -1,7 +1,42 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { connect } from './cdp-client.mjs';
-import { createBoardHelpers } from './board/helpers.mjs';
+import { runInNewContext } from 'node:vm';
+import { connect, waitForCdp } from './cdp-client.mjs';
+import { captureExternalOpens, createBoardHelpers } from './board/helpers.mjs';
+
+test('native popout opt-in delegates only about:blank and keeps external navigation captured', () => {
+	const delegated = [];
+	const shell = { openExternal() {}, openPath() {} };
+	const window = {
+		require: () => ({ shell }),
+		open: (...args) => {
+			delegated.push(args);
+			return {};
+		},
+	};
+	runInNewContext(`(${captureExternalOpens.toString()})()`, {
+		window,
+		document: { addEventListener() {}, removeEventListener() {} },
+		console: { error() {} },
+	});
+	assert.equal(window.open('about:blank'), null);
+	window.__boardExternalCapture.allowInternalPopout = true;
+	assert.equal(window.open('https://outside.invalid'), null);
+	assert.equal(window.open('file:///etc/passwd'), null);
+	assert.ok(window.open('about:blank'));
+	assert.deepEqual(delegated, [['about:blank']]);
+});
+
+test('CDP selects an owned popout by ID even when page URLs are identical', async (t) => {
+	t.mock.method(globalThis, 'fetch', async () => ({
+		ok: true,
+		json: async () => [
+			{ type: 'page', id: 'main', url: 'index.html', webSocketDebuggerUrl: 'ws://fixture/main' },
+			{ type: 'page', id: 'owned-popout', url: 'index.html', webSocketDebuggerUrl: 'ws://fixture/popout' },
+		],
+	}));
+	assert.equal((await waitForCdp(12345, 1000, undefined, 'owned-popout')).id, 'owned-popout');
+});
 
 test('native helpers reject a newer bundled host before installing renderer capture or running a suite', async () => {
 	const expressions = [];

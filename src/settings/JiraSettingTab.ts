@@ -6,13 +6,13 @@ import { ConnectionSettingsComponent } from './components/ConnectionSettingsComp
 import { GeneralSettingsComponent } from './components/GeneralSettingsComponent';
 import { FieldMappingsComponent } from './components/FieldMappingsComponent';
 import { FetchIssueComponent } from './components/FetchIssueComponent';
-import { TestFieldMappingsComponent } from './components/TestFieldMappingsComponent';
 import { debugLog } from '../tools/debugLogging';
 import { CollapsibleSection } from './CollapsibleSection';
 import { useTranslations } from '../localization/translator';
 import { TimekeepSettingsComponent } from './components/TimekeepSettingsComponent';
 import { KanbanSettingsComponent } from './components/KanbanSettingsComponent';
 import { AutomationSettingsComponent } from './components/AutomationSettingsComponent';
+import { MappingSampleController } from './mappings/sampleController';
 
 const t = useTranslations('settings').t;
 const kanbanT = useTranslations('kanban').t;
@@ -26,11 +26,11 @@ export class JiraSettingTab extends PluginSettingTab {
 	private generalSettings: GeneralSettingsComponent;
 	private fieldMappingsSettings: FieldMappingsComponent;
 	private fetchIssue: FetchIssueComponent;
-	private testFieldMappings: TestFieldMappingsComponent;
 	private timekeepSettings: TimekeepSettingsComponent;
 	private kanbanSettings: KanbanSettingsComponent;
 	private automationSettings: AutomationSettingsComponent;
 	private kanbanOwner: Component | null = null;
+	private sampleController: MappingSampleController;
 
 	constructor(app: App, plugin: JiraPlugin) {
 		super(app, plugin);
@@ -46,18 +46,14 @@ export class JiraSettingTab extends PluginSettingTab {
 		// Initialize all settings components
 		this.connectionSettings = new ConnectionSettingsComponent(componentProps);
 		this.generalSettings = new GeneralSettingsComponent(componentProps);
-		this.fieldMappingsSettings = new FieldMappingsComponent(componentProps);
-		this.fetchIssue = new FetchIssueComponent(componentProps);
-		this.testFieldMappings = new TestFieldMappingsComponent({
-			...componentProps,
-			getCurrentIssue: () => this.fetchIssue.getCurrentIssue(),
-		});
-		this.fetchIssue.onIssueDataChange = () =>
-			this.testFieldMappings.setCurrentIssue(this.fetchIssue.getCurrentIssue());
+		this.sampleController = new MappingSampleController(plugin);
+		this.fieldMappingsSettings = new FieldMappingsComponent(componentProps, this.sampleController);
+		this.fetchIssue = new FetchIssueComponent(componentProps, this.sampleController);
 		this.timekeepSettings = new TimekeepSettingsComponent(componentProps);
 		this.kanbanSettings = new KanbanSettingsComponent(componentProps);
 		this.automationSettings = new AutomationSettingsComponent(componentProps);
 		plugin.register(() => {
+			this.sampleController.dispose();
 			this.kanbanOwner?.unload();
 			this.kanbanSettings.hide();
 			this.automationSettings.hide();
@@ -142,17 +138,6 @@ export class JiraSettingTab extends PluginSettingTab {
 		new CollapsibleSection(
 			this.plugin,
 			containerEl,
-			this.testFieldMappings,
-			t('tfm.title'),
-			this.plugin.settings.collapsedSections.testFieldMappings,
-			'testFieldMappings',
-		)
-			.setDescription(t('sections.test-mappings'))
-			.getContentContainer();
-
-		new CollapsibleSection(
-			this.plugin,
-			containerEl,
 			this.timekeepSettings,
 			t('statistics.title'),
 			this.plugin.settings.collapsedSections.statistics,
@@ -201,9 +186,6 @@ export class JiraSettingTab extends PluginSettingTab {
 		}
 		if (this.fetchIssue.hide) {
 			this.fetchIssue.hide();
-		}
-		if (this.testFieldMappings.hide) {
-			this.testFieldMappings.hide();
 		}
 
 		super.hide();

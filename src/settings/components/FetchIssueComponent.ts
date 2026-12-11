@@ -1,13 +1,13 @@
 import { Notice, Setting } from 'obsidian';
 import { SettingsComponent, SettingsComponentProps } from '../../interfaces/settingsTypes';
-import { fetchIssue, validateSettings } from '../../api';
+import { validateSettings } from '../../api';
+import type { JiraIssue } from '../../interfaces';
+import { MappingSampleController } from '../mappings/sampleController';
+import { sampleFailureMessage } from '../mappings/sampleFailure';
 import { renameExistingIssueFiles } from '../../file_operations/getIssue';
 import { ConfirmModal } from '../../modals/ConfirmModal';
 import debounce from 'lodash/debounce';
-import hljs from 'highlight.js/lib/core';
-import json from 'highlight.js/lib/languages/json';
-
-hljs.registerLanguage('json', json);
+import { JsonInspector } from '../inspection/JsonInspector';
 import { useTranslations } from '../../localization/translator';
 import { setupArrayTextSetting } from '../tools/setupArrayTextString';
 
@@ -15,18 +15,28 @@ const t = useTranslations('settings.fetch_issue').t;
 export class FetchIssueComponent implements SettingsComponent {
 	private props: SettingsComponentProps;
 	private issueDataContainer: HTMLElement | null = null;
+	private inspector?: JsonInspector;
 	private debouncedFetch: ReturnType<typeof debounce>;
-	private currentIssueData: any = null;
 	private currentIssueKey: string = '';
-	public onIssueDataChange?: () => void;
+	private unsubscribe?: () => void;
+	readonly sampleController: MappingSampleController;
 
-	constructor(props: SettingsComponentProps) {
+	constructor(props: SettingsComponentProps, sampleController?: MappingSampleController) {
 		this.props = props;
-		this.debouncedFetch = debounce(this.fetchIssueData.bind(this), 500);
+		this.sampleController = sampleController ?? new MappingSampleController(props.plugin);
+		props.plugin.register(() => {
+			this.hide();
+			if (!sampleController) this.sampleController.dispose();
+		});
+		this.debouncedFetch = debounce((read: () => Promise<void>) => {
+			void read();
+		}, 500);
 	}
 
 	render(containerEl: HTMLElement): void {
 		const { plugin } = this.props;
+		this.unsubscribe?.();
+		this.inspector?.destroy();
 
 		const filenameTemplateSetting = new Setting(containerEl)
 			.setName(t('filenameTemplate.name'))
@@ -54,21 +64,24 @@ export class FetchIssueComponent implements SettingsComponent {
 				new ConfirmModal(
 					plugin.app,
 					t('rename_confirm', { count: cacheSize.toString() }),
-					async () => {
-						const result = await renameExistingIssueFiles(plugin);
-						if (result.renamed > 0) {
-							new Notice(t('rename_success', { count: result.renamed.toString() }));
-						}
-						if (result.errors.length > 0) {
-							new Notice(
-								t('rename_errors', { count: result.errors.length.toString() }) +
-									': ' +
-									result.errors.slice(0, 3).join(', '),
-							);
-						}
-						if (result.renamed === 0 && result.errors.length === 0) {
-							new Notice(t('rename_no_changes'));
-						}
+					() => {
+						void renameExistingIssueFiles(plugin)
+							.then((result) => {
+								if (result.renamed > 0) {
+									new Notice(t('rename_success', { count: result.renamed.toString() }));
+								}
+								if (result.errors.length > 0) {
+									new Notice(
+										t('rename_errors', { count: result.errors.length.toString() }) +
+											': ' +
+											result.errors.slice(0, 3).join(', '),
+									);
+								}
+								if (result.renamed === 0 && result.errors.length === 0) {
+									new Notice(t('rename_no_changes'));
+								}
+							})
+							.catch(() => new Notice(useTranslations('settings.common').t('operation_failed')));
 					},
 					() => {},
 				).open();
@@ -129,70 +142,65 @@ export class FetchIssueComponent implements SettingsComponent {
 			.setName(t('key.name'))
 			.setDesc(t('key.desc'))
 			.addText((text) =>
-				text.setPlaceholder('PROJ-123').onChange((value) => {
-					this.currentIssueKey = value;
-					this.rerenderIssueData();
-				}),
+				text
+					.setPlaceholder('PROJ-123')
+					.setValue(this.currentIssueKey)
+					.onChange((value) => {
+						this.currentIssueKey = value;
+						this.rerenderIssueData();
+					}),
 			);
 
 		this.issueDataContainer = containerEl.createDiv({
 			cls: 'jira-raw-issue-container',
 		});
+		this.inspector = new JsonInspector(this.issueDataContainer, this.props.app);
+		this.unsubscribe = this.sampleController.subscribe(() => {
+			const state = this.sampleController.state;
+			if (state.status === 'ready') this.displayIssueData(state.sample!.issue);
+			else this.clearIssueData();
+		});
+		const issue = this.sampleController.currentIssue;
+		if (issue) this.displayIssueData(issue);
 	}
 
 	private rerenderIssueData() {
+		this.sampleController.invalidate();
 		if (this.currentIssueKey) {
-			this.debouncedFetch(this.currentIssueKey);
+			const read = this.sampleController.prepare(this.currentIssueKey);
+			const generation = this.sampleController.state.generation;
+			this.debouncedFetch(async () => {
+				await read();
+				const state = this.sampleController.state;
+				if (state.generation === generation && state.status === 'error') new Notice(sampleFailureMessage(state));
+			});
 		} else {
+			this.debouncedFetch.cancel();
+			this.sampleController.clear();
 			this.clearIssueData();
 		}
 	}
 
-	public getCurrentIssue(): any {
-		return this.currentIssueData;
-	}
-
-	private async fetchIssueData(value: string): Promise<void> {
-		try {
-			const issueData = await fetchIssue(this.props.plugin, value);
-			this.currentIssueData = issueData;
-			this.displayIssueData(issueData);
-		} catch (error: unknown) {
-			new Notice(`Failed to fetch issue: ${(error as Error).message}`);
-			this.clearIssueData();
-		}
-		if (this.onIssueDataChange) {
-			this.onIssueDataChange();
-		}
-	}
-
-	private displayIssueData(issueData: any): void {
+	private displayIssueData(issueData: JiraIssue): void {
 		if (!this.issueDataContainer) return;
 
-		this.issueDataContainer.empty();
-
-		const pre = this.issueDataContainer.createEl('pre', {
-			cls: 'jira-copyable',
-		});
-
-		const code = pre.createEl('code', {
-			cls: 'language-json',
-		});
-
-		const jsonString = JSON.stringify(issueData, null, 2);
-		code.setText(jsonString);
-		hljs.highlightElement(code);
+		this.inspector?.setValue(issueData);
 	}
 
 	private clearIssueData(): void {
 		if (this.issueDataContainer) {
-			this.issueDataContainer.empty();
+			this.inspector?.clear();
 		}
-		this.currentIssueData = null;
 	}
 
 	hide(): void {
+		this.unsubscribe?.();
+		this.unsubscribe = undefined;
+		this.sampleController.invalidate();
 		this.clearIssueData();
+		this.inspector?.destroy();
+		this.inspector = undefined;
+		this.issueDataContainer = null;
 		this.debouncedFetch.cancel();
 	}
 }

@@ -3,6 +3,7 @@ import { CardLayoutEditor } from '../../../src/kanban/settings/CardLayoutEditor'
 import type { CardLayoutV2 } from '../../../src/interfaces/kanban';
 import { fixture } from './cardFixtures';
 import { StringValue } from '../../__mocks__/obsidian';
+import { dragImage } from '../../../src/kanban/settings/editorDrag';
 
 vi.mock('../../../src/localization/translator', () => ({ useTranslations: () => ({ t: (key: string) => key }) }));
 function setup() {
@@ -30,6 +31,36 @@ function setup() {
 	return { ...h, editor, layout, changed };
 }
 describe('draft-only native layout editor', () => {
+	it.each(['', '240px'])('restores the modal height %s after temporary drag locking', (height) => {
+		const modal = document.createElement('div');
+		modal.className = 'modal';
+		const row = document.createElement('div');
+		modal.append(row);
+		document.body.append(modal);
+		if (height) modal.style.setProperty('height', height, 'important');
+		const cleanup = dragImage({} as DragEvent, row);
+		cleanup();
+		expect(modal.style.getPropertyValue('height')).toBe(height);
+		expect(modal.style.getPropertyPriority('height')).toBe(height ? 'important' : '');
+		expect(modal.classList.contains('jira-editor-drag-lock')).toBe(false);
+		modal.remove();
+	});
+	it('exposes focusable row and preview regions without moving outer actions into the row list', () => {
+		const h = setup();
+		const rows = h.editor.el.querySelector<HTMLElement>('.jira-kanban-layout-rows')!;
+		expect(rows.tabIndex).toBe(0);
+		expect(rows.getAttribute('role')).toBe('region');
+		expect(rows.getAttribute('aria-label')).toBe('v2.layout.title');
+		expect(rows.querySelectorAll('[data-layout-cell]')).toHaveLength(2);
+		expect(rows.contains(h.editor.el.querySelector('[data-action="add-layout-field"]'))).toBe(false);
+		const preview = h.editor.el.querySelector<HTMLElement>('.jira-kanban-layout-preview')!;
+		expect(preview.tabIndex).toBe(0);
+		expect(preview.getAttribute('aria-label')).toBe('v2.layout.preview');
+		rows.focus();
+		preview.focus();
+		expect(h.changed).not.toHaveBeenCalled();
+		h.editor.unload();
+	});
 	it('shows the normal note menu chrome while keeping the preview inert and non-writing', () => {
 		const h = setup();
 		const preview = h.editor.el.querySelector<HTMLElement>('.jira-kanban-layout-preview .jira-kanban-card')!;

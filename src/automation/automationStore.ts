@@ -3,6 +3,7 @@ import { TFolder } from 'obsidian';
 import type { RequestContext } from '../interfaces/kanban';
 import { validJqlAdditionDraft, type JqlAdditionDraft } from '../sync/jqlAdditionConfig';
 import { civilMinute, nextSlots, parseSchedule, type ScheduleSlot } from './cronSchedule';
+import { isVaultConfigPath } from '../tools/filesUtils';
 
 export const automationPolicy = {
 	maxRules: 100,
@@ -89,16 +90,15 @@ const civil = (value: unknown): value is string =>
 const scopeKey = (scope: RequestContext): string =>
 	JSON.stringify([scope.connectionId, scope.expectedBaseUrl, scope.expectedAccount, scope.apiVersion]);
 
-export function validAutomationFolder(folder: unknown): folder is string {
+export function validAutomationFolder(folder: unknown, configDir?: string): folder is string {
 	return (
 		typeof folder === 'string' &&
 		folder.length <= 4096 &&
 		(folder === '' ||
 			(!/[\\:]/.test(folder) &&
 				Array.from(folder).every((char) => char.charCodeAt(0) >= 32) &&
-				folder
-					.split('/')
-					.every((part) => !!part && part !== '.' && part !== '..' && part.toLowerCase() !== '.obsidian')))
+				folder.split('/').every((part) => !!part && part !== '.' && part !== '..'))) &&
+		(configDir === undefined || !isVaultConfigPath({ configDir }, folder))
 	);
 }
 function validClaim(value: unknown): value is AutomationClaim {
@@ -342,7 +342,7 @@ export class AutomationStore {
 			if (input) {
 				if (
 					!keys(input, ['folder', 'cron', 'enabled', 'catchUpOnResume', 'jqlAddition']) ||
-					!validAutomationFolder(input.folder)
+					!validAutomationFolder(input.folder, this.plugin.app.vault.configDir)
 				)
 					throw new Error('automation-invalid-update');
 				const folder =
@@ -383,6 +383,11 @@ export class AutomationStore {
 				return rule;
 			const previous = rule.state;
 			Object.assign(rule, changes);
+			if (
+				(rule.enabled || changes.folder !== undefined) &&
+				!validAutomationFolder(rule.folder, this.plugin.app.vault.configDir)
+			)
+				throw new Error('automation-invalid-update');
 			if (rule.enabled) {
 				const folder =
 					rule.folder === ''

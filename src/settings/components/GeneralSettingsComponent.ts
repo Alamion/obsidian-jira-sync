@@ -1,4 +1,4 @@
-import { App, Setting, normalizePath } from 'obsidian';
+import { App, Notice, Setting, normalizePath } from 'obsidian';
 import { SettingsComponent, SettingsComponentProps } from '../../interfaces/settingsTypes';
 import { TemplateSuggest } from './TemplateSuggest';
 import { FolderSuggest } from './FolderSuggest';
@@ -27,9 +27,9 @@ export class GeneralSettingsComponent implements SettingsComponent {
 		const folderSetting = new Setting(containerEl).setName(t('folder.name')).setDesc(t('folder.desc'));
 
 		folderSetting.addSearch((search) => {
-			const onChange = async (value: string) => {
+			const onChange = (value: string): void => {
 				plugin.settings.global.issuesFolder = value;
-				await plugin.saveSettings();
+				void plugin.saveSettings().catch(() => new Notice(useTranslations('settings.common').t('save_failed')));
 			};
 			search
 				.setPlaceholder(t('folder.placeholder'))
@@ -55,9 +55,9 @@ export class GeneralSettingsComponent implements SettingsComponent {
 
 		// Create template search with native Obsidian API
 		setting.addSearch((search) => {
-			const onChange = async (value: string) => {
+			const onChange = (value: string): void => {
 				plugin.settings.global.templatePath = value ? normalizePath(value) : '';
-				await plugin.saveSettings();
+				void plugin.saveSettings().catch(() => new Notice(useTranslations('settings.common').t('save_failed')));
 			};
 			search
 				.setPlaceholder(t('template.selector.placeholder'))

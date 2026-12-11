@@ -9,6 +9,20 @@ The implementation sequence and earlier authorization boundaries below are
 historical; they do not reopen completed work or grant future publication rights.
 Current backlog routing: `specs/backlog-reconciliation.md`.
 
+## Post-release defect checkpoint — 2026-12-10
+
+Jira Server (8.20.9 verified) omits `fields` from issues when a search requests
+only the pseudo-field `key`; additive discovery's `['key']` request therefore hit
+`invalid-search-page` and surfaced only the generic failed row. Fixed in
+`src/api/issues.ts` (key-only pages normalize to `{}`; real-field pages stay
+strict). Regression coverage: `tests/__tests__/kanban/ordinaryApiReview.test.ts`
+plus the key-only response shape in `tests/e2e/fake-jira.mjs`, exercised by the
+current `v2-jql-addition` and `v2-jql-folder` suites (12/12 native, 1539/1539
+offline). Root cause/evidence: `defect-2026-12-10-key-only-search.md`.
+No new release or r-vision installation was performed from the mapping-authoring
+working tree.
+
+
 ## Authorization and decisions (2026-12-04)
 
 The maintainer accepted the representative manual UI/scenario and authorized
@@ -103,7 +117,7 @@ preset/check/import/exact binding, repeat without duplicate. Final modern rerun
 Full offline **1384/1384 (113 files)**; build/typecheck/locales/lint pass.
 Existing full/incremental/status native regression **12/12**:
 `tmp/006-preparation-1151-02`. Detailed evidence and review limitation:
-`docs/testing/jql-assisted-refresh-20261204.md`.
+`specs/006-jql-assisted-refresh/evidence/jql-assisted-refresh-20261204.md`.
 
 Continuation: persistence/restart/rename/isolation plus empty-board/two-account/
 overlap checks pass **5/5** in `tmp/006-combined-1151-01`.

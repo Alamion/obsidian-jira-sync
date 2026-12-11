@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BoardActivityStore } from '../../../src/kanban/boardActivity';
+import { Platform } from 'obsidian';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -43,6 +44,24 @@ afterEach(async () => {
 	for (const directory of ownedDirectories.splice(0)) await fs.rm(directory, { recursive: true, force: true });
 });
 describe('separate bounded board activity', () => {
+	it('uses the Vault adapter on mobile even if a base-path capability is present', async () => {
+		const desktop = Platform.isDesktopApp;
+		Platform.isDesktopApp = false;
+		try {
+			const h = setup();
+			const store = new BoardActivityStore({ ...h.adapter, getBasePath: () => '/not-a-desktop-vault' }, path);
+			stores.push(store);
+			await store.ready;
+			const write = vi.spyOn(fs, 'writeFile');
+			store.append(event);
+			await store.flush();
+			expect(write).not.toHaveBeenCalled();
+			expect(h.adapter.write).toHaveBeenCalledOnce();
+			expect(store.problem).toBeNull();
+		} finally {
+			Platform.isDesktopApp = desktop;
+		}
+	});
 	it('publishes desktop history by atomic replacement, keeping the old complete file until rename', async () => {
 		await fs.mkdir('tmp', { recursive: true });
 		const root = await fs.mkdtemp(join(process.cwd(), 'tmp/activity-atomic-'));

@@ -59,7 +59,9 @@ export class SettingsEditor extends Component {
 				this.options.onChange?.(key);
 				action();
 			});
-			update = () => button.setDisabled(!this.options.draft.overridden(key));
+			update = () => {
+				button.setDisabled(!this.options.draft.overridden(key));
+			};
 		});
 		return update;
 	}

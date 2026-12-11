@@ -11,6 +11,7 @@ import { findFileByIssueKey, materializeImportedIssue } from '../file_operations
 import { withIssueImport } from '../file_operations/issueImportCoordinator';
 import { pullContractInput, publishPullReceipt } from './pullEvidence';
 import { assertBackgroundJournals, hasActiveEditor } from './pullService';
+import { isVaultConfigPath } from '../tools/filesUtils';
 
 export interface FolderIssueImportResult {
 	kind: 'created' | 'existing' | 'skipped' | 'failed';
@@ -72,6 +73,7 @@ export async function importFolderIssue(
 				if (!active()) throw new Error('automation-rule-changed');
 				resolveContextConnection(plugin.settings.connections, context);
 				if (
+					isVaultConfigPath(plugin.app.vault, path) ||
 					(path === '' ? plugin.app.vault.getRoot() : plugin.app.vault.getAbstractFileByPath(path)) !== folder
 				)
 					throw new Error('automation-folder-missing');

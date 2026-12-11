@@ -25,7 +25,13 @@ JiraPlugin → AutomationRuntime.start
 2. `src/automation/automationStore.ts` validates opaque optional `jiraAutomation`.
    New disabled rules have `state:null`; enabled rules require an existing folder
    and cursor. Changed edits increment revision. Persist claims/advance cursor
-   before I/O, not after successful network work.
+    before I/O, not after successful network work.
+    `validAutomationFolder` without configDir checks only normalized syntax for
+    persisted decoding; runtime modal/add/edit pass the actual `Vault.configDir`.
+    A config-directory relocation never silently deletes or corrupts saved rules.
+    Runner/import guards reject the live config root/descendants (also after
+    awaits); root enumeration skips config children. Shared comparison belongs to
+    `src/tools/filesUtils.ts:isVaultConfigPath`, not a hardcoded directory name.
 3. `src/automation/scheduler.ts` evaluates due slots and drains work serially.
    Startup/gaps >=90s coalesce or skip missed slots according to catch-up.
    Already claimed work is not replayed; unfinished startup claims are interrupted.
@@ -105,11 +111,18 @@ JiraPlugin → AutomationRuntime.start
   section, Add action, saved-rule cards and shared Add/Edit modal-opening callback.
   Add is inside expanded content, before the list; descriptions remain visible
   when collapsed. Opening/Cancel never persists a placeholder.
+  `.jira-automation-rule-list` is a named focusable region bounded at
+  `min(28rem, 50vh)` by `src/styles/settings.css`; Add is outside this scroller.
+  Every saved rule remains rendered, including last-rule edit/remove actions.
+  The existing native extra-icon controls have tab stops and owner-registered
+  Enter/Space activation; keep those handlers with the component lifecycle.
 - Saved cards show folder, readable schedule, immediate Enabled, native edit/delete
   icons, upcoming dates and labelled persisted result/history. New rules start
   disabled. Transient save/remove feedback uses native `Notice`, not a result strip.
 - `src/automation/AutomationRuleModal.ts` uses native Modal/Setting,
   `src/kanban/inspectorLayout.ts` scroll/footer and
+  keeps draft help inside its scrolling list. Short-mobile header/footer spacing
+  is shared in `src/styles/kanban/dialogs.css`. It also reuses
   `src/settings/components/FolderSuggest.ts`. Folder/schedule/catch-up/JQL are
   Apply-only drafts; an untouched empty field is not an explicit root selection.
   Invalid drafts disable Apply without overwriting the saved rule.
@@ -133,6 +146,10 @@ JiraPlugin → AutomationRuntime.start
 - Native: `bash tests/e2e/run-board.sh --suite v2-folder-automation`,
   `v2-schedule-editor`, `v2-automation-details`, `v2-automation-safety`,
   `v2-jql-folder`. Use fresh `E2E_WORKDIR` per isolated scenario.
+  `v2-settings-inventory` checks 100 disabled persisted rules, PageDown/last
+  edit/Add/Cancel, normal/narrow EN/RU theme screenshots and shared section
+  chevron transitions/reduced motion without Jira requests. It does not prove
+  physical-phone behavior or execute scheduled pulls.
 - Workload: `E2E_AUTOMATION_LOAD=1 JIRA_LATENCY_MS=5` with
   `v2-folder-automation`: 1000 notes/20 folders/rules, real minute scheduling,
   HTTP/readback/no-op hashes/mtimes and heartbeat/claim metrics.

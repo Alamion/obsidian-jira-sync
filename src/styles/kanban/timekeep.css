@@ -14,6 +14,23 @@
 	gap: 6px;
 	min-width: 0;
 }
+.jira-kanban-timekeep-row {
+	flex-wrap: wrap;
+}
+.jira-kanban-timekeep .jira-kanban-timekeep-warning.clickable-icon {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--text-warning);
+	background: transparent;
+	box-shadow: none;
+	padding: 4px;
+	border: 0;
+}
+.jira-kanban-timekeep-warning svg {
+	width: 16px;
+	height: 16px;
+}
 .jira-kanban-timekeep :is(.jira-kanban-timekeep-total, .jira-kanban-timekeep-current) {
 	font-variant-numeric: tabular-nums;
 	min-width: 0;
@@ -63,7 +80,8 @@
 	height: 16px;
 }
 @media (pointer: coarse) {
-	.jira-kanban-timekeep-toggle.clickable-icon {
+	.jira-kanban-timekeep-toggle.clickable-icon,
+	.jira-kanban-timekeep-warning.clickable-icon {
 		min-width: 44px;
 		min-height: 44px;
 	}

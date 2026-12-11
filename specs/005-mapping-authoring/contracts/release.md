@@ -9,21 +9,24 @@ Input: exact candidate commit, root manifest/package/versions, built 3 assets,
 official scanner snapshot revision/tool versions, accepted Warning dispositions.
 Root build/install — Yarn 1 frozen; source/tool locks не меняются во время check.
 
-Planned runner `scripts/scanner-preflight.mjs`:
+Implemented runner `scripts/scanner-preflight.mjs`:
 
 - Toolchain isolated от root eslint10, pinned через tools-only Yarn manifest/lock;
   configs reproduce official snapshot с attribution/source SHA.
-- Run source ESLint + CSS scanner; lint source CSS и generated release CSS,
-  не править generated stylesheet. Учитывать minimum host в CSS compatibility.
+- Run source ESLint + authored CSS scanner; generated root `styles.css` is excluded
+  by the pinned upstream candidate policy and rebuilt from checked modules, never
+  edited. Minimum-host CSS compatibility follows the pinned upstream config.
 - Report JSON: candidate/revision, checks и coverage, originalSeverity,
   ruleId/file/line/message/fingerprint; не downgraded advisory summary.
-- `exit 0`: full mandatory coverage, 0 Error, все Warning рассмотрены.
-- `exit 1`: Error либо новое/непринятое предупреждение требует решения.
+- `exit 0`: full mandatory coverage, 0 Error/0 inconclusive. Warning approval is
+  a separate maintainer gate recorded in `release-review.md`, not inferred from 0.
+- `exit 1`: blocking Error/coverage/schema findings.
 - `exit 2`: infrastructure/setup/parser/schema failure, unavailable/inconclusive/
   skipped mandatory scan. Отдельно от ошибки исходного кода, но также blocking.
 - Recommendations report-only. Никакой Error baseline exemption.
-- Existing accepted Warning disposition keyed rule+file+content signature,
-  с risk и approval; count-only baseline запрещён.
+- Existing Warning dispositions are reviewed by rule/owner/risk in
+  `release-review.md`; no automated signature exemption/baseline is implemented.
+  New findings still require explicit review; count-only approval is insufficient.
 - Policy parser никогда не считает «пустой stdout»/«не найдено files» pass.
 
 Tool compatibility с TS6 проверяется первой; если pinned official toolchain
@@ -61,9 +64,12 @@ accepted asset hashes, `publishedAt`, evidence output path.
 
 Проверить официальный public record с правильным pluginId и активную возможность
 установки (не disabled Add to Obsidian). Два источника фиксировать с временем.
-Сейчас research использует:
-`https://community.obsidian.md/api/v1/plugins/jira-sync` и
-`https://community.obsidian.md/plugins/jira-sync`.
+Текущий verifier использует официальный native registry
+`https://raw.githubusercontent.com/obsidianmd/obsidian-releases/master/community-plugins.json`
+и наблюдение actual rendered `https://community.obsidian.md/plugins/jira-sync`.
+Ранее исследованный `/api/v1/plugins/jira-sync` теперь возвращает 404 и не
+используется как надёжный schema adapter. Native registry и штатная установка
+остаются обязательными; одна web-карточка не подтверждает доставку.
 При изменении схемы — check-error, не эвристический confirmed.
 GitHub Current version / RSS недостаточны; mirror index лишь дополнительное
 listing evidence, не exact-version proof.

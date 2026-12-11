@@ -76,3 +76,9 @@
 .jira-kanban-editor-dragging {
 	opacity: 0.4;
 }
+.jira-kanban-editor-root {
+	display: flow-root;
+}
+.jira-editor-drag-lock {
+	overflow-anchor: none;
+}

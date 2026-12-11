@@ -56,6 +56,7 @@ export function createJiraKanbanViewClass(
 		private cards = new Map<string, KanbanCard>();
 		private latest: { snapshot: BoardSnapshot; config: BoardConfigV1; readOnly: boolean } | null = null;
 		private frame: number | null = null;
+		private frameWindow: Window | null = null;
 		private generation = 0;
 		private sourceSequence = 0;
 		private sourceVersions = new Map<string, { file: CardSnapshot['file']; signature: string; version: number }>();
@@ -72,7 +73,7 @@ export function createJiraKanbanViewClass(
 
 		constructor(controller: QueryController, containerEl: HTMLElement) {
 			super(controller);
-			// eslint-disable-next-line @typescript-eslint/no-this-alias
+			// eslint-disable-next-line @typescript-eslint/no-this-alias -- QueryController subclasses need a stable self reference in the returned source view.
 			const self = this;
 			this.sourceView = {
 				get name() {
@@ -175,8 +176,9 @@ export function createJiraKanbanViewClass(
 				this.disposed = true;
 				this.drag?.destroy();
 				this.moveModal?.close();
-				if (this.frame !== null) cancelAnimationFrame(this.frame);
+				if (this.frame !== null) this.frameWindow?.cancelAnimationFrame(this.frame);
 				this.frame = null;
+				this.frameWindow = null;
 				this.latest = null;
 				this.nativeEntries.clear();
 				this.cards.clear();
@@ -645,8 +647,11 @@ export function createJiraKanbanViewClass(
 		}
 		private scheduleRender(): void {
 			if (this.frame !== null) return;
-			this.frame = requestAnimationFrame(() => {
+			// A Bases container can be adopted by a popout after construction.
+			this.frameWindow = this.root.ownerDocument.defaultView ?? window;
+			this.frame = this.frameWindow.requestAnimationFrame(() => {
 				this.frame = null;
+				this.frameWindow = null;
 				if (this.disposed || !this.latest) return;
 				const { snapshot, readOnly } = this.latest;
 				let { config } = this.latest;

@@ -313,11 +313,17 @@ export class CardLayoutEditor extends Component {
 		builder.className = 'jira-kanban-layout-builder';
 		this.preview = document.createElement('aside');
 		this.preview.className = 'jira-kanban-layout-preview';
+		this.preview.tabIndex = 0;
+		this.preview.setAttribute('aria-label', t('v2.layout.preview'));
 		split.append(builder, this.preview);
 		this.el.append(split);
 		builder.append(titleContainer);
 		const rows = layoutRows(this.value);
 		const rowList = document.createElement('div');
+		rowList.className = 'jira-kanban-layout-rows';
+		rowList.tabIndex = 0;
+		rowList.setAttribute('role', 'region');
+		rowList.setAttribute('aria-label', t('v2.layout.title'));
 		builder.append(rowList);
 		sortableEditor(owner, rowList, '[data-row-sort]', '[data-row-grip]', (id, before) => {
 			const next = structuredClone(this.value);

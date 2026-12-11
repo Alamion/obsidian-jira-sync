@@ -139,9 +139,10 @@ export class ColumnAppearanceEditor extends Component {
 		}
 		this.el.append(message);
 		update();
-		const frame = requestAnimationFrame(() => {
+		const view = this.el.ownerDocument.defaultView ?? window;
+		const frame = view.requestAnimationFrame(() => {
 			if (active) update();
 		});
-		owner.register(() => cancelAnimationFrame(frame));
+		owner.register(() => view.cancelAnimationFrame(frame));
 	}
 }

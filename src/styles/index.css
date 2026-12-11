@@ -1,5 +1,6 @@
 /* Build-time imports only; order and component owners are documented in README.md. */
 @import './settings.css';
+@import './modals.css';
 @import './mapping-editor.css';
 @import './json-preview.css';
 @import './worklog.css';

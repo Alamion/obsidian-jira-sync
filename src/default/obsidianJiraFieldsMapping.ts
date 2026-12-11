@@ -3,11 +3,11 @@ import { jiraToMarkdown, markdownToJira } from '../tools/markdownHtml';
 import { adfToMarkdown, markdownToAdf } from '../tools/markdownToAdf';
 
 export interface FieldMapping {
-	toJira: (value: any, api_version?: '2' | '3') => any;
+	toJira: (value: any, api_version?: '2' | '3', data_source?: Record<string, any>) => any;
 	fromJira: (issue: JiraIssue, api_version?: '2' | '3', data_source?: Record<string, any>) => any;
 	jiraFieldName?: string;
 }
-export const TO_JIRA_PARAMS = ['value', 'api_version'];
+export const TO_JIRA_PARAMS = ['value', 'api_version', 'data_source'];
 export const FROM_JIRA_PARAMS = ['issue', 'api_version', 'data_source'];
 
 // The build substitutes a hash of authored mapping/converter sources, before minification.
