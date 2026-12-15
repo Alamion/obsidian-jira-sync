@@ -636,3 +636,18 @@ and documentation formatting, locale validation, build, scanner, lint (0 errors)
 63 Node contracts and audit (0 vulnerabilities) passed. Keep the two JSON files
 emitted by `version-bump.mjs` byte-exact, without a trailing newline.
 See [release notes](release-notes.md).
+
+## 1.11.0 publication
+
+Published [1.11.0](https://github.com/Alamion/obsidian-jira-sync/releases/tag/1.11.0)
+at 2026-12-15 08:29:54 UTC. [PR #33](https://github.com/Alamion/obsidian-jira-sync/pull/33)
+merged `d0ccdd4` as `09d34b1102291179b5c8d1ff1a0f2e72682f4c02`, the verified
+target of the annotated tag. The clean unit run passed 1651/1651.
+
+Both `checks` and `dependencies` passed on the
+[PR](https://github.com/Alamion/obsidian-jira-sync/actions/runs/49496340001)
+and [master](https://github.com/Alamion/obsidian-jira-sync/actions/runs/49496856224).
+Downloaded both review runtimes, the [tag workflow](https://github.com/Alamion/obsidian-jira-sync/actions/runs/49497374200)
+draft and the public assets. All four sets matched the three candidate hashes above.
+GitHub confirmed Latest, non-draft, non-prerelease and matching release notes.
+This verifies GitHub publication only; Obsidian Community Plugins delivery is unverified.
