@@ -3,15 +3,19 @@ import { Notice, TFile } from 'obsidian';
 import JiraPlugin from '../main';
 import { extractAllJiraSyncValuesFromContent, updateJiraSyncContent } from './sectionTools';
 import { FieldMapping, obsidianJiraFieldMappings } from '../default/obsidianJiraFieldsMapping';
-import { debugLog } from './debugLogging';
 import type { RegularSyncEvidence, RequestContext } from '../interfaces/kanban';
 import { isSupportedMoveField } from '../kanban/movePermissions';
 import { getPropertyOwnership } from '../kanban/moves/propertyOwnership';
 import { useTranslations } from '../localization/translator';
 import { parseDocument, isMap, stringify } from 'yaml';
 import { resolveContextConnection } from './kanbanConnection';
-import { kanbanMappings, pullContractInput } from './mappingContract';
+import { kanbanMappings, pullContractInput, assertPlainMappingRoles } from './mappingContract';
 import { isCompletePullResponse } from '../api/issues';
+import type { RelatedSnapshotV1, RelatedMappingConfigV1, RelatedFromJira } from '../interfaces/relatedIssueMapping';
+import { createRelatedEvaluation, RelatedMappingFailure } from './relatedMappingContext';
+import { prepareRelatedIssues } from '../sync/relatedIssueResolver';
+import { copyMappingInput } from './mappingInput';
+import { previewPolicy } from '../settings/mappings/preview/policy';
 
 export { kanbanMappings, kanbanMappingSignature } from './mappingContract';
 export type RegularSyncCompletion = (file: TFile, evidence?: RegularSyncEvidence) => Promise<void>;
@@ -64,6 +68,13 @@ export function registerRegularSyncCompletion(plugin: JiraPlugin, observer: Regu
 	syncObservers.set(plugin, observers);
 	return () => observers.delete(observer);
 }
+export async function notifyRegularSyncCompletion(
+	plugin: JiraPlugin,
+	file: TFile,
+	evidence?: RegularSyncEvidence,
+): Promise<void> {
+	for (const observer of syncObservers.get(plugin) ?? []) await observer(file, evidence);
+}
 
 export function mapSingleLocalToJira(
 	property: string,
@@ -74,6 +85,7 @@ export function mapSingleLocalToJira(
 	allowClear = false,
 ): Record<string, unknown> {
 	const mapping = mappings[property];
+	if (mapping?.relatedState && mapping.relatedState.state !== 'legacy') throw new Error('field-read-only');
 	if (!mapping || (mapping.jiraFieldName ?? property) !== field || !isSupportedMoveField(field))
 		throw new Error('field-read-only');
 	if (value === null) {
@@ -106,6 +118,7 @@ export function mapSingleJiraToLocal(
 	frontmatter: Record<string, unknown>,
 ): string | number | boolean | null {
 	const mapping = mappings[property];
+	if (mapping?.relatedState && mapping.relatedState.state !== 'legacy') throw new Error('mapping-unavailable');
 	if (!mapping || (mapping.jiraFieldName ?? property) !== field || !(field in issue.fields))
 		throw new Error('mapping-unavailable');
 	if (issue.fields[field] === null) return null;
@@ -145,9 +158,8 @@ export function localToJiraFields(
 
 				const targetKey = mapping.jiraFieldName ?? key;
 				jiraFields[targetKey] = result;
-			} catch (e) {
-				console.error(`Error mapping for ${key}: ${e}`);
-				new Notice(`Error mapping for ${key}: ${e}`);
+			} catch {
+				notifyMappingFailure();
 			}
 		}
 		// Handle custom fields
@@ -164,6 +176,7 @@ export function projectJiraNote(
 	content: string,
 	issue: JiraIssue,
 	apiVersion?: '2' | '3',
+	snapshots?: Record<string, RelatedSnapshotV1>,
 ): { content: string; frontmatter: Record<string, unknown> } {
 	const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/.exec(content);
 	if (!match) throw new Error('frontmatter-unavailable');
@@ -171,8 +184,16 @@ export function projectJiraNote(
 	if (document.errors.length || !isMap(document.contents)) throw new Error('frontmatter-unavailable');
 	const previous = document.toJS() as Record<string, unknown>;
 	const projected = structuredClone(previous);
-	applyOwnedJiraData(plugin, projected, issue, kanbanMappings(plugin), apiVersion, true);
-	const body = projectSyncedSections(plugin, content.slice(match[0].length), issue, apiVersion, true);
+	applyOwnedJiraData(plugin, projected, issue, kanbanMappings(plugin), apiVersion, true, undefined, snapshots);
+	const body = projectSyncedSections(
+		plugin,
+		content.slice(match[0].length),
+		issue,
+		apiVersion,
+		true,
+		undefined,
+		snapshots,
+	);
 	let changed = false;
 	for (const key of Object.keys(previous))
 		if (!(key in projected)) {
@@ -193,6 +214,48 @@ export function projectJiraNote(
 	return { content: match[1] + header + match[3] + body, frontmatter: projected };
 }
 
+export function activeRelatedConfigs(plugin: JiraPlugin, content: string): Record<string, RelatedMappingConfigV1> {
+	const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content);
+	const frontmatter = match ? parseDocument(match[1]).toJS() : {};
+	const active = new Set([
+		...Object.keys(frontmatter ?? {}),
+		...Object.keys(extractAllJiraSyncValuesFromContent(content)),
+	]);
+	const protectedProperties = getPropertyOwnership(plugin).state().properties;
+	const configs: Record<string, RelatedMappingConfigV1> = Object.create(null);
+	for (const [field, mapping] of Object.entries(kanbanMappings(plugin))) {
+		if (!active.has(field) || protectedProperties[`note.${field}`]) continue;
+		if (mapping.relatedState?.state === 'unavailable') throw new RelatedMappingFailure('invalid-config');
+		if (mapping.relatedState?.state === 'ready') configs[field] = mapping.relatedState.config;
+	}
+	return configs;
+}
+
+/** Project once outside the write callback. All captured guards remain authoritative at commit. */
+export async function prepareRelatedNote(
+	plugin: JiraPlugin,
+	content: string,
+	issue: JiraIssue,
+	context: RequestContext,
+	current: () => void = () => {},
+	observe?: (error: unknown) => void,
+) {
+	const signature = pullContractInput(plugin, 'key', 'status');
+	const check = () => {
+		resolveContextConnection(plugin.settings.connections, context);
+		if (pullContractInput(plugin, 'key', 'status') !== signature) throw new RelatedMappingFailure('stale-context');
+		current();
+	};
+	const configs = activeRelatedConfigs(plugin, content);
+	if (!Object.keys(configs).length) return undefined;
+	assertPlainMappingRoles(plugin, ['key', 'status']);
+	const prepared = await prepareRelatedIssues(plugin, issue, configs, context, { current: check, observe });
+	check();
+	const projected = projectJiraNote(plugin, content, prepared.main, context.apiVersion, prepared.snapshots);
+	check();
+	return { originalContent: content, ...projected, check, main: prepared.main };
+}
+
 export async function updateJiraToLocal(
 	plugin: JiraPlugin,
 	file: TFile,
@@ -207,6 +270,7 @@ export async function updateJiraToLocal(
 		skipUnchanged?: boolean;
 		requireUnchanged?: boolean;
 		notifyCompletion?: boolean;
+		observe?(error: unknown): void;
 		receipt?(value: PullCommitReceipt): void;
 	} = {},
 ): Promise<string | undefined> {
@@ -230,6 +294,40 @@ export async function updateJiraToLocal(
 		if (context) resolveContextConnection(plugin.settings.connections, context);
 		if (!options.silent && ownership.syncMappingConflicts().length)
 			new Notice(useTranslations('kanban').t('move-reasons.property-mapping-conflict'));
+		const original = await plugin.app.vault.read(file);
+		const capturedContract = pullContractInput(plugin, 'key', 'status');
+		const checkRelated = () => {
+			if (
+				file.path !== receiptPath ||
+				file.stat.ctime !== receiptCtime ||
+				plugin.app.vault.getFileByPath(receiptPath) !== file ||
+				pullContractInput(plugin, 'key', 'status') !== capturedContract
+			)
+				throw new RelatedMappingFailure('stale-context');
+			guard?.(original);
+		};
+		const related = Object.keys(activeRelatedConfigs(plugin, original)).length > 0;
+		if (related) {
+			if (!context) throw new RelatedMappingFailure('stale-context');
+			const prepared = await prepareRelatedNote(plugin, original, issue, context, checkRelated, options.observe);
+			if (!prepared) throw new RelatedMappingFailure('stale-context');
+			issue = prepared.main;
+			if (options.receipt && isCompletePullResponse(plugin, issue, context)) receiptReason = undefined;
+			prepared.check();
+			guard?.(original, prepared.frontmatter);
+			if (options.requireUnchanged && prepared.content !== original) throw new Error('initial-pull-required');
+			if (options.skipUnchanged && prepared.content === original) {
+				committedContent = original;
+				return;
+			}
+			committedContent = await plugin.app.vault.process(file, (content) => {
+				prepared.check();
+				if (content !== original) throw new Error('intervening-edit');
+				guard?.(content, prepared.frontmatter);
+				return prepared.content;
+			});
+			return;
+		}
 		if (guard && projectionMode === 'strict') {
 			if (options.skipUnchanged) {
 				const content = await plugin.app.vault.read(file);
@@ -329,7 +427,7 @@ export async function updateJiraToLocal(
 	}
 	const complete = async (): Promise<void> => {
 		if (options.notifyCompletion === false) return;
-		for (const observer of syncObservers.get(plugin) ?? []) await observer(file, evidence);
+		await notifyRegularSyncCompletion(plugin, file, evidence);
 	};
 	if (deferredCompletion) deferredCompletion.push(complete);
 	else await complete();
@@ -342,15 +440,15 @@ function projectSyncedSections(
 	apiVersion?: '2' | '3',
 	strict = false,
 	onMappingError?: () => void,
+	snapshots?: Record<string, RelatedSnapshotV1>,
 ): string {
 	const protectedProperties = new Set(
 		Object.keys(getPropertyOwnership(plugin).state().properties).map((property) => property.slice(5)),
 	);
 	const sections = extractAllJiraSyncValuesFromContent(content);
-	applyOwnedJiraData(plugin, sections, issue, kanbanMappings(plugin), apiVersion, strict, onMappingError);
+	applyOwnedJiraData(plugin, sections, issue, kanbanMappings(plugin), apiVersion, strict, onMappingError, snapshots);
 	const updates: Record<string, string> = {};
 	for (const [key, value] of Object.entries(sections)) if (!protectedProperties.has(key)) updates[key] = value;
-	debugLog(`Updating sync sections: ${JSON.stringify(updates)}`);
 	return updateJiraSyncContent(content, updates);
 }
 
@@ -363,12 +461,22 @@ function applyOwnedJiraData(
 	apiVersion?: '2' | '3',
 	strict = false,
 	onMappingError?: () => void,
+	snapshots?: Record<string, RelatedSnapshotV1>,
 ): void {
 	const protectedProperties = new Set(
 		Object.keys(getPropertyOwnership(plugin).state().properties).map((property) => property.slice(5)),
 	);
 	const projected = structuredClone(target);
-	applyJiraDataToLocal(projected, issue, mappings, apiVersion, protectedProperties, strict, onMappingError);
+	applyJiraDataToLocal(
+		projected,
+		issue,
+		mappings,
+		apiVersion,
+		protectedProperties,
+		strict,
+		onMappingError,
+		snapshots,
+	);
 	for (const key of Object.keys(target))
 		if (!protectedProperties.has(key) && !Object.prototype.hasOwnProperty.call(projected, key)) delete target[key];
 	for (const [key, value] of Object.entries(projected)) if (!protectedProperties.has(key)) target[key] = value;
@@ -382,11 +490,12 @@ export function applyJiraDataToLocal(
 	protectedProperties: ReadonlySet<string> = new Set(),
 	strict = false,
 	onMappingError?: () => void,
+	snapshots?: Record<string, RelatedSnapshotV1>,
 ): void {
 	// Process existing fields in local data
 	for (const key of Object.keys(localData)) {
 		if (protectedProperties.has(key)) continue;
-		updateFieldFromJira(key, localData, issue, fieldMappings, apiVersion, strict, onMappingError);
+		updateFieldFromJira(key, localData, issue, fieldMappings, apiVersion, strict, onMappingError, snapshots?.[key]);
 	}
 
 	// Ensure required fields are always processed
@@ -406,13 +515,30 @@ function updateFieldFromJira(
 	apiVersion?: '2' | '3',
 	strict = false,
 	onMappingError?: () => void,
+	snapshot?: RelatedSnapshotV1,
 ): void {
 	try {
 		let value = issue.fields[key];
 
 		// Apply custom mapping if available
 		if (key in fieldMappings) {
-			value = fieldMappings[key].fromJira(issue, apiVersion, targetObject);
+			const mapping = fieldMappings[key];
+			if (mapping.relatedState && mapping.relatedState.state !== 'legacy') {
+				if (mapping.relatedState.state === 'unavailable') throw new RelatedMappingFailure('invalid-config');
+				if (!snapshot) throw new RelatedMappingFailure('source-unavailable');
+				const evaluation = createRelatedEvaluation(snapshot);
+				let input: { issue: JiraIssue; data: Record<string, unknown> };
+				try {
+					input = copyMappingInput(
+						{ issue, data: targetObject, related: snapshot },
+						previewPolicy,
+					) as typeof input;
+				} catch {
+					throw new RelatedMappingFailure('input-limit');
+				}
+				value = (mapping.fromJira as RelatedFromJira)(input.issue, apiVersion, input.data, evaluation.context);
+				evaluation.assertComplete();
+			} else value = mapping.fromJira(issue, apiVersion, targetObject);
 		}
 
 		// Only update if value exists
@@ -422,27 +548,11 @@ function updateFieldFromJira(
 	} catch (e) {
 		onMappingError?.();
 		if (strict) throw new JiraFieldMappingError(key, e);
-		// Log available mappings for debugging
-		logMappingDebugInfo(key, e as Error, fieldMappings);
+		notifyMappingFailure();
 	}
 }
 
-/**
- * Log debug information for mapping errors
- */
-function logMappingDebugInfo(key: string, error: Error, fieldMappings: Record<string, FieldMapping>): void {
-	console.error(`Error mapping for ${key}: ${error}`);
-	new Notice(`Error mapping for ${key}: ${error}`);
-
-	// Create debug info about available mappings
-	const mappingInfo: Record<string, { toJira: string; fromJira: string }> = {};
-
-	for (const mappingKey of Object.keys(fieldMappings)) {
-		mappingInfo[mappingKey] = {
-			toJira: fieldMappings[mappingKey].toJira.toString().trim(),
-			fromJira: fieldMappings[mappingKey].fromJira.toString().trim(),
-		};
-	}
-
-	console.debug(`Available mappings:`, mappingInfo);
+function notifyMappingFailure(): void {
+	console.error('Jira field conversion failed');
+	new Notice(useTranslations('kanban').t('move-reasons.mapping-failed'));
 }

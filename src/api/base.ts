@@ -171,8 +171,19 @@ export async function postScopedIssueCreation(
 	plugin: JiraPlugin,
 	payload: { fields: Record<string, unknown> },
 	context: RequestContext,
+	beforeDispatch?: () => void,
 ): Promise<unknown> {
-	return scopedBaseRequest(plugin, 'post', '/issue', JSON.stringify(payload), undefined, 0, context, 'creation');
+	return scopedBaseRequest(
+		plugin,
+		'post',
+		'/issue',
+		JSON.stringify(payload),
+		undefined,
+		0,
+		context,
+		'creation',
+		beforeDispatch,
+	);
 }
 
 export async function postScopedSearch(

@@ -118,6 +118,10 @@ export class FolderRefresh {
 			}
 		};
 		let dispatched = 0;
+		const lateObservation = (context: RequestContext) => (status: number, retry?: number) => {
+			// A physical GET may outlive its logical deadline. The store fails closed on save failure.
+			void observe(context, status, retry).catch(() => {});
+		};
 		for (const target of targets.values()) {
 			if (!active()) break;
 			const scope = JSON.stringify(target.context);
@@ -145,12 +149,16 @@ export class FolderRefresh {
 				() => {
 					if (this.store.dispatchBlocked) throw new Error('automation-cooldown-save-failed');
 					if (this.store.notBefore(target.context) > Date.now()) throw new Error('account-cooldown');
+					if (halted.has(scope)) throw new Error('account-cooldown');
 				},
+				lateObservation(target.context),
 			);
 			if (this.store.dispatchBlocked) throw new Error('automation-cooldown-save-failed');
 			dispatched++;
 			result.counts[refreshed.kind]++;
-			if (refreshed.reason) problem(refreshed.reason, target.path, target.context.connectionId);
+			if (refreshed.status && (refreshed.reason === 'mapping-failed' || !refreshed.reason))
+				problem('related-read-failed', target.path, target.context.connectionId);
+			else if (refreshed.reason) problem(refreshed.reason, target.path, target.context.connectionId);
 			await observe(target.context, refreshed.status, refreshed.retryAfterAtUtc);
 			const done =
 				result.counts.local +
@@ -200,8 +208,11 @@ export class FolderRefresh {
 						key,
 						allowed,
 						() => dispatch(source.context),
+						lateObservation(source.context),
 					);
 					dispatched++;
+					if (imported.status && (imported.reason === 'mapping-failed' || !imported.reason))
+						problem('related-read-failed', imported.path ?? key, connectionId);
 					await observe(source.context, imported.status, imported.retryAfterAtUtc);
 					return imported;
 				},
@@ -211,7 +222,8 @@ export class FolderRefresh {
 					if (imported.kind === 'created') result.counts.created!++;
 					else {
 						result.counts[imported.kind]++;
-						problem(imported.reason ?? 'jql-import-blocked', imported.path ?? key, connectionId);
+						if (!imported.status || imported.reason !== 'mapping-failed')
+							problem(imported.reason ?? 'jql-import-blocked', imported.path ?? key, connectionId);
 					}
 					progress({
 						ruleId: rule.id,

@@ -1,15 +1,15 @@
 # Физическая проверка редактора сопоставлений
 
-Только согласованный отдельный test vault, без настоящей Jira и credentials:
-`JiraSync-Nightly-Test-20261125` для исходных authoring-фикстур либо
-`JiraSync-Mobile-Acceptance-20261210` для отдельного Timekeep/scale-прохода.
-Подготовка файлов не означает прохождение проверки. Существующие доски и заметки
-сохраняются; не заменяйте `data.json` настройками из desktop vault.
+Подготовьте [отдельное тестовое хранилище](device-and-live-jira.md) без реальных
+подключений. Для ручного сценария скопируйте оба файла из
+`tests/e2e/fixtures/mobile-authoring/` в папку `Mobile Test` этого хранилища.
+Не переносите настройки рабочего хранилища. Для проверки Timekeep и нагрузки
+используйте отдельный набор данных, описанный ниже.
 
 ## Первый сценарий
 
 1. Запишите фактические версии Android, Obsidian, WebView и хэш сборки.
-2. Откройте настройки Jira Issue Manager → пользовательские соответствия → Add.
+2. Откройте настройки Jira Issue Manager → Сопоставление полей → Добавить соответствие.
    Имя поля: `mobile_value`. Пока не нажимайте Save.
 3. В источнике Issue выберите ручной JSON и вставьте объект из
    `Mobile Test/Issue sample.md` (без Markdown-ограждений).
@@ -30,10 +30,37 @@
    соседние mappings не меняются. Удалите только созданную тестовую запись
    через подтверждение. Отмена удаления ничего не меняет.
 
+## Связанные задачи
+
+В режиме ручного JSON включите **Источники связанных задач**. Для одного
+нового источника вставьте в поле связанных данных:
+
+```json
+{
+	"schemaVersion": 1,
+	"policyRevision": "related-read-v1",
+	"sources": {
+		"source": {
+			"state": "ready",
+			"issues": [{ "key": "MOB-6", "fields": { "summary": "Related sample" } }],
+			"relationsByKey": {}
+		}
+	}
+}
+```
+
+Для `related.one()?.fields.summary ?? "empty"` проверьте результат
+`"Related sample"` и ключ `MOB-6`. С `issues: []` ожидается `"empty"`.
+Замените объект `source` на `{"state":"failed","reason":"http-failed"}`:
+должна появиться ошибка, а не запасное значение. В ручном режиме запросов
+в Jira быть не должно. Проверьте выбор типа связи и прокрутку пальцем.
+В альбомной ориентации с открытой клавиатурой проверьте видимость и нажатие
+первой двухстрочной подсказки: касание через CDP может пройти сквозь клавиатуру.
+
 ## Остальные состояния
 
 - Readonly builtin catalog → selective copy → Discard, затем copy → Save/reopen.
-  Не должно быть общего Apply/Reset или старого validation toggle.
+  Проверьте сохранность остальных записей.
 - JSON: Find, folding, полное Copy, expand/restore того же документа.
   Back закрывает вложенный экран, не теряя исходный draft.
   Android clipboard может отклонить большую запись: тогда Copy показывает ошибку,
@@ -46,15 +73,13 @@
 - Длинные settings: Timekeep report, Folder refresh rules, layout и mappings.
   Scale 1 MiB JSON/100 mappings требует отдельной подготовленной фикстуры;
   маленький sample ниже этого не доказывает.
-- Старый Kanban smoke: `START.md`, `Flat.base`, `Nested.base` и существующие
-  `Nightly*.base`. Проверка пальцем и холодный запуск пользователем отдельны от CDP.
+- Kanban: `START.md`, `Flat.base`, `Nested.base` из тестового хранилища.
+  Проверка пальцем и холодный запуск пользователем отдельны от CDP.
 - Timekeep warning → Start → Stop → reopen проверяется отдельно с настоящим
   Timekeep runtime и подготовленной историей. Не устанавливать другой плагин
   и не подменять настройки ради такого результата без согласования.
 
-## Результат
-
-### Отдельные Timekeep / scale фикстуры
+## Отдельные Timekeep / scale фикстуры
 
 Для нового одноразового vault используйте `tests/e2e/prepare-android-acceptance.mjs`
 с `--plugin-dir <проверенный-bundle> --timekeep-dir <Timekeep-runtime> --output <новый-vault>`.
@@ -67,10 +92,10 @@ Timekeep, предупреждение/валидную/повреждённую
 
 ```bash
 node tests/e2e/cdp-android-timekeep.mjs \
-  --port 19337 \
-  --vault-name JiraSync-Mobile-Acceptance-20261210 \
-  --serial 1af85bc1 \
-  --output tmp/005-phone-acceptance/timekeep
+  --port "${CDP_PORT:?}" \
+  --vault-name "${TIMEKEEP_VAULT:?}" \
+  --serial "${ANDROID_SERIAL:?}" \
+  --output "${REPORT_DIR:?}/timekeep"
 ```
 
 Port/serial/vault должны соответствовать фактически выбранному устройству.
@@ -90,27 +115,36 @@ readback настроек/файлов проверяются отдельно �
 не сбрасывая предыдущие записи. Делает WebView reload, но не холодный запуск Android.
 Проверка пальцем и приёмка других scale-сценариев выполняются отдельно.
 
-Для выбранного Android WebView есть отдельный сценарий реального production
-редактора, использующий тот же CDP transport, что и Kanban smoke:
+## Автоматическая проверка редактора
+
+Укажите порт перенаправления Obsidian, серийный номер выбранного устройства,
+имя тестового хранилища, локальный каталог проверенной сборки, установленную
+версию Obsidian и отдельный каталог отчёта для каждой темы и ориентации.
 
 ```bash
 node tests/e2e/cdp-android-mapping.mjs \
-  --port 19337 \
-  --vault-name JiraSync-Nightly-Test-20261125 \
-  --report tmp/005-android-preview/report.json \
-  --shot tmp/005-android-preview/editor.png
+  --port "${CDP_PORT:?}" \
+  --serial "${ANDROID_SERIAL:?}" \
+  --vault-name "${MAPPING_VAULT:?}" \
+  --runtime "${PLUGIN_DIR:?}" \
+  --obsidian-version "${OBSIDIAN_VERSION:?}" \
+  --report "${REPORT_DIR:?}/report.json" \
+  --shot "${REPORT_DIR:?}/editor.png"
 ```
 
 Порт должен быть собственным forwarding к выбранному Obsidian WebView, не чужим
 Chrome. Перед запуском закройте текущий draft самостоятельно. Сценарий проверяет
-совпадение трёх runtime-файлов с текущими root artifacts, открывает только свой
+совпадение трёх файлов плагина с `--runtime`, открывает только свой
 несохраняемый Add draft и проверяет отсутствие записей settings/notes/Bases.
 Он не устанавливает сборку, не делает Save и не заменяет проверку пальцем.
+Если сочетание версий не входит в [список поддержки](../how_to_ru.md#маппинг-полей),
+укажите `--expect-preview unavailable`, чтобы проверить объяснение ограничения
+и доступность редактирования. Для поддерживаемых версий ожидается рабочий предпросмотр.
 
 Записывайте pass/fail/unverified, шаги воспроизведения и скриншоты вне vault.
 Не включайте credentials или рабочие заметки. CDP input не равен физическому
 touch; эмуляция ширины не равна повороту устройства.
 
-SC-001: три человеческих прохода «новая форма → путь через подсказку → результат
-→ видимая ошибка `throw new Error("review"); return null;`», каждый ≤180 секунд,
-без времени сети. При недоступном preview замер помечается unverified.
+Для замера времени вручную пройдите путь «новая форма → подсказка → результат →
+видимая ошибка `throw new Error("review"); return null;`» трижды. Цель — до 180 секунд
+на проход без времени сети. При недоступном предпросмотре замер не засчитывается.

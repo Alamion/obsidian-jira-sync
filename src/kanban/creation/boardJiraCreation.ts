@@ -23,6 +23,7 @@ import { createConnectionId } from '../../tools/migrateSettings';
 import { resolveBoardSettings } from '../config/resolveSettings';
 import { getPropertyOwnership } from '../moves/propertyOwnership';
 import { kanbanMappings, kanbanMappingSignature, mapSingleJiraToLocal } from '../../tools/mapObsidianJiraFields';
+import { assertPlainMappingRoles } from '../../tools/mappingContract';
 import type { JiraIssue } from '../../interfaces';
 import { moveReason, moveReasonCode } from '../moveMessages';
 
@@ -81,6 +82,7 @@ export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardCo
 	const initialStatuses = new Map<string, string | undefined>();
 	const scopeKey = (scope: JiraCardScope): string => JSON.stringify(scope);
 	const requestContext = (id: string): RequestContext => {
+		assertPlainMappingRoles(plugin, [config.jira.fields.key, config.jira.fields.status, property, 'description']);
 		if (!context.current()) throw new Error('creation-source-changed');
 		const captured = contexts.get(id);
 		if (!captured) throw new Error('connection-changed');

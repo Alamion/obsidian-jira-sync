@@ -71,6 +71,7 @@ describe('source ownership and retired paths', () => {
 			'src/settings/mappings/preview/worker.ts',
 			'src/tools/markdownHtml.ts',
 			'src/tools/markdownToAdf.ts',
+			'src/tools/relatedMappingContext.ts',
 		]);
 		expect(preview.source).toContain('Copyright');
 		expect(readFileSync('esbuild.config.mjs', 'utf8')).toContain('embeddedMappingPreview()');
@@ -78,7 +79,12 @@ describe('source ownership and retired paths', () => {
 			files('src')
 				.filter((path) => path.endsWith('.ts') && !inputs.has(path))
 				.sort(),
-		).toEqual(['src/interfaces/index.ts', 'src/interfaces/kanban.ts', 'src/interfaces/settingsTypes.ts']);
+		).toEqual([
+			'src/interfaces/index.ts',
+			'src/interfaces/kanban.ts',
+			'src/interfaces/relatedIssueMapping.ts',
+			'src/interfaces/settingsTypes.ts',
+		]);
 	});
 	it('retires spike/cancelled writers and phantom runner entries while retaining current fixtures', () => {
 		for (const path of [

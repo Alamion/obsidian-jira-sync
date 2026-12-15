@@ -1,7 +1,7 @@
 import type JiraPlugin from '../../main';
 import type { JiraIssue } from '../../interfaces';
 import type { RequestContext } from '../../interfaces/kanban';
-import { fetchIssue } from '../../api/issues';
+import { fetchIssue, isCompletePullResponse } from '../../api/issues';
 import { ScopedRequestError } from '../../api/base';
 import { ScopedAuthenticationError } from '../../api/auth';
 import { captureRequestContext, resolveContextConnection } from '../../tools/kanbanConnection';
@@ -50,6 +50,7 @@ export class MappingSampleController {
 	private listeners = new Set<() => void>();
 	private selected?: { issueKey: string; connectionId: string };
 	private fetchTimer?: number;
+	private original?: JiraIssue;
 
 	constructor(
 		private readonly plugin: JiraPlugin,
@@ -153,6 +154,34 @@ export class MappingSampleController {
 		await this.prepare(issueKey, connectionId)();
 	}
 
+	/** Explicit related-fetch upgrade, with the same sample authority and captured config guards. */
+	async ensureFull(current: () => void): Promise<{ issue: JiraIssue; context: RequestContext; revision: number }> {
+		const sample = this.state.sample,
+			intent = this.intent;
+		if (this.state.status !== 'ready' || !sample || !intent) throw new Error('sample-unavailable');
+		this.guard(intent);
+		current();
+		if (this.original && isCompletePullResponse(this.plugin, this.original, intent.context))
+			return { issue: this.original, context: intent.context, revision: sample.sourceRevision };
+		const read = await fetchIssue(this.plugin, sample.issueKey, intent.context, ['*all'], () => {
+			this.guard(intent);
+			current();
+		});
+		this.guard(intent);
+		current();
+		if (!read || read.key !== sample.issueKey || !read.fields) throw new Error('invalid-sample');
+		this.original = read;
+		const upgraded = Object.freeze({
+			...sample,
+			issue: freezeJson(JSON.parse(JSON.stringify(read)) as JiraIssue),
+			fields: Object.freeze(['*all']),
+			fetchedAt: Date.now(),
+			sourceRevision: ++this.revision,
+		});
+		this.publish({ status: 'ready', generation: this.generation, sample: upgraded });
+		return { issue: read, context: intent.context, revision: upgraded.sourceRevision };
+	}
+
 	private async readSample(issueKey: string, intent: SampleIntent, previous?: MappingSample): Promise<void> {
 		const { generation, context } = intent;
 		try {
@@ -165,6 +194,7 @@ export class MappingSampleController {
 			if (!read || read.key !== issueKey || !read.fields || typeof read.fields !== 'object')
 				throw new Error('invalid-sample');
 			const issue = freezeJson(JSON.parse(JSON.stringify(read)) as JiraIssue);
+			this.original = read;
 			const connection = resolveContextConnection(this.plugin.settings.connections, intent.context);
 			const sample: MappingSample = Object.freeze({
 				issue,
@@ -211,6 +241,7 @@ export class MappingSampleController {
 	}
 
 	clear(): void {
+		this.original = undefined;
 		this.timers.clearTimeout(this.fetchTimer);
 		this.intent = undefined;
 		this.publish({ status: 'empty', generation: ++this.generation });

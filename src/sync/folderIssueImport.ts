@@ -12,6 +12,7 @@ import { withIssueImport } from '../file_operations/issueImportCoordinator';
 import { pullContractInput, publishPullReceipt } from './pullEvidence';
 import { assertBackgroundJournals, hasActiveEditor } from './pullService';
 import { isVaultConfigPath } from '../tools/filesUtils';
+import { relatedHttpObservation } from './relatedIssueResolver';
 
 export interface FolderIssueImportResult {
 	kind: 'created' | 'existing' | 'skipped' | 'failed';
@@ -57,10 +58,12 @@ export async function importFolderIssue(
 	key: string,
 	active: () => boolean,
 	beforeDispatch: () => void,
+	late?: (status: number, retry?: number) => void,
 ): Promise<FolderIssueImportResult> {
+	const http = relatedHttpObservation(late);
 	let artifact: { file: TFile; path: string; ctime: number; content: string } | undefined;
 	try {
-		return await withIssueImport(plugin, context, key, async (lease) => {
+		const result = await withIssueImport<FolderIssueImportResult>(plugin, context, key, async (lease) => {
 			const templatePath = plugin.settings.global.templatePath;
 			const signature = (): string =>
 				JSON.stringify([
@@ -98,6 +101,11 @@ export async function importFolderIssue(
 				folder: path,
 				folderTarget: folder,
 				templatePath,
+				observe: http.observe,
+				checkDispatch: () => {
+					check();
+					beforeDispatch();
+				},
 				current: async () => {
 					check();
 					beforeDispatch();
@@ -133,9 +141,11 @@ export async function importFolderIssue(
 			}
 			return { kind: 'created', path: created.path };
 		});
+		return { ...result, ...http.finish() };
 	} catch (error) {
-		return artifact
+		const result: FolderIssueImportResult = artifact
 			? { kind: 'failed', path: artifact.path, reason: 'jql-import-unconfirmed' }
 			: folderImportFailure(error);
+		return { ...result, ...http.finish() };
 	}
 }

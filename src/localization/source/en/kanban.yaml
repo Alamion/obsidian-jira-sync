@@ -864,5 +864,6 @@ automation:
         note-scope-unproven: Jira account ownership is not confirmed.
         account-cooldown: Requests for this account are paused.
         mapping-failed: A field conversion failed.
+        related-read-failed: Could not read a related issue. Check access or retry later.
         automation-folder-missing: The folder no longer exists.
         other: Refresh could not be safely completed.

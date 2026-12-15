@@ -178,6 +178,19 @@
 	.is-mobile .jira-kanban-inspector-modal .modal-content {
 		padding-block: var(--size-4-2);
 	}
+	/* Keep the first completion above an overlay keyboard in short mobile editors. */
+	.is-mobile .jira-mapping-authoring.modal {
+		max-height: calc(100vh - var(--size-4-10));
+	}
+	.is-mobile .jira-mapping-authoring .modal-header {
+		min-height: calc(var(--size-4-6) + var(--size-4-1));
+	}
+	.is-mobile .jira-mapping-authoring > .modal-header-button {
+		top: var(--size-4-1);
+	}
+	.is-mobile .jira-mapping-authoring .modal-content {
+		padding-top: 0;
+	}
 	.is-mobile .jira-kanban-inspector-modal .jira-kanban-inspector-footer {
 		padding-top: var(--size-4-2);
 	}

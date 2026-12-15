@@ -14,6 +14,7 @@ import { captureRequestContext, resolveContextConnection, resolveKanbanConnectio
 import { kanbanMappings, kanbanMappingSignature } from '../tools/mapObsidianJiraFields';
 import { getPropertyOwnership } from '../kanban/moves/propertyOwnership';
 import { resolveJiraMembershipV2 } from '../kanban/config/jiraMembership';
+import { assertPlainMappingRoles } from '../tools/mappingContract';
 
 export interface KanbanSource {
 	file: TFile;
@@ -106,6 +107,7 @@ export function validateKanbanIdentity(
 	frontmatter: Record<string, unknown>,
 ): KanbanSource {
 	const { file, context } = capture;
+	assertPlainMappingRoles(plugin, [capture.keyProperty, capture.statusProperty, capture.localProperty]);
 	getPropertyOwnership(plugin).assertJiraWrite([capture.localProperty, capture.statusProperty]);
 	if (plugin.app.vault.getFileByPath(file.path) !== file || file.stat.ctime !== capture.fileCtime)
 		throw new Error('note-missing-or-reused');
@@ -199,6 +201,7 @@ export async function captureKanbanNote(
 		statusProperty = noteProperty(source.config.fields.status),
 		keyProperty = noteProperty(source.config.fields.key);
 	const mapping = kanbanMappings(plugin)[localProperty];
+	assertPlainMappingRoles(plugin, [keyProperty, statusProperty, localProperty]);
 	if (!mapping) throw new Error('field-read-only');
 	if ((localProperty === statusProperty) !== ((mapping.jiraFieldName ?? localProperty) === 'status'))
 		throw new Error('field-read-only');

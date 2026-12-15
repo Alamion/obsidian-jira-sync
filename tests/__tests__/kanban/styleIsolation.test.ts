@@ -6,15 +6,19 @@ import { readFileSync, readdirSync } from 'node:fs';
 describe('distributed stylesheet contract', () => {
 	it('bounds global layout rows and preview without adding another scroller to board modals', () => {
 		const css = readFileSync('src/styles/kanban/card-layout-editor.css', 'utf8');
-		expect(css).toMatch(/\.jira-kanban-global-settings :is\(\.jira-kanban-layout-rows, \.jira-kanban-layout-preview\)\s*\{[^}]*max-height:\s*min\(28rem, 50vh\);[^}]*overflow-y:\s*auto/s);
+		expect(css).toMatch(
+			/\.jira-kanban-global-settings :is\(\.jira-kanban-layout-rows, \.jira-kanban-layout-preview\)\s*\{[^}]*max-height:\s*min\(28rem, 50vh\);[^}]*overflow-y:\s*auto/s,
+		);
 		expect(css).not.toMatch(/^\s*\.jira-kanban-layout-rows\s*\{/m);
 	});
 	it('keeps section-chevron state and folder rule inventory with the shared settings owner', () => {
 		const css = readFileSync('src/styles/settings.css', 'utf8');
 		const report = readFileSync('src/styles/timekeep-report.css', 'utf8');
-		expect(css).toContain('.jira-collapsible-header[aria-expanded=\'false\'] > .jira-collapse-icon');
+		expect(css).toContain(".jira-collapsible-header[aria-expanded='false'] > .jira-collapse-icon");
 		expect(css).toMatch(/\.jira-collapse-icon\s*\{[^}]*transition:\s*transform 0\.2s ease/s);
-		expect(css).toMatch(/\.jira-automation-rule-list\s*\{[^}]*max-height:\s*min\(28rem, 50vh\);[^}]*overflow-y:\s*auto/s);
+		expect(css).toMatch(
+			/\.jira-automation-rule-list\s*\{[^}]*max-height:\s*min\(28rem, 50vh\);[^}]*overflow-y:\s*auto/s,
+		);
 		expect(report).not.toMatch(/^\s*\.jira-collapse-icon\s*\{/m);
 		expect(report).toContain('.timekeep-group-card:not([open]) .jira-collapse-icon');
 	});
@@ -87,6 +91,7 @@ describe('distributed stylesheet contract', () => {
 			'setting-item-name',
 			'search-input-container',
 			'modal-header',
+			'modal-header-button', // Obsidian mobile modal action, positioned by the host.
 			'modal-content',
 			'modal-title',
 			'cm-inline-code',

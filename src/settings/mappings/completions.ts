@@ -69,6 +69,41 @@ export function mergeMappingCompletionIndexes(...indexes: readonly MappingComple
 	};
 }
 
+/** Related samples are data only. Labels/apply paths are real expressions, never a fake related_data global. */
+export function relatedCompletionIndex(snapshot: unknown, aliases: readonly string[]): MappingCompletionIndex {
+	if (!aliases.length) return { options: [], partial: false, partialRoots: [] };
+	const options: MappingCompletion[] = [{ label: 'related', type: 'variable' }];
+	const indexes: MappingCompletionIndex[] = [{ options, partial: false, partialRoots: [] }];
+	const own = (value: unknown, key: string): unknown =>
+		value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
+	const sources = own(snapshot, 'sources');
+	for (const alias of aliases) {
+		const argument = aliases.length === 1 ? '' : JSON.stringify(alias);
+		for (const method of ['one', 'all'])
+			options.push({
+				label: `related.${method}(${argument})`,
+				parent: 'related',
+				type: 'function',
+			});
+		const source = own(sources, alias);
+		const issues = own(source, 'issues');
+		if (own(source, 'state') !== 'ready' || !Array.isArray(issues)) continue;
+		const root = `related.all(${argument})`;
+		indexes.push(mappingCompletionIndex(issues, root));
+		if (issues.length === 1)
+			indexes.push(
+				mappingCompletionIndex(Object.getOwnPropertyDescriptor(issues, '0')?.value, `related.one(${argument})`),
+			);
+	}
+	const merged = mergeMappingCompletionIndexes(...indexes);
+	if (merged.options.length <= 50000) return merged;
+	return {
+		options: merged.options.slice(0, 50000),
+		partial: true,
+		partialRoots: [...new Set([...merged.partialRoots, 'related'])],
+	};
+}
+
 export function mappingCompletionMatches(index: MappingCompletionIndex, prefix: string): Completion[] {
 	const exact = index.options.some((option) => option.label === prefix);
 	return index.options

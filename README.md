@@ -7,9 +7,10 @@ A two-way Jira synchronization plugin for Obsidian. Templates, custom field mapp
 ## Features
 
 - **Full two-way sync** — fetch issues from Jira, edit in Obsidian, push changes back
-- **Custom templates** — structure your issue notes however you want using `jira-sync-section`, `jira-sync-line`, and `jira-sync-inline` markers that are hidden from view
-- **Deep field mapping** — sync any Jira field, including custom fields from ScriptRunner, Insight, and other add-ons. Built-in mappings for 15+ standard fields, with support for custom JavaScript transform functions
-- **Mapping authoring** — edit one field at a time, navigate nested suggestions, preview both directions with explicit inputs, inspect/search JSON and copy built-in examples without replacing your mappings
+- **Custom templates** — put Jira fields in frontmatter, sections, lines, inline text or blocks using [note templates](docs/how_to_en.md#template)
+- **Field mapping** — map standard and custom fields exposed by Jira using built-in mappings or JavaScript expressions
+- **Related issues** — read fields from linked issues, the immediate parent or subtasks into the main note. Choose one match or combine several with `related.one()` and `related.all()`
+- **Mapping editor** — edit one field at a time, navigate nested suggestions, inspect JSON and copy built-in examples. On [supported platforms](docs/how_to_en.md#field-mapping), preview both directions with explicit inputs
 - **Time tracking** — built-in work log statistics and batch submission. Supports Timekeep and Super Simple Time Tracker formats
 - **Status management** — transition issues through workflows directly from Obsidian
 - **Multiple authentication methods** — Bearer Token (PAT), Basic Auth, or Session Cookie
@@ -30,7 +31,7 @@ _Actual Obsidian UI with fictional data. Preview does not save settings or modif
 
 ## Kanban boards
 
-> Requires Obsidian Bases. Minimum supported Obsidian: 1.10.1.
+> Requires Obsidian Bases. The plugin declares Obsidian 1.10.1 as its minimum; compatibility with that exact version is unverified.
 
 Turn your issue notes into a working board inside **Obsidian Bases**, alongside a
 table view of the same notes.
@@ -77,6 +78,7 @@ hidden directory trees. This read-only development check does not change vault s
 - [Russian guide](docs/how_to_ru.md)
 - [Template examples](docs/template_example.md)
 - Mapping editor, built-in examples and JSON inspection: [English](docs/how_to_en.md#field-mapping) · [Русский](docs/how_to_ru.md#маппинг-полей)
+- Related issue sources and fallback example: [English](docs/how_to_en.md#related-issue-sources) · [Русский](docs/how_to_ru.md#источники-связанных-задач)
 - Kanban boards: [English](docs/kanban_en.md) · [Русский](docs/kanban_ru.md)
 
 ### Building review artifacts
@@ -89,10 +91,10 @@ are the automated checks; real Obsidian visual/platform acceptance is separate.
 
 ## Why this one?
 
-Most Jira plugins for Obsidian treat issues as read-only. This one is built for people who want to work _in_ Obsidian and push changes back to Jira. Key differentiators:
+Work in Obsidian and send selected changes back to Jira:
 
 - True two-way synchronization (not just display)
-- Support for arbitrary custom fields with programmable mapping
+- Programmable mappings for fields your Jira account can access
 - Integrated time tracking and batch work log submission
 - Statistics and batch worklogs from supported tracker data; optional Timekeep controls on cards
 - Markers are hidden in both Live Preview and Reading mode

@@ -1,3 +1,4 @@
 name: Create issue in Jira
 success: Issue {issueKey} created successfully
 error: Error creating issue
+incomplete: Issue {issueKey} was created, but the note could not be fully updated. Check the key and refresh from Jira instead of creating it again.

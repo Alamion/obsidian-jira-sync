@@ -146,6 +146,11 @@
 	color: var(--text-error);
 	margin-block: 0;
 }
+.jira-mapping-authoring .value-display[data-status='related-error'] {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	color: var(--text-error);
+}
 .jira-mapping-authoring .mapping-authoring-problem:empty {
 	display: none;
 }
@@ -232,6 +237,20 @@
 }
 .is-mobile .jira-mapping-authoring .mapping-authoring-grid {
 	grid-template-columns: minmax(0, 1fr);
+}
+@media (max-height: 500px) and (min-width: 600px) {
+	.is-mobile .jira-mapping-authoring .mapping-authoring-direction h3 {
+		margin-block: 0 var(--size-2-1);
+	}
+	.is-mobile .jira-mapping-authoring .mapping-authoring-editor .cm-content {
+		padding-block: var(--size-2-1);
+	}
+	.is-mobile .jira-mapping-authoring .cm-tooltip-autocomplete > ul {
+		padding-block: var(--size-2-1);
+	}
+	.is-mobile .jira-mapping-authoring .cm-tooltip-autocomplete > ul > li {
+		padding-block: var(--size-4-1);
+	}
 }
 @media (max-width: 600px) {
 	.jira-mapping-authoring .mapping-authoring-grid,

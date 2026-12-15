@@ -1,5 +1,7 @@
 import { previewPolicy } from './policy';
 import type { MappingDirection } from '../../../tools/mappingSource';
+import type { RelatedFailureCode, RelatedSnapshotV1 } from '../../../interfaces/relatedIssueMapping';
+import type { RelatedTrace } from '../../../tools/relatedMappingContext';
 
 export interface PreviewIntent {
 	sessionId: string;
@@ -18,6 +20,7 @@ export interface PreviewRun {
 	issue?: unknown;
 	dataSource?: unknown;
 	value?: unknown;
+	related?: RelatedSnapshotV1;
 	intent: PreviewIntent;
 }
 export interface PreviewRequest {
@@ -37,6 +40,7 @@ export type TaggedValue =
 export type PreviewStatus =
 	| 'success'
 	| 'expression-error'
+	| 'related-error'
 	| 'timeout'
 	| 'memory-limit'
 	| 'output-limit'
@@ -50,6 +54,8 @@ export interface PreviewResult {
 	output?: TaggedValue;
 	diagnostic?: string;
 	elapsedMs?: number;
+	relatedFailure?: RelatedFailureCode;
+	trace?: RelatedTrace;
 }
 
 export function validTaggedValue(value: unknown): value is TaggedValue {
@@ -110,4 +116,24 @@ export function formatPreviewValue(tag: TaggedValue): string {
 	if (tag.kind === 'object')
 		return `{${tag.value.map(([key, value]) => `${JSON.stringify(key)}: ${formatPreviewValue(value)}`).join(', ')}}`;
 	return JSON.stringify(tag.value);
+}
+
+/** Main and temporary previews share bounded diagnostic/trace wording. */
+export function formatPreviewResult(response: PreviewResult, t: (key: string) => string): string {
+	let text =
+		response.status === 'success' && response.output
+			? formatPreviewValue(response.output)
+			: `${t(response.status)}${response.diagnostic ? `\n${response.diagnostic}` : ''}`;
+	if (response.trace) {
+		text += `\n${t('related_trace')}: ${response.trace.consideredKeys.join(', ')}`;
+		if (response.relatedFailure)
+			text += `\n${t(
+				['ambiguous-selection', 'ambiguous-source', 'ambiguous-type', 'unknown-alias'].includes(
+					response.relatedFailure,
+				)
+					? `related_${response.relatedFailure}`
+					: 'related_failed',
+			)}`;
+	}
+	return text;
 }

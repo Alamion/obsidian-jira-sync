@@ -22,7 +22,7 @@ jobs:
             - run: yarn validate_locale_once
             - run: yarn lint
             - run: yarn test --maxWorkers=2
-            - run: node --test tests/e2e/builtin-mapping-provenance.test.mjs tests/e2e/cdp-client.test.mjs tests/e2e/scanner-preflight.test.mjs tests/e2e/version-gate.test.mjs tests/e2e/obsidian-delivery.test.mjs
+            - run: node --test tests/e2e/isolated-checkout.test.mjs tests/e2e/related-mapping-parity.test.mjs tests/e2e/builtin-mapping-provenance.test.mjs tests/e2e/cdp-client.test.mjs tests/e2e/scanner-preflight.test.mjs tests/e2e/version-gate.test.mjs tests/e2e/obsidian-delivery.test.mjs
             - name: Install pinned Obsidian scanner
               run: yarn scanner:tools
             - name: Mandatory Obsidian scanner preflight

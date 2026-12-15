@@ -51,13 +51,13 @@ The verifier does not install plugins or mutate GitHub/review state itself.
 
 ## Outcomes and bounds
 
-| State | Meaning / next action |
-| --- | --- |
-| `confirmed` | Official listing + active installation + exact native version/id/minimum host + three accepted hashes match. |
-| `pending` | Missing listing, disabled installation, older installed version or native phase not run; recheck after the recorded time. |
-| `rejected` | Explicit official rejection; inspect and agree corrections. No automatic resubmission. |
-| `check-error` | Transport/schema/auth/handoff, invalid proof, wrong identity/version or hash anomaly; resolve before explicit recheck. |
-| `blocked` | 24-hour delivery deadline expired; report reason/next action rather than waiting indefinitely. |
+| State         | Meaning / next action                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `confirmed`   | Official listing + active installation + exact native version/id/minimum host + three accepted hashes match.              |
+| `pending`     | Missing listing, disabled installation, older installed version or native phase not run; recheck after the recorded time. |
+| `rejected`    | Explicit official rejection; inspect and agree corrections. No automatic resubmission.                                    |
+| `check-error` | Transport/schema/auth/handoff, invalid proof, wrong identity/version or hash anomaly; resolve before explicit recheck.    |
+| `blocked`     | 24-hour delivery deadline expired; report reason/next action rather than waiting indefinitely.                            |
 
 Exit codes: 0 confirmed, 1 pending, 2 blocked/rejected/check-error or invalid input.
 One bounded check per invocation: HTTP timeout 30 seconds; one retry only for

@@ -7,6 +7,18 @@ Board/recovery contracts: [Kanban](kanban.md); background policy:
 
 ## Captured request and identity
 
+- Keep converter exceptions and authored code out of notices and diagnostics.
+  `src/tools/mapObsidianJiraFields.ts` uses a bounded localized reason for
+  non-strict failures. Strict dependency failures abort projection; command
+  callers own feedback. Batch logs only the failed count, never raw errors.
+
+- `src/commands/createIssue.ts` captures active related intent before prompts.
+  `src/file_operations/createUpdateIssue.ts` guards the draft and routes the one
+  primary POST through `src/api/issues.ts` → `postScopedIssueCreation` without
+  replay or transport fallback. Persist the returned key before enrichment;
+  `CreatedIssueIncomplete` carries the key for a bounded Notice. Recover with
+  an existing-issue pull, never another POST. Legacy creation stays independent.
+
 - `src/commands/getIssue.ts` captures context before GET;
   `src/commands/batchFetchIssues.ts` captures once before search. Both pass it to
   `src/file_operations/getIssue.ts`; never recapture global selection after await.

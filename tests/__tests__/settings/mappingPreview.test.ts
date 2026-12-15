@@ -60,26 +60,93 @@ function fixture(stamp = target, timers: Pick<Window, 'setTimeout' | 'clearTimeo
 }
 afterEach(() => vi.useRealTimers());
 describe('preview input boundary', () => {
-	it('identifies only the verified Android WebView tuple, not arbitrary mobile or Chrome', () => {
-		const android = { desktop: false, platform: 'android', obsidian: '1.15.1', electron: '', android: '16', webview: '158.0.8127.92' };
-		expect(approvedPreviewTarget(android)).toBe(true);
-		for (const changed of [
-			{ desktop: true }, { platform: 'ios' }, { obsidian: '1.15.2' },
-			{ android: '15' }, { webview: '158.0.8127.93' }, { webview: '' }, { electron: '39.8.3' },
-		]) expect(approvedPreviewTarget({ ...android, ...changed })).toBe(false);
-		const mobile = Platform.isMobileApp;
-		const desktop = Platform.isDesktopApp;
-		try {
-			Object.assign(Platform, { isMobileApp: true, isDesktopApp: false });
-			const view = (userAgent: string) => ({ navigator: { userAgent } }) as Window;
-			const detected = currentPreviewTarget(view('Mozilla/5.0 (Linux; Android 16; CPH2653 Build/BP2A; wv) AppleWebKit/537.36 Chrome/158.0.8127.92 Mobile Safari/537.36 obsidian/1.15.1'));
-			expect(detected).toMatchObject({ desktop: false, platform: 'android', android: '16', webview: android.webview, electron: '' });
-			expect(approvedPreviewTarget({ ...detected, obsidian: '1.15.1' })).toBe(true);
-			expect(approvedPreviewTarget({ ...currentPreviewTarget(view('Mozilla/5.0 (Linux; Android 16) Chrome/158.0.8127.92 Mobile Safari/537.36')), obsidian: '1.15.1' })).toBe(false);
-		} finally {
-			Object.assign(Platform, { isMobileApp: mobile, isDesktopApp: desktop });
+	it('bounds related field depth and nodes and rejects related getters before reading them', () => {
+		const issue = { key: 'SRC-1', fields: {} as Record<string, unknown> };
+		const related = {
+			schemaVersion: 1 as const,
+			policyRevision: 'related-read-v1' as const,
+			sources: {
+				source: { state: 'ready' as const, issues: [issue], relationsByKey: {} },
+			},
+		};
+		let deep: unknown = 1;
+		for (let i = 0; i < previewPolicy.inputDepth + 1; i++) deep = { child: deep };
+		for (const value of [deep, Array(previewPolicy.inputNodes + 1).fill(0)]) {
+			issue.fields.value = value;
+			expect(preparePreviewRun({ ...input(), related }, 'r').status).toBe('unsupported-input');
 		}
+		const getter = vi.fn(() => 'private');
+		issue.fields = Object.defineProperty({}, 'value', { enumerable: true, get: getter });
+		expect(preparePreviewRun({ ...input(), related }, 'r').status).toBe('unsupported-input');
+		expect(getter).not.toHaveBeenCalled();
 	});
+	it('transfers only an explicit related snapshot with combined input budgets', () => {
+		const related = {
+			schemaVersion: 1 as const,
+			policyRevision: 'related-read-v1' as const,
+			sources: { source: { state: 'ready' as const, issues: [], relationsByKey: {} } },
+		};
+		const result = preparePreviewRun({ ...input(), source: 'related.one("source")?.key', related }, 'r');
+		expect(result.status).toBe('prepared');
+		if (result.status === 'prepared') expect(result.request.input.related).toEqual(related);
+		expect(
+			preparePreviewRun({ ...input(), related, issue: 'x'.repeat(previewPolicy.inputBytes) }, 'r').status,
+		).toBe('unsupported-input');
+	});
+	it.each(['158.0.8127.92', '159.0.8154.58'])(
+		'identifies verified Android WebView %s, not arbitrary mobile or Chrome',
+		(webview) => {
+			const android = {
+				desktop: false,
+				platform: 'android',
+				obsidian: '1.15.1',
+				electron: '',
+				android: '16',
+				webview,
+			};
+			expect(approvedPreviewTarget(android)).toBe(true);
+			for (const changed of [
+				{ desktop: true },
+				{ platform: 'ios' },
+				{ obsidian: '1.15.2' },
+				{ android: '15' },
+				{ webview: '158.0.8127.93' },
+				{ webview: '159.0.8154.59' },
+				{ webview: '' },
+				{ electron: '39.8.3' },
+			])
+				expect(approvedPreviewTarget({ ...android, ...changed })).toBe(false);
+			const mobile = Platform.isMobileApp;
+			const desktop = Platform.isDesktopApp;
+			try {
+				Object.assign(Platform, { isMobileApp: true, isDesktopApp: false });
+				const view = (userAgent: string) => ({ navigator: { userAgent } }) as Window;
+				const detected = currentPreviewTarget(
+					view(
+						`Mozilla/5.0 (Linux; Android 16; CPH2653 Build/BP2A; wv) AppleWebKit/537.36 Chrome/${webview} Mobile Safari/537.36 obsidian/1.15.1`,
+					),
+				);
+				expect(detected).toMatchObject({
+					desktop: false,
+					platform: 'android',
+					android: '16',
+					webview: android.webview,
+					electron: '',
+				});
+				expect(approvedPreviewTarget({ ...detected, obsidian: '1.15.1' })).toBe(true);
+				expect(
+					approvedPreviewTarget({
+						...currentPreviewTarget(
+							view(`Mozilla/5.0 (Linux; Android 16) Chrome/${webview} Mobile Safari/537.36`),
+						),
+						obsidian: '1.15.1',
+					}),
+				).toBe(false);
+			} finally {
+				Object.assign(Platform, { isMobileApp: mobile, isDesktopApp: desktop });
+			}
+		},
+	);
 	it('preserves nested undefined and rejects sparse/malformed tagged arrays', () => {
 		const value = {
 			kind: 'object' as const,
@@ -164,11 +231,16 @@ describe('bounded correlated preview transport', () => {
 	it('permits only the approved target and initializes without sending any expression', async () => {
 		expect(approvedPreviewTarget(target)).toBe(true);
 		expect(approvedPreviewTarget({ ...target, obsidian: '1.15.1' })).toBe(true);
+		const current = fixture({ ...target, obsidian: '1.15.1', electron: '43.8.9' });
+		await current.ready();
+		expect(current.client.capability).toBe('available');
 		for (const stamp of [
 			{ ...target, desktop: false },
 			{ ...target, platform: 'darwin' },
 			{ ...target, obsidian: '1.10.1' },
 			{ ...target, electron: '40.0.0' },
+			{ ...target, electron: '43.8.9' },
+			{ ...target, obsidian: '1.15.1', electron: '43.8.10' },
 		]) {
 			const h = fixture(stamp);
 			expect(await h.client.check()).toBe(false);

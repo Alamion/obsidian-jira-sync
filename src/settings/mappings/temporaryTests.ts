@@ -3,9 +3,10 @@ import { EditorState } from '@codemirror/state';
 import { EditorView, drawSelection, placeholder, tooltips } from '@codemirror/view';
 import { javascript } from '@codemirror/lang-javascript';
 import { MappingPreviewClient } from './preview/client';
-import { formatPreviewValue } from './preview/protocol';
+import { formatPreviewResult } from './preview/protocol';
 import { mappingAssistanceDelayMs } from './preview/policy';
 import type { MappingDirection } from '../../tools/mappingSource';
+import type { RelatedSnapshotV1 } from '../../interfaces/relatedIssueMapping';
 
 /** Inputs are resolved by the modal so temporary tests share its sample and inputs. */
 export type TemporaryTestInputs =
@@ -13,6 +14,7 @@ export type TemporaryTestInputs =
 			readonly status: 'ready';
 			readonly apiVersion: '2' | '3';
 			readonly issue?: unknown;
+			readonly related?: RelatedSnapshotV1;
 			readonly value?: unknown;
 			readonly dataSource: Record<string, unknown>;
 			readonly sourceRevision: number;
@@ -69,8 +71,8 @@ export class TemporaryTests {
 	}
 
 	/** Inputs, the sample or the note changed: retest rows without touching sources. */
-	refresh(): void {
-		for (const row of this.rows) row.schedule();
+	refresh(direction?: MappingDirection): void {
+		for (const row of this.rows) if (!direction || row.direction === direction) row.schedule();
 	}
 
 	dispose(): void {
@@ -135,7 +137,7 @@ class TemporaryTestRow {
 					EditorView.lineWrapping,
 					placeholder(
 						direction === 'fromJira'
-							? '(issue, api_version, data_source) => …'
+							? '(issue, api_version, data_source, related) => …'
 							: '(value, api_version, data_source) => …',
 					),
 					EditorView.contentAttributes.of({ 'aria-label': t('test_expression') }),
@@ -209,6 +211,7 @@ class TemporaryTestRow {
 			issue: inputs.issue,
 			dataSource: inputs.dataSource,
 			value: inputs.value,
+			related: this.direction === 'fromJira' ? inputs.related : undefined,
 			intent: {
 				sessionId: `${this.host.sessionPrefix}:${this.id}`,
 				generation: inputs.generation,
@@ -219,10 +222,6 @@ class TemporaryTestRow {
 		if (this.disposed || token !== this.token || response.status === 'cancelled') return;
 		this.result.dataset.status = response.status;
 		this.label.setText(`${inputs.label} · ${t(this.direction === 'fromJira' ? 'from_jira' : 'to_jira')}`);
-		this.result.setText(
-			response.status === 'success' && response.output !== undefined
-				? formatPreviewValue(response.output)
-				: `${t(response.status)}${response.diagnostic ? `\n${response.diagnostic}` : ''}`,
-		);
+		this.result.setText(formatPreviewResult(response, t));
 	}
 }

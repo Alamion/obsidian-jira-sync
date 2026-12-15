@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { moveHarness } from '../kanban/moveFixtures';
 import { getPropertyOwnership } from '../../../src/kanban/moves/propertyOwnership';
+import { transform_string_to_functions_mappings } from '../../../src/tools/convertFunctionString';
 import {
 	mappingSettingsSnapshot,
 	readMappingRecords,
@@ -26,6 +27,79 @@ const row = (fieldName = 'review_field'): MappingRecord => ({
 	toJira: 'value',
 });
 describe('guarded single mapping persistence', () => {
+	it('saves/reloads/renames related metadata, retains opaque neighbours and explicitly disables only selected metadata', async () => {
+		const h = fixture();
+		const related = {
+			schemaVersion: 1,
+			sources: [
+				{ alias: 'source', selector: { kind: 'link', typeName: 'Relates', direction: 'outward' } },
+				{ alias: 'incoming', selector: { kind: 'link', typeName: 'Blocks', direction: 'inward' } },
+				{ alias: 'parent', selector: { kind: 'parent' } },
+				{ alias: 'children', selector: { kind: 'subtasks' } },
+			],
+		};
+		h.settings.fieldMapping.fieldMappingsStrings.future = {
+			fromJira: 'null',
+			toJira: 'null',
+			related: { schemaVersion: 99 },
+		};
+		await saveMappingRecord(h.plugin, mappingSettingsSnapshot(h.settings.fieldMapping), null, {
+			...row(),
+			related,
+		});
+		expect(readMappingRecords(h.plugin).find((r) => r.fieldName === 'review_field')?.related).toEqual(related);
+		expect(h.settings.fieldMapping.fieldMappings.review_field.relatedState?.state).toBe('ready');
+		await saveMappingRecord(h.plugin, mappingSettingsSnapshot(h.settings.fieldMapping), 'review_field', {
+			...row('renamed'),
+			related,
+		});
+		expect(h.settings.fieldMapping.fieldMappingsStrings.renamed.related).toEqual(related);
+		await saveMappingRecord(h.plugin, mappingSettingsSnapshot(h.settings.fieldMapping), 'renamed', row('renamed'));
+		expect(h.settings.fieldMapping.fieldMappingsStrings.renamed).not.toHaveProperty('related');
+		expect(h.settings.fieldMapping.fieldMappings.renamed).not.toHaveProperty('relatedState');
+		expect(h.settings.fieldMapping.fieldMappingsStrings.future.related).toEqual({ schemaVersion: 99 });
+	});
+	it('reloads future related records as blocked without losing authored directions or neighbour order', async () => {
+		const h = fixture();
+		const future = { ...row('future'), related: { schemaVersion: 99, sources: [{ future: true }] } };
+		h.settings.fieldMapping.fieldMappingsStrings.future = {
+			fromJira: future.fromJira,
+			toJira: future.toJira,
+			jiraFieldName: future.jiraFieldName,
+			related: future.related,
+		};
+		await saveMappingRecord(h.plugin, mappingSettingsSnapshot(h.settings.fieldMapping), null, row('next'));
+		expect(readMappingRecords(h.plugin)).toEqual([future, row('next')]);
+		const reloaded = await transform_string_to_functions_mappings(
+			h.settings.fieldMapping.fieldMappingsStrings,
+			false,
+		);
+		expect(reloaded.future.relatedState?.state).toBe('unavailable');
+		expect(() => reloaded.future.fromJira({} as never)).toThrow('invalid-config');
+		expect(h.settings.fieldMapping.fieldMappingsStrings.future).toMatchObject({
+			fromJira: future.fromJira,
+			toJira: future.toJira,
+			related: future.related,
+		});
+	});
+	it('rejects invalid multi-source edits without changing stored names, expressions or neighbours', async () => {
+		const h = fixture();
+		await saveMappingRecord(h.plugin, mappingSettingsSnapshot(h.settings.fieldMapping), null, row());
+		const before = mappingSettingsSnapshot(h.settings.fieldMapping);
+		await expect(
+			saveMappingRecord(h.plugin, before, 'review_field', {
+				...row(),
+				related: {
+					schemaVersion: 1,
+					sources: [
+						{ alias: 'duplicate', selector: { kind: 'parent' } },
+						{ alias: 'duplicate', selector: { kind: 'subtasks' } },
+					],
+				},
+			}),
+		).rejects.toThrow();
+		expect(mappingSettingsSnapshot(h.settings.fieldMapping)).toBe(before);
+	});
 	it('saves exact source without running it, preserves neighbours and unrelated settings, and reads back both directions', async () => {
 		const h = fixture();
 		await saveMappingRecord(h.plugin, mappingSettingsSnapshot(h.settings.fieldMapping), null, row('neighbour'));
@@ -85,22 +159,29 @@ describe('guarded single mapping persistence', () => {
 		expect(h.settings.fieldMapping.enableFieldValidation).toBe(false);
 	});
 	it('rechecks ownership changed inside the serialized settings callback without publishing mappings', async () => {
-		const h = fixture(), expected = mappingSettingsSnapshot(h.settings.fieldMapping);
+		const h = fixture(),
+			expected = mappingSettingsSnapshot(h.settings.fieldMapping);
 		const save = vi.mocked(h.plugin.saveSettings).getMockImplementation()!;
 		vi.spyOn(h.plugin, 'saveSettings').mockImplementation((update) =>
 			save((settings) => {
-				settings.localStageProperties = { schemaVersion: 1, properties: {
-					'note.review_field': [{ basePath: 'external.base', viewId: 'external' }],
-				} };
+				settings.localStageProperties = {
+					schemaVersion: 1,
+					properties: {
+						'note.review_field': [{ basePath: 'external.base', viewId: 'external' }],
+					},
+				};
 				return update!(settings);
 			}),
 		);
 		await expect(saveMappingRecord(h.plugin, expected, null, row())).rejects.toThrow('property-mapping-conflict');
 		expect(mappingSettingsSnapshot(h.settings.fieldMapping)).toBe(expected);
-		expect(h.settings.localStageProperties).toMatchObject({ properties: { 'note.review_field': expect.any(Array) } });
+		expect(h.settings.localStageProperties).toMatchObject({
+			properties: { 'note.review_field': expect.any(Array) },
+		});
 	});
 	it('cancels a queued editor save at the serialized callback after disposal', async () => {
-		const h = fixture(), expected = mappingSettingsSnapshot(h.settings.fieldMapping);
+		const h = fixture(),
+			expected = mappingSettingsSnapshot(h.settings.fieldMapping);
 		const save = vi.mocked(h.plugin.saveSettings).getMockImplementation()!;
 		let active = true;
 		vi.spyOn(h.plugin, 'saveSettings').mockImplementation((update) =>
@@ -109,9 +190,11 @@ describe('guarded single mapping persistence', () => {
 				return update!(settings);
 			}),
 		);
-		await expect(saveMappingRecord(h.plugin, expected, null, row(), () => {
-			if (!active) throw new Error('mapping-session-closed');
-		})).rejects.toThrow('mapping-session-closed');
+		await expect(
+			saveMappingRecord(h.plugin, expected, null, row(), () => {
+				if (!active) throw new Error('mapping-session-closed');
+			}),
+		).rejects.toThrow('mapping-session-closed');
 		expect(mappingSettingsSnapshot(h.settings.fieldMapping)).toBe(expected);
 	});
 	it('rechecks a closed editor after compilation and before commit', async () => {

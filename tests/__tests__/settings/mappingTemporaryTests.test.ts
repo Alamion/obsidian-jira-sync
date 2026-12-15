@@ -22,7 +22,7 @@ function hostElement(tag = 'div', parent?: HTMLElement): HTMLElement {
 	return element;
 }
 
-function fixture() {
+function fixture(direction: 'fromJira' | 'toJira' = 'toJira') {
 	let inputs: TemporaryTestInputs = {
 		status: 'ready',
 		apiVersion: '3',
@@ -51,7 +51,7 @@ function fixture() {
 	});
 	const panel = hostElement();
 	document.body.append(panel);
-	tests.mount(panel, 'toJira');
+	tests.mount(panel, direction);
 	panel.querySelector<HTMLButtonElement>('[data-mapping="test-add"]')!.click();
 	const result = panel.querySelector<HTMLElement>('pre')!;
 	const editor = EditorView.findFromDOM(panel.querySelector<HTMLElement>('.cm-editor')!)!;
@@ -89,6 +89,41 @@ afterEach(() => {
 });
 
 describe('temporary preview lifecycle', () => {
+	it('shares related snapshots only with From Jira and invalidates pending related rows immediately', async () => {
+		for (const direction of ['fromJira', 'toJira'] as const) {
+			const h = fixture(direction);
+			try {
+				const related = {
+					schemaVersion: 1 as const,
+					policyRevision: 'related-read-v1' as const,
+					sources: {
+						source: { state: 'ready' as const, issues: [], relationsByKey: {} },
+					},
+				};
+				h.setInputs({
+					status: 'ready',
+					apiVersion: '3',
+					dataSource: {},
+					sourceRevision: 7,
+					generation: 1,
+					label: 'ready',
+					related,
+				});
+				await vi.advanceTimersByTimeAsync(mappingAssistanceDelayMs);
+				expect(h.pending[0].request.related).toEqual(direction === 'fromJira' ? related : undefined);
+				h.client.cancel.mockClear();
+				h.tests.refresh('fromJira');
+				expect(h.client.cancel).toHaveBeenCalledTimes(direction === 'fromJira' ? 1 : 0);
+				if (direction === 'fromJira') {
+					h.pending[0].resolve({ status: 'success', output: { kind: 'string', value: 'stale' } });
+					await Promise.resolve();
+					expect(h.result.textContent).not.toContain('stale');
+				}
+			} finally {
+				h.tests.dispose();
+			}
+		}
+	});
 	it.each(['blocked', 'empty', 'changed'] as const)(
 		'invalidates immediately before debounce and rejects late success after %s input',
 		async (kind) => {

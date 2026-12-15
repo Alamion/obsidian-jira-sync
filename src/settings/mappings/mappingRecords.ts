@@ -3,12 +3,14 @@ import type { FieldMappingSettingsInterface } from '../default';
 import { getPropertyOwnership, ownershipProperty } from '../../kanban/moves/propertyOwnership';
 import { jiraFunctionToString, mappingFunctionIdentity, safeStringToFunction } from '../../tools/convertFunctionString';
 import { validateMappingSyntax } from '../../tools/mappingSource';
+import { relatedConfigState } from '../../tools/relatedMappingConfig';
 
 export interface MappingRecord {
 	fieldName: string;
 	jiraFieldName: string;
 	fromJira: string;
 	toJira: string;
+	related?: unknown;
 }
 
 function replaceEntry<T>(
@@ -36,6 +38,7 @@ export function mappingSettingsSnapshot(settings: FieldMappingSettingsInterface)
 			row.jiraFieldName,
 			mappingFunctionIdentity(row.fromJira),
 			mappingFunctionIdentity(row.toJira),
+			...(row.relatedState ? [row.relatedState] : []),
 		]),
 	]);
 }
@@ -47,6 +50,11 @@ export function readMappingRecords(plugin: JiraPlugin): MappingRecord[] {
 		jiraFieldName: strings[fieldName]?.jiraFieldName ?? runtime[fieldName]?.jiraFieldName ?? '',
 		fromJira: strings[fieldName]?.fromJira ?? jiraFunctionToString(runtime[fieldName].fromJira, true),
 		toJira: strings[fieldName]?.toJira ?? jiraFunctionToString(runtime[fieldName].toJira),
+		...(Object.prototype.hasOwnProperty.call(strings[fieldName] ?? {}, 'related')
+			? { related: strings[fieldName].related }
+			: runtime[fieldName]?.relatedState?.state === 'ready'
+				? { related: runtime[fieldName].relatedState.config }
+				: {}),
 	}));
 }
 
@@ -74,6 +82,7 @@ export async function saveMappingRecord(
 	)
 		throw new Error('mapping-settings-conflict');
 	if (record) {
+		if (relatedConfigState(record.related).state === 'unavailable') throw new Error('mapping-invalid-related');
 		if (!record.fieldName.trim() || record.fieldName !== record.fieldName.trim())
 			throw new Error('mapping-invalid-name');
 		ownershipProperty(`note.${record.fieldName}`);
@@ -94,7 +103,8 @@ export async function saveMappingRecord(
 		delete functions[originalName];
 	}
 	if (record) {
-		const fromJira = await safeStringToFunction(record.fromJira, 'fromJira', false);
+		const state = relatedConfigState(record.related);
+		const fromJira = await safeStringToFunction(record.fromJira, 'fromJira', false, state.state === 'ready');
 		const toJira = await safeStringToFunction(record.toJira, 'toJira', false);
 		if (!fromJira || !toJira) throw new Error('mapping-invalid-source');
 		rows = replaceEntry(rows, originalName, record.fieldName, {
@@ -102,13 +112,17 @@ export async function saveMappingRecord(
 			fromJira: record.fromJira,
 			toJira: record.toJira,
 			jiraFieldName: record.jiraFieldName,
+			...(state.state === 'ready' ? { related: record.related } : {}),
 		});
+		if (state.state === 'legacy') delete rows[record.fieldName].related;
 		functions = replaceEntry(functions, originalName, record.fieldName, {
 			...(originalName === null ? {} : current.fieldMappings[originalName]),
 			fromJira,
 			toJira,
 			jiraFieldName: record.jiraFieldName || undefined,
+			...(state.state === 'ready' ? { relatedState: state } : {}),
 		});
+		if (state.state === 'legacy') delete functions[record.fieldName].relatedState;
 	}
 	assertCurrent();
 	await getPropertyOwnership(plugin).applyMappings(

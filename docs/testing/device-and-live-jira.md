@@ -1,8 +1,9 @@
 # Проверки Android и реальных Jira
 
-Этот документ описывает подготовку и передачу проверки. Генерация хранилища сама по себе не подтверждает работу на физическом устройстве и не запускает запросы в Jira. Исторический desktop-прогон Jira v2/v3 сохранён в [отчёте](../../specs/001-kanban-board/history/research/kanban-live-jira-20261111.txt). Для нового прогона область задач и credentials задаются отдельно, как описано ниже.
-
-Исторический [прогон custom fields](../../specs/001-kanban-board/history/research/kanban-live-customfields-20261111.txt) хранит прежние issue/field IDs и результаты. Они не являются разрешением повторно использовать задачи: для каждого нового live-прогона согласуйте точный scope.
+Генерация хранилища не запускает запросы в Jira и не заменяет проверку на
+физическом устройстве. Для каждого прогона с реальной Jira отдельно согласуйте
+сервер, аккаунт, задачи, поля и разрешённые действия. Для проверки редактора
+используйте [мобильный сценарий маппингов](mapping-mobile.md).
 
 ## Отдельное мобильное хранилище
 
@@ -10,8 +11,8 @@
 
 ```bash
 node tests/e2e/prepare-device-vault.mjs \
-  --plugin-dir /tmp/obsidian-board-e2e.J8HW9W/vault/.obsidian/plugins/jira-sync \
-  --output /tmp/jira-mobile-smoke-vault
+  --plugin-dir "${PLUGIN_DIR:?}" \
+  --output "${DEVICE_VAULT_DIR:?}"
 ```
 
 Путь output должен быть новым; существующее хранилище даже с пустой папкой не перезаписывается. Перед копированием можно сохранить `device-smoke-manifest.json`: в нём версия плагина, список файлов и SHA-256. Собственный хэш manifest в список не включён. От bundle копируются только `main.js`, `manifest.json`, `styles.css`. Его `data.json`, sourcemaps, локальные токены и другие файлы не переносятся; новый `data.json` создаётся с пустыми credentials и вымышленными адресами `.invalid`. Bundle с другим ID или `isDesktopOnly: true` отклоняется.
@@ -46,14 +47,17 @@ adb -s SERIAL forward --remove tcp:9229
 
 ```bash
 node tests/e2e/cdp-device-smoke.mjs \
-  --port ACTUAL_PORT \
-  --vault-name Jira-Kanban-Smoke-20261111 \
-  --manifest /tmp/jira-kanban-device-vault-20261111/device-smoke-manifest.json \
-  --report /tmp/jira-android-smoke-20261111/report.json \
-  --shot /tmp/jira-android-smoke-20261111/screen.png
+  --port "${CDP_PORT:?}" \
+  --vault-name "${DEVICE_VAULT_DIR##*/}" \
+  --manifest "${DEVICE_VAULT_DIR:?}/device-smoke-manifest.json" \
+  --report "${REPORT_DIR:?}/report.json" \
+  --shot "${REPORT_DIR:?}/screen.png"
 ```
 
-`ACTUAL_PORT` — порт собственного forwarding, а не чужого DevTools target. Клиент выбирает точный Android URL `http://localhost/`; desktop-клиент по умолчанию продолжает искать `index.html`. До действий проверяются имя vault и полный fixture manifest, затем SHA-256 установленного `main.js`. Глобальный Node/Electron `require` на mobile не используется.
+`CDP_PORT` — порт собственного перенаправления, `REPORT_DIR` — отдельная папка отчёта.
+Укажите `DEVICE_VAULT_DIR` без завершающего слеша и сохраните имя папки на телефоне.
+Клиент выбирает точный Android URL `http://localhost/`. До действий проверяются имя
+хранилища и манифест набора, затем SHA-256 установленного `main.js`.
 
 Сценарий проверяет Flat/Nested, принадлежность ребёнка правильному родителю, его собственный статус, сироту/пустой статус, disabled mutation controls с локализованным объяснением, ссылки, DOM-активацию ребёнка и восстановление после reload. Заметки сравниваются byte-for-byte. `.base` сравниваются по всем распарсенным значениям: Obsidian Mobile может пересохранить JSON-подмножество в YAML без изменения конфигурации. Ничего в этих проверках не разрешает менять source или `jiraKanban`.
 

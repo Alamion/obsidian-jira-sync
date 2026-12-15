@@ -2,6 +2,8 @@ import { apiVersion, Platform } from 'obsidian';
 import { previewPolicy } from './policy';
 import { previewWorkerSource } from './embedded';
 import { preparePreviewRun } from './prepare';
+import { validRelatedTrace, relatedFailureCodes } from '../../../tools/relatedMappingContext';
+import type { RelatedFailureCode } from '../../../interfaces/relatedIssueMapping';
 import {
 	validTaggedValue,
 	type PreviewRequest,
@@ -30,14 +32,14 @@ export interface PreviewWorkerBinding {
 export function approvedPreviewTarget(target: PreviewTarget): boolean {
 	return (
 		(target.desktop &&
-		target.platform === 'linux' &&
-		['1.12.7', '1.15.1'].includes(target.obsidian) &&
-		target.electron === '39.8.3') ||
+			target.platform === 'linux' &&
+			((['1.12.7', '1.15.1'].includes(target.obsidian) && target.electron === '39.8.3') ||
+				(target.obsidian === '1.15.1' && target.electron === '43.8.9'))) ||
 		(!target.desktop &&
 			target.platform === 'android' &&
 			target.obsidian === '1.15.1' &&
 			target.android === '16' &&
-			target.webview === '158.0.8127.92' &&
+			(target.webview === '158.0.8127.92' || target.webview === '159.0.8154.58') &&
 			target.electron === '')
 	);
 }
@@ -166,6 +168,7 @@ export class MappingPreviewClient {
 					const statuses: PreviewStatus[] = [
 						'success',
 						'expression-error',
+						'related-error',
 						'timeout',
 						'memory-limit',
 						'output-limit',
@@ -177,6 +180,11 @@ export class MappingPreviewClient {
 					if (
 						!statuses.includes(frame.status as PreviewStatus) ||
 						(frame.status === 'success' && !validTaggedValue(frame.output)) ||
+						(frame.trace !== undefined && !validRelatedTrace(frame.trace)) ||
+						(frame.status === 'related-error' &&
+							(!relatedFailureCodes.includes(frame.relatedFailure as RelatedFailureCode) ||
+								!validRelatedTrace(frame.trace) ||
+								frame.trace.failure !== frame.relatedFailure)) ||
 						(frame.diagnostic !== undefined &&
 							(typeof frame.diagnostic !== 'string' || frame.diagnostic.length > 500))
 					) {
@@ -188,6 +196,10 @@ export class MappingPreviewClient {
 						intent: request.intent,
 						...(frame.status === 'success' ? { output: frame.output as PreviewResult['output'] } : {}),
 						diagnostic: typeof frame.diagnostic === 'string' ? frame.diagnostic : undefined,
+						...(validRelatedTrace(frame.trace) ? { trace: frame.trace } : {}),
+						...(frame.status === 'related-error'
+							? { relatedFailure: frame.relatedFailure as RelatedFailureCode }
+							: {}),
 						elapsedMs:
 							typeof frame.elapsedMs === 'number' && Number.isFinite(frame.elapsedMs)
 								? frame.elapsedMs

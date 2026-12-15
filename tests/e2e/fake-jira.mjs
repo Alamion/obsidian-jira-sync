@@ -47,6 +47,8 @@ const FAULTS = new Set([
 	'reject-write',
 	'rate-limit-read',
 	'forbid-read',
+	'missing-read',
+	'slow-read',
 	'rate-limit-session',
 	'rate-limit-search',
 	'slow-search',
@@ -257,7 +259,7 @@ export async function startFakeJira({
 			return reply(response, 404, { error: 'Unknown control endpoint' });
 		}
 		const match =
-			/^(\/jira-[ab])\/rest\/(?:api\/([23])\/(myself|search(?:\/jql|\/approximate-count)?|workflowscheme\/project|workflow\/search|user\/(?:assignable\/search|search)|project(?:\/search|\/\d+\/statuses)?|issue\/createmeta\/\d+\/issuetypes(?:\/\d+)?|issue|issue\/([A-Z][A-Z0-9_]*-\d+)(?:\/(transitions|editmeta))?)|auth\/1\/(session))$/.exec(
+			/^(\/jira-[ab])\/rest\/(?:api\/([23])\/(myself|search(?:\/jql|\/approximate-count)?|workflowscheme\/project|workflow\/search|user\/(?:assignable\/search|search)|project(?:\/search|\/\d+\/statuses)?|issue\/createmeta\/(?:\d+|CREATE)\/issuetypes(?:\/\d+)?|issue|issue\/([A-Z][A-Z0-9_]*-\d+)(?:\/(transitions|editmeta))?)|auth\/1\/(session))$/.exec(
 				url.pathname,
 			);
 		if (!match) {
@@ -467,6 +469,10 @@ export async function startFakeJira({
 		}
 		if (method === 'GET' && resource === 'project/100/statuses')
 			return reply(response, 200, [{ id: '200', name: 'Task', statuses }]);
+		if (method === 'GET' && resource === 'issue/createmeta/CREATE/issuetypes') {
+			const types = [{ id: '200', name: 'Task' }];
+			return reply(response, 200, version === '3' ? { issueTypes: types } : { values: types });
+		}
 		if (method === 'GET' && resource === 'issue/createmeta/100/issuetypes')
 			return reply(response, 200, {
 				startAt: 0,
@@ -497,10 +503,10 @@ export async function startFakeJira({
 			return reply(response, 200, { startAt, total: all.length, values });
 		}
 		if (resource === 'issue' && method === 'POST') {
+			const ordinary = body.fields?.project?.key === 'CREATE' && body.fields?.issuetype?.name === 'Task';
 			if (
 				!body.fields?.summary ||
-				body.fields.project?.id !== '100' ||
-				body.fields.issuetype?.id !== '200' ||
+				(!ordinary && (body.fields.project?.id !== '100' || body.fields.issuetype?.id !== '200')) ||
 				body.fields.status !== undefined ||
 				body.fields.reporter !== undefined
 			)
@@ -513,6 +519,13 @@ export async function startFakeJira({
 					key,
 					fields: {
 						...structuredClone(body.fields),
+						...(ordinary
+							? {
+									issuelinks: [
+										{ type: { id: '100', name: 'Relates' }, outwardIssue: { key: 'ANA-201' } },
+									],
+								}
+							: {}),
 						reporter: structuredClone(connection.user),
 						project: { id: '100' },
 						issuetype: { id: '200', name: 'Task' },
@@ -549,10 +562,15 @@ export async function startFakeJira({
 					fields: {},
 				}));
 		if (method === 'GET') {
-			const readFault = !subresource && take(connection, issueKey, ['rate-limit-read', 'forbid-read']);
+			const readFault =
+				!subresource &&
+				take(connection, issueKey, ['rate-limit-read', 'forbid-read', 'missing-read', 'slow-read']);
 			if (readFault === 'rate-limit-read')
 				return reply(response, 429, { errorMessages: ['Fixture read paused'] }, { 'Retry-After': '1200' });
 			if (readFault === 'forbid-read') return reply(response, 403, { errorMessages: ['Fixture read forbidden'] });
+			if (readFault === 'missing-read')
+				return reply(response, 404, { errorMessages: ['Fixture issue unavailable'] });
+			if (readFault === 'slow-read') await new Promise((resolve) => setTimeout(resolve, 21000));
 			if (subresource === 'transitions') return reply(response, 200, { transitions: offers });
 			if (subresource === 'editmeta')
 				return reply(response, 200, { fields: issue.editFields ?? editFields(connection) });
