@@ -85,7 +85,8 @@ Toolbar Refresh
    even on Cancel/restart; verified Base rename preserves them.
 2. `src/kanban/statusRefresh.ts` refreshes existing notes independently of JQL.
    Changed-only preparation can avoid unnecessary full GETs using compatible
-   remote/local baseline evidence; explicit full refresh remains available.
+   remote/local baseline evidence. Active related properties always require
+   rereading dependencies; see [refresh rules](kanban.md).
 3. `src/kanban/JqlAdditionEditor.ts` provides opt-in explicit connection/query rows,
    saved presets and scoped `src/settings/components/JQLPreview.ts`. Do not change
    the global account to preview/import a row.

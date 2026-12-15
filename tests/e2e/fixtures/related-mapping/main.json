@@ -1,0 +1,12 @@
+{
+	"key": "WORK-100",
+	"fields": {
+		"summary": "Multi-source mapping example",
+		"parent": { "key": "WORK-10" },
+		"subtasks": [{ "key": "WORK-101" }, { "key": "WORK-102" }],
+		"issuelinks": [
+			{ "type": { "id": "100", "name": "Relates" }, "outwardIssue": { "key": "WORK-200" } },
+			{ "type": { "id": "101", "name": "Blocks" }, "inwardIssue": { "key": "WORK-300" } }
+		]
+	}
+}

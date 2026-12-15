@@ -143,18 +143,33 @@ export async function runGuest(request: {
 			const api_version = input.api_version || "3";
 			const context = Object.assign({}, __helpers, {JSON,Math,Date,String,Number,Boolean,Array,Object});
 			const params = ${JSON.stringify(direction === 'toJira' ? ['value', 'api_version', 'data_source'] : ['issue', 'api_version', 'data_source'])};
+			const evaluation = ${direction === 'fromJira' ? 'input.related ? __helpers.createRelatedEvaluation(input.related) : undefined' : 'undefined'};
+			if (evaluation) params.push("related");
 			const result = __bodyMode
 				? Function(...params, "context", "with(context) { " + __source + " }")
 				: eval("(" + __source + "\\n)");
-			const output = typeof result === "function"
-				? result.call(context, ${direction === 'toJira' ? 'value, api_version, data_source' : 'issue, api_version, data_source'}${request.normalizedSource === undefined ? '' : ', context'})
-				: result;
-			return serialize(output);
+			const args = [${direction === 'toJira' ? 'value, api_version, data_source' : 'issue, api_version, data_source'}];
+			if (evaluation) args.push(evaluation.context);
+			${request.normalizedSource === undefined ? '' : 'args.push(context);'}
+			try {
+				const output = typeof result === "function" ? result.apply(context, args) : result;
+				if (evaluation) evaluation.assertComplete();
+				return JSON.stringify({output: JSON.parse(serialize(output)), trace: evaluation?.trace()});
+			} catch (error) {
+				const trace = evaluation?.trace();
+				if (trace?.failure) return JSON.stringify({relatedFailure: trace.failure, trace});
+				throw error;
+			}
 		})()`);
 		try {
 			const text = vm.getString(value);
 			if (encoder.encode(text).length > policy.outputBytes) return { status: 'output-limit' };
-			return { status: 'success', output: JSON.parse(text), elapsedMs: performance.now() - started };
+			const result = JSON.parse(text);
+			return {
+				status: result.relatedFailure ? 'related-error' : 'success',
+				...result,
+				elapsedMs: performance.now() - started,
+			};
 		} finally {
 			value.dispose();
 		}

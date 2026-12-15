@@ -20,6 +20,7 @@ import {
 	mappingCompletionIndex,
 	mappingCompletionMatches,
 	mergeMappingCompletionIndexes as mergeIndexes,
+	relatedCompletionIndex,
 	type MappingCompletionIndex,
 } from './completions';
 import { MappingTestInputs } from './MappingTestInputs';
@@ -32,12 +33,19 @@ import {
 	browserPreviewBinding,
 	currentPreviewTarget,
 } from './preview/client';
-import { formatPreviewValue } from './preview/protocol';
+import { formatPreviewResult } from './preview/protocol';
 import { mappingSettingsSnapshot, saveMappingRecord, type MappingRecord } from './mappingRecords';
 import { mappingAssistanceDelayMs, previewPolicy } from './preview/policy';
 import type { MappingDirection } from '../../tools/mappingSource';
 import type { BuiltinMappingDraft } from './builtinCatalog';
 import { BuiltinCatalogModal } from './BuiltinCatalogModal';
+import { RelatedSourcesEditor } from './RelatedSourcesEditor';
+import { RelatedSampleController } from './relatedSampleController';
+import { relatedConfigState } from '../../tools/relatedMappingConfig';
+import type { RelatedSnapshotV1 } from '../../interfaces/relatedIssueMapping';
+import { validRelatedSnapshot } from '../../tools/relatedMappingContext';
+import { relatedInspectionValue, relatedSnapshotMatches } from './relatedInspection';
+import { copyMappingInput } from '../../tools/mappingInput';
 
 const t = useTranslations('settings.authoring').t;
 interface EditorCell {
@@ -69,7 +77,6 @@ export class MappingAuthoringModal extends Modal {
 	private confirmation?: ConfirmModal;
 	private catalog?: BuiltinCatalogModal;
 	private signature = '';
-	private jsonRevision = -1;
 	private manualIssueRevision = 0;
 	private issueMode: 'jira' | 'json' = 'jira';
 	private issueJsonText = '';
@@ -87,6 +94,17 @@ export class MappingAuthoringModal extends Modal {
 	private problem!: HTMLElement;
 	private saveButton!: ButtonComponent;
 	private timerWindow: Window = window;
+	private relatedSamples!: RelatedSampleController;
+	private relatedJson = '';
+	private relatedStatus?: HTMLElement;
+	private relatedEditor!: RelatedSourcesEditor;
+	private relatedManualSetting?: Setting;
+	private relatedFetchButton?: ButtonComponent;
+	private relatedRevision = 0;
+	private inspectionSelection = 'main';
+	private inspectionText = '';
+	private inspectionInput?: HTMLSelectElement;
+	private manualRelatedCache?: { text: string; config: string; value?: RelatedSnapshotV1 };
 
 	constructor(
 		private plugin: JiraPlugin,
@@ -96,7 +114,7 @@ export class MappingAuthoringModal extends Modal {
 		seed?: BuiltinMappingDraft,
 	) {
 		super(plugin.app);
-		this.originalName = seed ? seed.originalName : record?.fieldName ?? null;
+		this.originalName = seed ? seed.originalName : (record?.fieldName ?? null);
 		this.record = seed
 			? { ...seed.record }
 			: record
@@ -168,6 +186,72 @@ export class MappingAuthoringModal extends Modal {
 			panels.set(direction, this.createEditor(grid, direction));
 		const fromPanel = panels.get('fromJira')!,
 			toPanel = panels.get('toJira')!;
+		this.relatedSamples = new RelatedSampleController(this.plugin, this.samples, () => this.record.related);
+		this.owner.register(() => this.relatedSamples.dispose());
+		const relatedDetails = fromPanel.createEl('details', { cls: 'mapping-authoring-spoiler' });
+		relatedDetails.dataset.mapping = 'related-details';
+		relatedDetails.createEl('summary', { text: t('related_sources') });
+		this.relatedEditor = new RelatedSourcesEditor(
+			relatedDetails.createDiv('mapping-authoring-context'),
+			this.record,
+			t,
+			() => {
+				if (this.problem?.dataset.related === 'true') {
+					this.problem.setText('');
+					delete this.problem.dataset.related;
+				}
+				this.relatedSamples.invalidate();
+				this.relatedRevision++;
+				this.relatedStatus?.setText(this.record.related === undefined ? '' : t('related_fetch_required'));
+				this.queue('fromJira');
+				this.renderSample();
+			},
+			() => {
+				const value = this.currentIssue();
+				return value.status === 'ready' ? value.issue : undefined;
+			},
+		);
+		new Setting(relatedDetails).addButton((button) => {
+			this.relatedFetchButton = button;
+			button.setButtonText(t('related_fetch')).onClick(async () => {
+				if (this.saving || this.disposed || this.issueMode !== 'jira') return;
+				button.setDisabled(true);
+				if (this.relatedStatus) this.relatedStatus.setText(t('loading'));
+				const fetching = this.relatedSamples.fetch();
+				this.relatedRevision++;
+				this.queue('fromJira');
+				this.renderInspection();
+				const published = await fetching;
+				if (this.disposed) return;
+				if (!published) {
+					this.renderSample();
+					return;
+				}
+				button.setDisabled(false);
+				this.relatedStatus?.setText(
+					t(this.relatedSamples.status === 'ready' ? 'related_ready' : 'related_failed'),
+				);
+				this.relatedRevision++;
+				this.queue('fromJira');
+				this.renderSample();
+			});
+			button.buttonEl.dataset.mapping = 'related-fetch';
+		});
+		this.relatedStatus = relatedDetails.createEl('p', { cls: 'setting-item-description' });
+		this.relatedStatus.setAttribute('role', 'status');
+		this.relatedManualSetting = new Setting(relatedDetails.createDiv('mapping-authoring-inputs'))
+			.setName(t('related_manual'))
+			.setDesc(t('related_manual_hint'))
+			.addTextArea((text) => {
+				text.setValue(this.relatedJson).onChange((value) => {
+					this.relatedJson = value;
+					this.relatedRevision++;
+					this.renderSample();
+					this.queue('fromJira');
+				});
+				text.inputEl.dataset.mapping = 'related-json';
+				text.inputEl.setAttribute('aria-label', t('related_manual'));
+			});
 
 		this.inputs = new MappingTestInputs({
 			app: this.plugin.app,
@@ -199,6 +283,7 @@ export class MappingAuthoringModal extends Modal {
 				.setValue(this.issueMode)
 				.onChange((value) => {
 					this.issueMode = value === 'json' ? 'json' : 'jira';
+					this.relatedSamples.invalidate();
 					this.renderIssueMode();
 					this.renderSample();
 					this.queue('fromJira');
@@ -265,6 +350,18 @@ export class MappingAuthoringModal extends Modal {
 
 		const issueDetails = fromPanel.createEl('details', { cls: 'mapping-authoring-spoiler' });
 		issueDetails.createEl('summary', { text: t('issue_data') });
+		new Setting(issueDetails).setName(t('related_inspect')).addDropdown((dropdown) => {
+			this.inspectionInput = dropdown.selectEl;
+			dropdown
+				.addOption('main', t('related_main'))
+				.setValue('main')
+				.onChange((value) => {
+					this.inspectionSelection = value;
+					this.renderInspection();
+				});
+			dropdown.selectEl.dataset.mapping = 'data-selector';
+			dropdown.selectEl.setAttribute('aria-label', t('related_inspect'));
+		});
 		this.json = new JsonInspector(issueDetails.createDiv('jira-raw-issue-container'), this.app);
 		this.owner.register(() => this.json.destroy());
 
@@ -289,6 +386,7 @@ export class MappingAuthoringModal extends Modal {
 		this.owner.register(() => this.tests.dispose());
 		this.tests.mount(fromPanel, 'fromJira');
 		this.tests.mount(toPanel, 'toJira');
+		fromPanel.appendChild(relatedDetails);
 		this.problem = footer.createEl('p', { cls: 'mapping-authoring-problem' });
 		this.problem.setAttribute('role', 'alert');
 		new Setting(footer)
@@ -331,8 +429,12 @@ export class MappingAuthoringModal extends Modal {
 						approvedPreviewTarget(target)
 							? t('engine_unavailable')
 							: target.platform === 'android'
-							? t('android_unavailable', { version: target.obsidian, android: target.android || '?', webview: target.webview || '?' })
-							: t('host_unavailable', { version: target.obsidian, electron: target.electron || '?' }),
+								? t('android_unavailable', {
+										version: target.obsidian,
+										android: target.android || '?',
+										webview: target.webview || '?',
+									})
+								: t('host_unavailable', { version: target.obsidian, electron: target.electron || '?' }),
 					);
 				} else this.queue(direction);
 			});
@@ -378,7 +480,7 @@ export class MappingAuthoringModal extends Modal {
 					}),
 					placeholder(
 						direction === 'fromJira'
-							? '(issue, api_version, data_source) => …'
+							? '(issue, api_version, data_source, related) => …'
 							: '(value, api_version, data_source) => …',
 					),
 					this.editable.of(EditorView.editable.of(true)),
@@ -394,6 +496,11 @@ export class MappingAuthoringModal extends Modal {
 							(context) => {
 								if (this.disposed) return null;
 								const prefix =
+									(direction === 'fromJira'
+										? context.matchBefore(
+												/related(?:\.(?:all|one)\((?:"[^"]*"|'[^']*')?\))?[\w$.[\]"' -]*/,
+											)
+										: null) ??
 									context.matchBefore(/(?:issue|value|data_source|api_version)[\w$.[\]"' -]*/) ??
 									context.matchBefore(/[\w$]+/);
 								if (!prefix) return null;
@@ -403,7 +510,7 @@ export class MappingAuthoringModal extends Modal {
 								const root = direction === 'fromJira' ? 'issue' : 'value';
 								const key =
 									direction === 'fromJira'
-										? `${sampleState.generation}:${this.issueMode}:${this.manualIssueRevision}:${ready}:${this.inputs.dataSourceToken}`
+										? `${sampleState.generation}:${sampleState.sample?.sourceRevision}:${this.issueMode}:${this.manualIssueRevision}:${ready}:${this.inputs.dataSourceToken}:${this.relatedRevision}:${JSON.stringify(this.record.related)}`
 										: `${this.inputs.valueToken}:${this.inputs.dataSourceToken}:${this.issueMode}:${this.manualIssueRevision}`;
 								if (key !== indexKey) {
 									const started = view.performance.now();
@@ -411,6 +518,7 @@ export class MappingAuthoringModal extends Modal {
 									const resolved = direction === 'toJira' ? this.inputs.toJiraValue() : undefined;
 									const value = resolved?.status === 'ready' ? resolved.value : undefined;
 									const source = this.inputs.dataSource;
+									const metadata = relatedConfigState(this.record.related);
 									const sourceIndex =
 										source.status === 'ready'
 											? mappingCompletionIndex(source.value, 'data_source')
@@ -423,6 +531,12 @@ export class MappingAuthoringModal extends Modal {
 														root,
 													),
 													sourceIndex,
+													relatedCompletionIndex(
+														this.currentRelated(),
+														metadata.state === 'ready'
+															? metadata.config.sources.map((source) => source.alias)
+															: [],
+													),
 												)
 											: mergeIndexes(mappingCompletionIndex(value, root), sourceIndex);
 									index.options.unshift({
@@ -445,7 +559,11 @@ export class MappingAuthoringModal extends Modal {
 									);
 									shell.dataset.indexBuildMs = String(view.performance.now() - started);
 								}
-								completionHint.setText(index.partial ? t('completion_partial', { sources: index.partialRoots.join(', ') }) : '');
+								completionHint.setText(
+									index.partial
+										? t('completion_partial', { sources: index.partialRoots.join(', ') })
+										: '',
+								);
 								completionHint.hidden = !index.partial;
 								return {
 									from: prefix.from,
@@ -477,11 +595,19 @@ export class MappingAuthoringModal extends Modal {
 						]),
 					),
 					EditorView.updateListener.of((update) => {
-						if (pointerCompletion && update.transactions.some((transaction) => transaction.annotation(pickedCompletion))) {
+						if (
+							pointerCompletion &&
+							update.transactions.some((transaction) => transaction.annotation(pickedCompletion))
+						) {
 							pointerCompletion = false;
 							view.clearTimeout(pointerReset);
 							view.queueMicrotask(() => {
-								if (!this.disposed && !this.saving && this.cells.get(direction)?.editor === editor && editor.hasFocus)
+								if (
+									!this.disposed &&
+									!this.saving &&
+									this.cells.get(direction)?.editor === editor &&
+									editor.hasFocus
+								)
 									startCompletion(editor);
 							});
 						}
@@ -493,16 +619,23 @@ export class MappingAuthoringModal extends Modal {
 				],
 			}),
 		});
-		this.owner.registerDomEvent(this.modalEl, 'mousedown', (event) => {
-			if (!Platform.isMobileApp) return;
-			pointerCompletion = false;
-			view.clearTimeout(pointerReset);
-			const target = event.target as Element | null;
-			const option = target?.closest('.cm-tooltip-autocomplete [role="option"]');
-			if (!option || option.parentElement?.id !== editor.contentDOM.getAttribute('aria-controls')) return;
-			pointerCompletion = true;
-			pointerReset = view.setTimeout(() => { pointerCompletion = false; }, 0);
-		}, { capture: true });
+		this.owner.registerDomEvent(
+			this.modalEl,
+			'mousedown',
+			(event) => {
+				if (!Platform.isMobileApp) return;
+				pointerCompletion = false;
+				view.clearTimeout(pointerReset);
+				const target = event.target as Element | null;
+				const option = target?.closest('.cm-tooltip-autocomplete [role="option"]');
+				if (!option || option.parentElement?.id !== editor.contentDOM.getAttribute('aria-controls')) return;
+				pointerCompletion = true;
+				pointerReset = view.setTimeout(() => {
+					pointerCompletion = false;
+				}, 0);
+			},
+			{ capture: true },
+		);
 		let focusFrame: number | undefined;
 		let revealAfterScroll = true;
 		const revealFocusedEditor = (): void => {
@@ -515,7 +648,8 @@ export class MappingAuthoringModal extends Modal {
 					if (this.disposed || !editor.hasFocus) return;
 					const list = panel.closest<HTMLElement>('.jira-kanban-inspector-list');
 					const heading = panel.querySelector('h3');
-					if (list && heading) list.scrollTop += heading.getBoundingClientRect().top - list.getBoundingClientRect().top - 1;
+					if (list && heading)
+						list.scrollTop += heading.getBoundingClientRect().top - list.getBoundingClientRect().top - 1;
 				});
 			});
 		};
@@ -524,11 +658,17 @@ export class MappingAuthoringModal extends Modal {
 		if (scrollList) {
 			// Android's animated focus scroll may finish after CM's measurement frame.
 			this.owner.registerDomEvent(scrollList, 'scrollend', () => {
-				if (revealAfterScroll && (panel.querySelector('h3')?.getBoundingClientRect().top ?? Infinity) < scrollList.getBoundingClientRect().top)
+				if (
+					revealAfterScroll &&
+					(panel.querySelector('h3')?.getBoundingClientRect().top ?? Infinity) <
+						scrollList.getBoundingClientRect().top
+				)
 					revealFocusedEditor();
 			});
 			// Never pull a deliberate touch scroll back to the focused source.
-			this.owner.registerDomEvent(scrollList, 'pointerdown', () => { revealAfterScroll = false; });
+			this.owner.registerDomEvent(scrollList, 'pointerdown', () => {
+				revealAfterScroll = false;
+			});
 		}
 		this.owner.registerDomEvent(view, 'resize', revealFocusedEditor);
 		// Earlier previews can resize above the focused direction after initial focus.
@@ -543,7 +683,16 @@ export class MappingAuthoringModal extends Modal {
 			viewport.addEventListener('resize', revealFocusedEditor);
 			this.owner.register(() => viewport.removeEventListener('resize', revealFocusedEditor));
 		}
-		this.cells.set(direction, { editor, client, result, label, completionHint, revision: 0, token: 0, tested: false });
+		this.cells.set(direction, {
+			editor,
+			client,
+			result,
+			label,
+			completionHint,
+			revision: 0,
+			token: 0,
+			tested: false,
+		});
 		this.owner.register(() => {
 			view.clearTimeout(pointerReset);
 			view.cancelAnimationFrame(focusFrame ?? 0);
@@ -561,8 +710,81 @@ export class MappingAuthoringModal extends Modal {
 		hint.setText('');
 	}
 
+	private currentRelated(): RelatedSnapshotV1 | undefined {
+		const metadata = relatedConfigState(this.record.related);
+		if (metadata.state !== 'ready') return undefined;
+		if (this.issueMode === 'jira') return this.relatedSamples?.snapshot;
+		if (
+			this.manualRelatedCache?.text === this.relatedJson &&
+			this.manualRelatedCache.config === metadata.canonicalSignature
+		)
+			return this.manualRelatedCache.value;
+		this.manualRelatedCache = { text: this.relatedJson, config: metadata.canonicalSignature };
+		try {
+			if (this.relatedJson.length > previewPolicy.inputBytes) return undefined;
+			const parsed = copyMappingInput(JSON.parse(this.relatedJson), previewPolicy);
+			if (
+				validRelatedSnapshot(parsed) &&
+				relatedSnapshotMatches(
+					parsed,
+					metadata.config.sources.map((source) => source.alias),
+				)
+			)
+				this.manualRelatedCache.value = parsed;
+			return this.manualRelatedCache.value;
+		} catch {
+			return undefined;
+		}
+	}
+
+	/** One existing inspector and explicit selection, including unavailable/stale selections. */
+	private renderInspection(): void {
+		if (!this.json || !this.inspectionInput) return;
+		const issue = this.currentIssue();
+		const snapshot = this.currentRelated();
+		const metadata = relatedConfigState(this.record.related);
+		const choices: Array<[string, string]> = [['main', t('related_main')]];
+		if (metadata.state === 'ready') {
+			choices.push(['related', t('related_snapshot')]);
+			for (const source of metadata.config.sources) {
+				const value = snapshot?.sources[source.alias];
+				const status = !value
+					? t(this.issueMode === 'json' ? 'related_manual_invalid' : 'related_fetch_required')
+					: value.state === 'failed'
+						? t('related_failed')
+						: `${t('ready')} (${value.issues.length})`;
+				choices.push([`source:${source.alias}`, `${source.alias} — ${status}`]);
+			}
+		}
+		if (!choices.some(([key]) => key === this.inspectionSelection))
+			choices.push([this.inspectionSelection, t('related_inspect_missing')]);
+		const signature = JSON.stringify(choices);
+		if (this.inspectionInput.dataset.choices !== signature) {
+			this.inspectionInput.replaceChildren(
+				...choices.map(([value, label]) => {
+					const option = this.inspectionInput!.ownerDocument.createElement('option');
+					option.value = value;
+					option.textContent = label;
+					return option;
+				}),
+			);
+			this.inspectionInput.dataset.choices = signature;
+		}
+		this.inspectionInput.value = this.inspectionSelection;
+		const value = relatedInspectionValue(
+			this.inspectionSelection,
+			issue.status === 'ready' ? issue.issue : undefined,
+			snapshot,
+		);
+		const text = value === undefined ? '' : JSON.stringify(value);
+		if (this.inspectionText === text) return;
+		this.inspectionText = text;
+		if (value === undefined) this.json.clear();
+		else this.json.setValue(value);
+	}
+
 	private queue(direction: MappingDirection): void {
-		this.tests?.refresh();
+		this.tests?.refresh(direction);
 		const cell = this.cells.get(direction);
 		if (!cell || this.disposed) return;
 		this.timerWindow.clearTimeout(cell.timer);
@@ -610,6 +832,7 @@ export class MappingAuthoringModal extends Modal {
 			issue: inputs.issue,
 			dataSource: inputs.dataSource,
 			value: inputs.value,
+			related: inputs.related,
 			intent: {
 				sessionId: this.sessionId + direction,
 				generation: inputs.generation,
@@ -630,11 +853,7 @@ export class MappingAuthoringModal extends Modal {
 		cell.label.setText(
 			`${inputs.label} · ${connection.name} · API ${inputs.apiVersion} · data_source: ${this.inputs.dataSourceLabel}`,
 		);
-		cell.result.setText(
-			response.status === 'success' && response.output
-				? formatPreviewValue(response.output)
-				: `${t(response.status)}${response.diagnostic ? `\n${response.diagnostic}` : ''}`,
-		);
+		cell.result.setText(formatPreviewResult(response, t));
 	}
 
 	/**
@@ -661,17 +880,32 @@ export class MappingAuthoringModal extends Modal {
 			if (resolved.status !== 'ready')
 				return {
 					status: 'blocked',
-					label: resolved.status === 'note-unavailable'
-						? resolved.label
-						: t(resolved.status === 'invalid-json' ? 'invalid_json' : 'unsupported-input'),
+					label:
+						resolved.status === 'note-unavailable'
+							? resolved.label
+							: t(resolved.status === 'invalid-json' ? 'invalid_json' : 'unsupported-input'),
 					result: resolved.status === 'invalid-json' ? 'invalid-input' : 'unsupported-input',
 				};
 			value = resolved.value;
 		}
 		if (direction === 'fromJira' && issue.status !== 'ready')
 			return { status: 'blocked', label: t('need_sample'), result: 'waiting' };
+		let related: RelatedSnapshotV1 | undefined;
+		if (direction === 'fromJira' && this.record.related !== undefined) {
+			const metadata = relatedConfigState(this.record.related);
+			if (metadata.state !== 'ready')
+				return { status: 'blocked', label: t('mapping-invalid-related'), result: 'unsupported-input' };
+			related = this.currentRelated();
+			if (!related)
+				return {
+					status: 'blocked',
+					label: t(this.issueMode === 'json' ? 'related_manual_invalid' : 'related_fetch_required'),
+					result: this.issueMode === 'json' ? 'unsupported-input' : 'waiting',
+				};
+		}
 		return {
 			status: 'ready',
+			related,
 			apiVersion: issue.status === 'ready' ? issue.apiVersion : connection.apiVersion,
 			issue: issue.status === 'ready' ? issue.issue : undefined,
 			value,
@@ -734,12 +968,51 @@ export class MappingAuthoringModal extends Modal {
 		if (this.connectionSetting) this.connectionSetting.settingEl.hidden = manual;
 		if (this.issueJsonSetting) this.issueJsonSetting.settingEl.hidden = !manual;
 		if (this.fetchButton) this.fetchButton.extraSettingsEl.hidden = manual;
+		if (this.relatedManualSetting) this.relatedManualSetting.settingEl.hidden = !manual;
+		if (this.relatedFetchButton) this.relatedFetchButton.buttonEl.hidden = manual;
 	}
 
 	private renderSample(): void {
 		if (this.disposed) return;
+		if (this.relatedStatus && this.record.related !== undefined && this.issueMode === 'json') {
+			const metadata = relatedConfigState(this.record.related);
+			const snapshot = this.currentRelated();
+			this.relatedStatus.setText(
+				t(
+					metadata.state !== 'ready'
+						? 'mapping-invalid-related'
+						: !snapshot ||
+							  !metadata.config.sources.every((source) =>
+									Object.prototype.hasOwnProperty.call(snapshot.sources, source.alias),
+							  )
+							? 'related_manual_invalid'
+							: Object.values(snapshot.sources).some((source) => source.state === 'failed')
+								? 'related_failed'
+								: 'related_ready',
+				),
+			);
+		}
+		if (
+			this.relatedStatus &&
+			this.issueMode === 'jira' &&
+			this.record.related !== undefined &&
+			this.relatedSamples &&
+			['ready', 'failed'].includes(this.relatedSamples.status) &&
+			!this.relatedSamples.snapshot
+		) {
+			this.relatedStatus.setText(t('related_fetch_required'));
+		}
 		const state = this.samples.state,
 			selection = this.samples.selection;
+		this.relatedEditor?.refreshSample();
+		this.renderInspection();
+		this.relatedFetchButton?.setDisabled(
+			this.saving ||
+				this.issueMode !== 'jira' ||
+				state.status !== 'ready' ||
+				this.relatedSamples.status === 'loading' ||
+				relatedConfigState(this.record.related).state !== 'ready',
+		);
 		this.keyInput.value = selection.issueKey;
 		this.connectionInput.value = selection.connectionId;
 		const connection = this.plugin.settings.connections.find((row) => row.connectionId === selection.connectionId);
@@ -753,6 +1026,7 @@ export class MappingAuthoringModal extends Modal {
 		const signature = JSON.stringify([
 			state.status,
 			state.generation,
+			state.sample?.sourceRevision,
 			selection,
 			connection?.apiVersion,
 			this.issueMode,
@@ -772,16 +1046,6 @@ export class MappingAuthoringModal extends Modal {
 					? `${t('issue_from_json')} · ${t('api_version')}: API ${apiVersion} · ${this.issueJsonText.length} B`
 					: t(issue.status === 'invalid' ? 'invalid_json' : 'issue_json_empty'),
 			);
-			const revision = 1_000_000 + this.manualIssueRevision;
-			if (issue.status === 'ready') {
-				if (revision !== this.jsonRevision) {
-					this.jsonRevision = revision;
-					this.json.setValue(issue.issue);
-				}
-			} else {
-				this.json.clear();
-				this.jsonRevision = -1;
-			}
 			return;
 		}
 		const ready = state.status === 'ready',
@@ -793,13 +1057,6 @@ export class MappingAuthoringModal extends Modal {
 					? sampleFailureMessage(state)
 					: t(state.status === 'empty' ? 'need_sample' : state.status),
 		);
-		if (ready && sample && sample.sourceRevision !== this.jsonRevision) {
-			this.jsonRevision = sample.sourceRevision;
-			this.json.setValue(sample.issue);
-		} else if (!ready) {
-			this.json.clear();
-			this.jsonRevision = -1;
-		}
 	}
 
 	private importBuiltin(draft: BuiltinMappingDraft): void {
@@ -808,6 +1065,8 @@ export class MappingAuthoringModal extends Modal {
 			this.confirmation = undefined;
 			if (this.disposed || this.saving) return;
 			this.record = { ...draft.record };
+			this.relatedEditor.refresh(this.record);
+			this.relatedSamples.invalidate();
 			this.originalName = draft.originalName;
 			this.expected = draft.expected;
 			this.initial = '';
@@ -853,6 +1112,7 @@ export class MappingAuthoringModal extends Modal {
 		if (this.saving || this.disposed) return;
 		this.setSaving(true);
 		this.problem.setText('');
+		delete this.problem.dataset.related;
 		try {
 			await saveMappingRecord(this.plugin, this.expected, this.originalName, { ...this.record }, () => {
 				if (this.disposed) throw new Error('mapping-session-closed');
@@ -864,12 +1124,14 @@ export class MappingAuthoringModal extends Modal {
 		} catch (error) {
 			if (!this.disposed) {
 				const code = error instanceof Error ? error.message : '';
+				this.problem.dataset.related = String(code === 'mapping-invalid-related');
 				this.problem.setText(
 					t(
 						[
 							'mapping-settings-conflict',
 							'mapping-duplicate',
 							'mapping-invalid-source',
+							'mapping-invalid-related',
 							'mapping-invalid-name',
 							'property-mapping-conflict',
 							'field-read-only',

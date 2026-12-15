@@ -5,6 +5,7 @@ import { createOrUpdateIssueNote } from '../file_operations/getIssue';
 import { useTranslations } from '../localization/translator';
 import { Notice } from 'obsidian';
 import { currentIssueContext } from '../tools/cacheUtils';
+import { pullContractInput } from '../sync/pullEvidence';
 
 const t = useTranslations('commands.batch_fetch_issues').t;
 
@@ -36,6 +37,7 @@ function openJQLModal(plugin: JiraPlugin): void {
 export async function batchFetchAndCreateIssues(plugin: JiraPlugin, jql: string): Promise<void> {
 	try {
 		const context = currentIssueContext(plugin);
+		const contract = pullContractInput(plugin, 'key', 'status');
 		new Notice(t('fetching_started'));
 
 		const issues = await fetchIssuesByJQL(plugin, jql, undefined, undefined, context);
@@ -50,16 +52,14 @@ export async function batchFetchAndCreateIssues(plugin: JiraPlugin, jql: string)
 		// Process each issue
 		let successCount = 0;
 		let errorCount = 0;
-		const errors: string[] = [];
 
 		for (const issue of issues) {
 			try {
+				if (pullContractInput(plugin, 'key', 'status') !== contract) throw new Error('mapping-changed');
 				await createOrUpdateIssueNote(plugin, issue, undefined, undefined, context, false);
 				successCount++;
-			} catch (error: unknown) {
+			} catch {
 				errorCount++;
-				errors.push(`${issue.key}: ${(error as Error).message || 'Unknown error'}`);
-				console.error(`Error processing issue ${issue.key}:`, error);
 			}
 		}
 
@@ -67,16 +67,15 @@ export async function batchFetchAndCreateIssues(plugin: JiraPlugin, jql: string)
 		if (errorCount === 0) {
 			new Notice(t('all_success', { count: successCount.toString() }));
 		} else {
+			console.error('Batch import failed for %d issue(s)', errorCount);
 			new Notice(
 				t('partial_success', {
 					success: successCount.toString(),
 					errors: errorCount.toString(),
 				}),
 			);
-			console.error('Batch fetch errors:', errors);
 		}
-	} catch (error: unknown) {
-		new Notice(t('fetch_error') + ': ' + ((error as Error).message || 'Unknown error'));
-		console.error('Batch fetch error:', error);
+	} catch {
+		new Notice(t('fetch_error'));
 	}
 }

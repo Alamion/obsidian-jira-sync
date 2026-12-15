@@ -1,13 +1,25 @@
 import JiraPlugin from '../main';
 import { TFile } from 'obsidian';
 import { createJiraIssue, fetchIssue, updateJiraIssue, updateJiraStatus } from '../api';
-import { prepareJiraFieldsFromFile } from './commonPrepareData';
-import { localToJiraFields, updateJiraToLocal } from '../tools/mapObsidianJiraFields';
+import { prepareJiraFieldsFromFile, readJiraFieldsFromFile } from './commonPrepareData';
+import {
+	activeRelatedConfigs,
+	kanbanMappings,
+	localToJiraFields,
+	updateJiraToLocal,
+} from '../tools/mapObsidianJiraFields';
+import { currentIssueContext } from '../tools/cacheUtils';
+import { resolveContextConnection } from '../tools/kanbanConnection';
+import { pullContractInput } from '../sync/pullEvidence';
+import { assertJiraIssueResponse } from '../tools/jiraIssueIdentity';
+import { parseKanbanFrontmatter } from './kanbanMove';
 import { JiraIssue, JiraTransitionType } from '../interfaces';
 import { obsidianJiraFieldMappings } from '../default/obsidianJiraFieldsMapping';
 import { updateJiraSyncContent } from '../tools/sectionTools';
+import { assertPlainMappingRoles } from '../tools/mappingContract';
 
 export async function updateIssueFromFile(plugin: JiraPlugin, file: TFile): Promise<string> {
+	assertPlainMappingRoles(plugin, ['key', 'status']);
 	let fields = await prepareJiraFieldsFromFile(plugin, file);
 	const issueKey = fields.key;
 	const apiVersion = plugin.getCurrentConnection()?.apiVersion;
@@ -24,18 +36,57 @@ export async function updateIssueFromFile(plugin: JiraPlugin, file: TFile): Prom
 		},
 		apiVersion,
 	);
+	assertPlainMappingRoles(plugin, ['key', 'status']);
 	await updateJiraIssue(plugin, issueKey, fields);
 	return issueKey;
+}
+
+export class CreatedIssueIncomplete extends Error {
+	constructor(readonly issueKey: string) {
+		super('created-incomplete');
+	}
+}
+
+export async function captureRelatedCreation(plugin: JiraPlugin, file: TFile) {
+	if (!Object.values(kanbanMappings(plugin)).some((row) => row.relatedState && row.relatedState.state !== 'legacy'))
+		return null;
+	const context = currentIssueContext(plugin);
+	const path = file.path,
+		ctime = file.stat.ctime,
+		mtime = file.stat.mtime;
+	const signature = pullContractInput(plugin, 'key', 'status');
+	const original = await plugin.app.vault.read(file);
+	if (!Object.keys(activeRelatedConfigs(plugin, original)).length) return null;
+	const check = () => {
+		resolveContextConnection(plugin.settings.connections, context);
+		if (
+			file.path !== path ||
+			file.stat.ctime !== ctime ||
+			plugin.app.vault.getFileByPath(path) !== file ||
+			signature !== pullContractInput(plugin, 'key', 'status')
+		)
+			throw new Error('creation-source-changed');
+	};
+	const beforePost = () => {
+		check();
+		if (file.stat.mtime !== mtime || plugin.getCurrentConnection()?.connectionId !== context.connectionId)
+			throw new Error('creation-source-changed');
+	};
+	beforePost();
+	return { context, original, check, beforePost };
 }
 
 export async function createIssueFromFile(
 	plugin: JiraPlugin,
 	file: TFile,
 	fields?: Record<string, any>,
+	captured?: Awaited<ReturnType<typeof captureRelatedCreation>>,
 ): Promise<string> {
-	const apiVersion = plugin.getCurrentConnection()?.apiVersion;
+	assertPlainMappingRoles(plugin, ['key', 'status']);
+	const intent = captured === undefined ? await captureRelatedCreation(plugin, file) : captured;
+	const apiVersion = intent?.context.apiVersion ?? plugin.getCurrentConnection()?.apiVersion;
 	if (!fields) {
-		fields = await prepareJiraFieldsFromFile(plugin, file);
+		fields = intent ? await readJiraFieldsFromFile(plugin, file) : await prepareJiraFieldsFromFile(plugin, file);
 	}
 	fields = localToJiraFields(
 		fields,
@@ -46,6 +97,48 @@ export async function createIssueFromFile(
 		apiVersion,
 	);
 	// Create the issue
+	assertPlainMappingRoles(plugin, ['key', 'status']);
+	if (intent) {
+		const { context, original, check, beforePost } = intent;
+		if ((await plugin.app.vault.read(file)) !== original || parseKanbanFrontmatter(original, true).key)
+			throw new Error('creation-source-changed');
+		beforePost();
+		const { key } = await createJiraIssue(plugin, fields, context, beforePost);
+		try {
+			check();
+			if ((await plugin.app.vault.read(file)) !== original) throw new Error('creation-source-changed');
+			await plugin.app.fileManager.processFrontMatter(file, (fm) => {
+				check();
+				if (fm.key) throw new Error('creation-source-changed');
+				fm.key = key;
+			});
+			const keyed = await plugin.app.vault.read(file);
+			const guard = () => {
+				check();
+				if (parseKanbanFrontmatter(keyed).key !== key) throw new Error('creation-source-changed');
+			};
+			guard();
+			const created = await fetchIssue(plugin, key, context, ['*all'], guard);
+			assertJiraIssueResponse(created, context, key);
+			const written = await updateJiraToLocal(
+				plugin,
+				file,
+				created,
+				undefined,
+				(content, projected) => {
+					guard();
+					if (content !== keyed || (projected && projected.key !== key))
+						throw new Error('creation-source-changed');
+				},
+				context,
+			);
+			if ((await plugin.app.vault.read(file)) !== written) throw new Error('commit-unverifiable');
+			check();
+			return key;
+		} catch {
+			throw new CreatedIssueIncomplete(key);
+		}
+	}
 	const issueData = await createJiraIssue(plugin, fields);
 	const issueKey = issueData.key;
 
@@ -66,12 +159,14 @@ export async function updateStatusFromFile(
 	file: TFile,
 	transition: JiraTransitionType,
 ): Promise<string> {
+	assertPlainMappingRoles(plugin, ['key', 'status']);
 	const fields = await prepareJiraFieldsFromFile(plugin, file);
 
 	if (!fields.key) {
 		throw new Error('No issue key found in frontmatter');
 	}
 
+	assertPlainMappingRoles(plugin, ['key', 'status']);
 	await updateJiraStatus(plugin, fields.key, transition.id);
 
 	// Only update the status field. Calling updateJiraToLocal with a partial issue

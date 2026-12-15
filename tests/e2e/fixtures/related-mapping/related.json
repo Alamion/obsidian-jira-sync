@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"policyRevision": "related-read-v1",
+	"sources": {
+		"upstream": {
+			"state": "ready",
+			"issues": [{ "key": "WORK-10", "fields": { "customfield_12345": "Parent value" } }],
+			"relationsByKey": {}
+		},
+		"parts": {
+			"state": "ready",
+			"issues": [
+				{ "key": "WORK-101", "fields": { "customfield_12345": 3 } },
+				{ "key": "WORK-102", "fields": { "customfield_12345": 5 } }
+			],
+			"relationsByKey": {}
+		},
+		"outbound": {
+			"state": "ready",
+			"issues": [{ "key": "WORK-200", "fields": { "summary": "Outgoing" } }],
+			"relationsByKey": {}
+		},
+		"incoming": {
+			"state": "ready",
+			"issues": [{ "key": "WORK-300", "fields": { "summary": "Incoming" } }],
+			"relationsByKey": {}
+		}
+	}
+}

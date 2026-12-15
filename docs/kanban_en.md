@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Русский](kanban_ru.md) · [General plugin guide](how_to_en.md)
 
-> Requires Obsidian Bases; minimum supported Obsidian: **1.10.1**.
+> Requires Obsidian Bases. The declared minimum is **1.10.1**; that exact version is unverified.
 
 A board is a **view of Markdown notes in Obsidian Bases**, not a second issue database.
 Use it for Jira issues, ordinary notes or a mixture of both. Keep a table view of the
@@ -18,7 +18,7 @@ real rendering, not a mockup; capturing it made no Jira requests.
 ## 1. Create a board and choose its source
 
 1. Enable the **Bases** core plugin and Jira Issue Manager.
-2. Run **Create Jira Kanban** from the command palette. The plugin also
+2. Run **Create Jira Kanban board** from the command palette. The plugin also
    offers a ribbon button and a folder context-menu action.
 3. The new `.base` opens with board settings. Select the intended behavior, configure
    columns and use **Apply**. **Cancel** discards the settings draft.
@@ -253,8 +253,11 @@ including Cancel and app restart:
   saved recovery journals are not rewritten or replayed.
 - Locally edited, unverified, changed-mapping or diagnostic-bearing notes still
   require guarded full fetches. Missing checkpoints can cause extra reads next time.
-- Jira search indexing can lag. Related metadata, time-dependent converters and
-  changes that do not bump `updated` require an explicit full refresh.
+- If a note uses [related issue sources](how_to_en.md#related-issue-sources),
+  the plugin rereads them even when the main issue's `updated` is unchanged.
+  A failed read required by the mapping leaves the note unchanged.
+- For mappings that rely on the timestamp check, use a full refresh if Jira
+  indexing lags, a converter depends on time or a change does not bump `updated`.
 - Unsupported search fails safely; full refresh is the fallback. Custom-domain
   Cloud enhanced-search detection is not supported.
 
@@ -337,8 +340,8 @@ repeated fall-back minutes run once, and changing zone rebases future dates.
 The plugin does not change the OS clock or ask for a manual one-hour correction.
 Bounds: one folder run at a time, sequential issue reads, 100 rules, 10,000 targets
 per run and at most 200 saved problem details with an omitted-count warning.
-Desktop verification covers actual Obsidian 1.15.1 and 1.10.3. Physical mobile,
-OS sleep/resume and exact 1.10.1 are not verified; closed-app execution is not provided.
+Rules run only while Obsidian is open. Do not rely on scheduled execution
+while the device sleeps or the OS suspends the app.
 
 ### Find a failed note among hundreds of results
 
@@ -362,8 +365,7 @@ the same note. Missing trackers are omitted, not created automatically.
 Start/Stop changes the local tracker data, **not a Jira worklog**. Submit worklogs
 through the plugin's separate worklog commands when intended. Malformed/unsupported
 tracker data is explained without being rewritten. The editor preview never starts
-a timer. Native interoperability has been checked with Timekeep 1.16.0 and 4.0.4;
-this is not a guarantee for every third-party version or format.
+a timer. Compatibility depends on the tracker format and Timekeep version.
 
 A completed interval whose end precedes its start shows a warning icon with the
 number of excluded intervals. The displayed total includes only valid intervals;
@@ -382,16 +384,13 @@ just because the acknowledgement was lost. Recovery journals are not cleared or
 replayed by changed-only refresh. Note replacement, conflicting ownership and
 stale configuration intentionally block writes.
 
-Mapping expressions are **trusted JavaScript, not sandboxed code**. Use only code
-you understand: validation/preview runs on the UI thread without an execution
-deadline. Strict board refresh aborts a failed conversion instead of partially
-projecting the issue. Saved/custom mappings remain authoritative; old saved Cloud
-user mappings are not silently upgraded from `name` to `accountId`. An empty outbound
-mapping skips the field; it is not an automatic unassign request.
+The [mapping editor](how_to_en.md#field-mapping) runs previews in an isolated
+engine with a time limit on supported platforms. During synchronization, saved
+mappings run as **trusted JavaScript**. Save only code you understand. If a
+conversion fails, board refresh leaves the affected note unchanged. Custom
+mappings take precedence over defaults. For Cloud users, use `accountId`;
+the plugin does not rewrite `name` in saved expressions. An empty outbound
+mapping skips the field rather than unassigning the issue.
 
 The plugin is mobile-compatible, but **scoped Kanban Jira mutations require desktop
 Node transport**. Do not infer mobile mutation support from the platform badge.
-The current native review matrix uses Obsidian **1.10.3/default** and
-**1.15.1/Minimal**, with English/Russian, light/dark and narrow-layout checks.
-Exact 1.10.1 and physical mobile acceptance remain unverified. The documentation
-screenshot itself uses 1.15.1/default and offline fixtures, not live Cloud acceptance.

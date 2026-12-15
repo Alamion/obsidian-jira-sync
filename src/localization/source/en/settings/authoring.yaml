@@ -23,6 +23,47 @@ running: Testing…
 result_stale: The expression or context changed. Run Test again for a current result.
 tested_revision: 'Tested revision: {revision}'
 expression-error: Expression error
+related-error: Related issue data could not be used. The note will not be changed.
+mapping-invalid-related: Check the related source configuration. Unsupported metadata is retained; disable it explicitly to remove it.
+related_sources: Related issue sources
+related_kind: Relation
+related_kind_link: Issue link
+related_kind_parent: Immediate parent
+related_kind_subtasks: Immediate subtasks
+related_add: Add source
+related_remove: Remove source
+related_type_hint: Choose a type from this sample or enter its exact name. No Jira schema scan is performed.
+related_inspect: Data to inspect
+related_main: Main issue
+related_snapshot: All related source data
+related_inspect_missing: Selected source is unavailable
+related_hint: 'issue is the main issue; related reads the sources configured below. Choose issue links, the immediate parent or subtasks. With one source use one()/all(); with multiple sources specify its name. Reads stay one hop within the same account; Jira is not changed.'
+related_alias: Source alias
+related_alias_hint: 'The collection name used in your expression, not a Jira issue key. Use the same name in related.one() or related.all(). Renaming it does not rewrite your code.'
+related_one: One related issue
+related_one_hint: '{expression} — the summary of one matching issue. No matches: undefined; multiple matches: an error. To select an issue, pass a predicate: {predicate}.'
+related_alias_invalid: Use a Latin letter followed by Latin letters, digits or underscores (up to 32 characters). Reserved names are not allowed.
+related_alias_duplicate: Each source must have a different name.
+related_type_invalid: Enter the exact non-empty link type name (up to 128 characters).
+related_all: All matching issues
+related_all_hint: '{expression} — an array of all matching issue keys. Read fields instead of key to aggregate values. No matches: an empty array.'
+related_type: Exact Jira link type name
+related_direction: Link direction
+related_outward: Outward
+related_inward: Inward
+related_fetch: Fetch related
+related_fetch_required: Fetch related explicitly for this sample before previewing.
+related_ready: Related sample ready
+related_failed: Related sample could not be completed. Check the source and retry.
+related_manual: Manual related snapshot (JSON)
+related_manual_invalid: Related data is empty, invalid or missing a configured source. Paste a matching snapshot below.
+related_manual_hint: 'In JSON issue mode, paste {"schemaVersion":1,"policyRevision":"related-read-v1","sources":{"source":{"state":"ready","issues":[],"relationsByKey":{}}}}. No network request is made.'
+related_trace: Considered issues
+related_data: Related sample data (read-only)
+related_ambiguous-selection: More than one issue matches. Use a predicate or aggregate with all().
+related_ambiguous-source: 'More than one source is configured. Specify a name: related.one("name") or related.all("name").'
+related_ambiguous-type: Several Jira link type IDs share this name. Choose an unambiguous type.
+related_unknown-alias: The alias is not configured for this mapping.
 timeout: Test time limit exceeded. Simplify the expression.
 memory-limit: Test memory limit exceeded. Simplify the expression.
 output-limit: Result exceeds the preview limit. Return a smaller value.

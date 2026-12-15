@@ -21,21 +21,26 @@ repeat its deployment/live-Jira commands.
   [replaced settings screenshots](005-mapping-authoring/history/images/)
 - [Additive JQL](006-jql-assisted-refresh/plan.md):
   [test evidence](006-jql-assisted-refresh/evidence/jql-assisted-refresh-20261204.md)
+- [Related-issue mapping](007-related-issue-mapping/spec.md):
+  [implementation plan](007-related-issue-mapping/plan.md),
+  [tasks](007-related-issue-mapping/tasks.md),
+  [validation scenarios](007-related-issue-mapping/quickstart.md),
+  [acceptance and minimum-host limitation](007-related-issue-mapping/evidence.md#final-acceptance).
 
 ## Relocation map
 
 Historical reports may quote their original repository-relative paths as part of
 the recorded command or finding. Resolve those dated paths as follows:
 
-| Original location | Current location |
-| --- | --- |
-| `docs/research/*` | `specs/001-kanban-board/history/research/*` |
-| `docs/prototypes/kanban-v2/*` | `specs/001-kanban-board/prototype/*` |
-| `docs/testing/kanban-sync-automation-20261201.md` | `specs/004-kanban-sync-automation/evidence/kanban-sync-automation-20261201.md` |
-| `docs/testing/jql-assisted-refresh-20261204.md` | `specs/006-jql-assisted-refresh/evidence/jql-assisted-refresh-20261204.md` |
-| Other dated `docs/testing/*` reports | `specs/001-kanban-board/history/testing/*` |
-| `docs/images/{field_mapping_demo,statistics_example}.png` | `specs/005-mapping-authoring/history/images/` |
-| One-off baseline / old live-prototype scripts | [Non-executable source snapshots](001-kanban-board/history/tooling/README.md) |
+| Original location                                         | Current location                                                               |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `docs/research/*`                                         | `specs/001-kanban-board/history/research/*`                                    |
+| `docs/prototypes/kanban-v2/*`                             | `specs/001-kanban-board/prototype/*`                                           |
+| `docs/testing/kanban-sync-automation-20261201.md`         | `specs/004-kanban-sync-automation/evidence/kanban-sync-automation-20261201.md` |
+| `docs/testing/jql-assisted-refresh-20261204.md`           | `specs/006-jql-assisted-refresh/evidence/jql-assisted-refresh-20261204.md`     |
+| Other dated `docs/testing/*` reports                      | `specs/001-kanban-board/history/testing/*`                                     |
+| `docs/images/{field_mapping_demo,statistics_example}.png` | `specs/005-mapping-authoring/history/images/`                                  |
+| One-off baseline / old live-prototype scripts             | [Non-executable source snapshots](001-kanban-board/history/tooling/README.md)  |
 
 Reusable device, mapping-mobile and release-delivery instructions remain in
 `docs/testing/`; they are not historical result reports.

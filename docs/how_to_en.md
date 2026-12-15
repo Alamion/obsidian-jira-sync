@@ -34,7 +34,7 @@ interchangeable. Token scopes and Jira project permissions must allow the operat
 you use. The plugin sends Basic/Bearer headers or a session cookie; it does not
 implement an OAuth authorization flow.
 
-When running `Get issue from Jira with custom key`, the command will download the latest tasks from Jira and save them in the specified folder.
+Use `Get issue from Jira with custom key` to fetch one issue by key. The plugin updates its matching note or creates one in the configured folder.
 
 If no custom template is configured, new issue notes use the built-in template with
 basic frontmatter, a Timekeep block and a description marker. A custom template
@@ -46,7 +46,7 @@ The template can consist of several different parts:
 
 ##### Frontmatter
 
-Meta-information at the top of the screen. When specifying keys for it and using any `Get issues from Jira` variant, they will be populated with corresponding fields from the response data.
+Frontmatter is the YAML block at the start of a note. Include the properties you want populated by the corresponding From Jira mappings.
 
 ##### Body
 
@@ -114,7 +114,7 @@ Not all fields are predefined, and some may need adjustments. To add any custom 
 
 Currently, the plugin provides the following commands:
 
-- `Get issue from Jira with custom key` - allows creating a file in the configured folder that imports information from Jira using a manually specified ID.
+- `Get issue from Jira with custom key` - imports or refreshes one issue by key.
 - `Batch Fetch Issues by JQL` - allows mass issue import from Jira using a JQL query.
 - `Get current issue from Jira` - updates the active issue note using its `key` and verified connection ownership.
 - `Update issue in Jira` - sends mapped note values to Jira using its issue key. Some system fields (e.g., `status`) require dedicated commands.
@@ -124,14 +124,14 @@ Currently, the plugin provides the following commands:
 - `Update issue status in Jira` - allows updating a task's status by selecting one of the available options.
 - `Add comment to Jira` - allows adding a comment to the current task in Jira.
 - `Rebuild issue file cache from filesystem` - rebuilds note lookup hints while preserving verified ownership information.
-- `Create Jira Kanban` - creates a native Bases board (requires Bases).
+- `Create Jira Kanban board` - creates a native Bases board (requires Bases).
 
 ### Advanced Usage
 
 #### Field Mapping
 
-Open **Settings → Jira Issue Manager → Field mapping**. The bounded inventory
-shows saved records; **Add** opens a new record and **Edit** opens the selected one.
+Open **Settings → Jira Issue Manager → Field mappings**. The list shows saved
+records; **Add mapping** opens a new record and **Edit mapping** opens the selected one.
 Obsidian field name and the optional Jira field tag are separate.
 
 1. In **Issue inputs**, choose a connection and either an issue key (automatically
@@ -141,7 +141,8 @@ Obsidian field name and the optional Jira field tag are separate.
    suggestions: use arrows/Tab to select and continue through child fields.
    Enter accepts the suggestion and leaves the editor; with no popup it adds a line.
 3. In **To Jira value**, supply a JSON value, or choose an existing note to read the
-   frontmatter value of this Obsidian field. Check the displayed source and value.
+   frontmatter value of this Obsidian field. For a value that appears only in
+   a body marker, enter it manually as a JSON string. Check the displayed source and value.
    If the note changes, its old value is blocked: use the circular-arrow
    **Reload selected note** control beside its path. Read errors, invalid YAML
    and an absent field are reported separately from a missing note.
@@ -151,8 +152,7 @@ Obsidian field name and the optional Jira field tag are separate.
    unavailable preview have distinct explanations; fixing the code restores preview.
    Preview never saves mappings or changes notes/Jira.
 5. **Save** commits only this record. Closing a changed draft offers Continue/
-   Discard. Removing a saved record requires confirmation. There is no whole-list
-   Apply/Reset or automatic save while typing.
+   Discard. Removing a saved record requires confirmation.
 
 ![Saved mapping inventory and its Add/Edit controls](images/mapping-settings-en.png)
 ![One mapping with automatic From Jira and To Jira results](images/mapping-editor-en-dark.png)
@@ -168,7 +168,7 @@ existing mappings unchanged. Browsing never changes the built-in originals.
 ![Read-only built-in mapping and selective Copy to editor](images/mapping-catalog-en.png)
 
 For large or deeply nested inputs, the editor identifies which suggestions are
-incomplete (`issue`, `value` or `data_source`). You can still type a full path
+incomplete (`issue`, `related`, `value` or `data_source`). You can still type a full path
 manually; the advisory does not truncate data or change preview/Save behavior.
 
 The issue JSON view in Fetch issue and the mapping editor is read-only. Use
@@ -192,14 +192,79 @@ if needed. Android may reject large clipboard writes; the plugin reports failure
 instead of truncating the JSON. File export is not provided.
 
 Automatic isolated preview is enabled only on verified targets: Linux / Obsidian
-1.12.7 or 1.15.1 / Electron 39.8.3, and Android 16 / Obsidian 1.15.1 /
-WebView 158.0.8127.92. Guest initialization must still succeed. Other targets show
+1.12.7 or 1.15.1 / Electron 39.8.3, Linux / Obsidian 1.15.1 / Electron 43.8.9,
+and Android 16 / Obsidian 1.15.1 /
+WebView 158.0.8127.92 or 159.0.8154.58. Guest initialization must still succeed. Other targets show
 an unavailable explanation rather than executing the expression in the host;
 record editing/Save remain available.
 
-Test expressions inside each mapping editor, including **Temporary tests** for
-extra expressions in either direction. There is no separate Test field mapping
-section. If a sample fails to load, its error identifies an HTTP failure when
+##### Related issue sources
+
+Open **Related issue sources** in the mapping editor and enable the switch.
+Choose typed/directed issue links, the immediate parent or immediate subtasks.
+Add up to four sources; each needs a distinct name when there is more than one.
+A single source hides its internal name; existing names and code are not rewritten.
+From Jira accepts `(issue, api_version, data_source, related) => …`:
+`issue` is the main issue; `related.one()?.fields.summary` reads a linked
+issue's summary. `one()` returns `undefined` for no match and rejects multiple
+matches; select with `related.one(item => item.key === "PROJ-123")` or process
+the array from `related.all()`. With multiple configured sources, specify a name:
+`related.one("source")` / `related.all("source")`. Unnamed calls then report an
+error, never select the first source. Named expressions remain compatible.
+For example, `related.all("parts").reduce((sum, item) => sum + (item.fields.customfield_12345 ?? 0), 0)`
+sums a numeric field from a source named `parts`. A named predicate is
+`related.one("parts", item => item.key === "PROJ-123")`.
+
+**Fetch related** explicitly reads the configured sources using the selected
+connection; editing a selector or expression does not fetch them. Type suggestions
+come only from the current main sample. JSON mode accepts a main issue and a
+separate related snapshot whose source names must exactly match the configuration.
+The shared JSON viewer selects main, complete related or individual-source data;
+Copy includes the whole selected JSON and Expand reuses the same viewer.
+Completions insert executable `related.one(...)` / `related.all(...)[index]` paths.
+Temporary From Jira tests share these inputs; To Jira receives no `related`.
+
+Reads stop after one hop and never create source notes or change Jira. Each note
+operation allows twenty additional distinct issues and one hundred relation
+records, with two concurrent additional reads and a twenty-second preparation
+deadline. Use fallback only for confirmed empty data: a consumed source failure
+blocks the entire ordinary import/update, even if caught by the expression.
+For a derived read-only field, explicitly set To Jira to `null`.
+
+Full imports (including batch, board and folder imports) and scheduled folder
+refreshes read the sources again. Kanban **Only changed in Jira** also rechecks them
+when the main issue's update time stays the same. Status-only refresh does not.
+After changing a mapping, run a manual full refresh to establish a new baseline.
+Background refresh skips local edits, open editors and pending operations.
+An access failure can pause that account for the run; Jira rate limits also
+apply when the expression did not use the unavailable source.
+
+When creating an issue from a note, the plugin creates only the main issue.
+If the follow-up read fails, check the key in the notice and refresh the existing
+issue after restoring access. Do not repeat the create command. Creation with
+related fields requires the desktop scoped write transport.
+
+Jira API v3 descriptions are ADF objects, not strings. Before calling `.match()`
+or other string methods, convert them with `adfToMarkdown(raw)`. For a mapping
+that also handles v2 strings, use this **From Jira** expression with one source
+and **To Jira** set to `null`. It takes the specification URL from the related
+issue, otherwise the first URL in the main description. Replace the example
+field ID with your own. If neither has a URL, `""` clears the mapped value.
+
+```javascript
+(issue, api_version, data_source, related) => {
+	const url = related.one()?.fields.customfield_12345;
+	if (url !== null && url !== undefined && url !== '') return url;
+	const raw = issue.fields.description;
+	const text = typeof raw === 'string' ? raw : ((raw ? adfToMarkdown(raw) : '') ?? '');
+	return text.match(/https?:\/\/[^\s]+/)?.[0] ?? '';
+};
+```
+
+##### Testing expressions
+
+Use **Temporary tests** in the mapping editor for extra expressions in either
+direction. If a sample fails to load, its error identifies an HTTP failure when
 available. HTTP 404 can mean a missing issue **or insufficient permission** for
 the selected connection; seeing the issue in a browser under another account
 does not establish access for the plugin's API credentials.

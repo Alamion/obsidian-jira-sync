@@ -18,6 +18,7 @@ import {
 	kanbanMappings,
 	mapSingleJiraToLocal,
 	captureRegularSyncFile,
+	activeRelatedConfigs,
 } from '../tools/mapObsidianJiraFields';
 import type { PendingSyncStore } from './pendingSyncStore';
 import { RefreshBaselines, refreshHash, remoteUpdated, type RefreshBaselineBatch } from './refreshBaselines';
@@ -119,6 +120,7 @@ export class StatusRefreshService {
 					const baseline = baselines.get(baselineKey);
 					if (
 						incremental &&
+						!Object.keys(activeRelatedConfigs(this.plugin, original)).length &&
 						baseline &&
 						contract &&
 						baseline.contract === contract &&

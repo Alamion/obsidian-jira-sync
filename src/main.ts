@@ -1,5 +1,6 @@
 import { KanbanRuntime } from './kanban/kanbanRuntime';
 import { initializeScopedMutationTransport } from './api/nodeMutationTransport';
+import { initializeRelatedReads } from './sync/relatedIssueResolver';
 import { Plugin } from 'obsidian';
 import type { TFile } from 'obsidian';
 import { JiraSettingTab } from './settings/JiraSettingTab';
@@ -65,6 +66,7 @@ export default class JiraPlugin extends Plugin {
 		this.propertyOwnership = getPropertyOwnership(this);
 		this.localMoves = getLocalMoveService(this);
 		initializeScopedMutationTransport(this);
+		initializeRelatedReads(this);
 		this.kanbanRuntime = new KanbanRuntime(this);
 		this.automation = new AutomationRuntime(this);
 		let disposed = false;

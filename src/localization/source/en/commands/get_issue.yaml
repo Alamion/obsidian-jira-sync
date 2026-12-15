@@ -1,2 +1,3 @@
 with_key: Get issue from Jira with custom key
+failed: Could not update the note. Check Jira access and field mappings.
 without_key: Get current issue from Jira

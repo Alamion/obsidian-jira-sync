@@ -12,8 +12,9 @@ export function isSimpleMappingExpression(source: string): boolean {
 }
 
 /** Preserve legacy compilation semantics, including parameter/body handling, without executing source. */
-export function normalizeMappingSource(source: string, direction: MappingDirection) {
+export function normalizeMappingSource(source: string, direction: MappingDirection, related = false) {
 	const parameters = [...(direction === 'fromJira' ? FROM_JIRA_PARAMS : TO_JIRA_PARAMS)];
+	if (direction === 'fromJira' && related) parameters.push('related');
 	const arrow = source.match(/^\s*\((.*?)\)\s*=>\s*(.*)$/s);
 	let body = arrow ? arrow[2].trim() : source.trim();
 	if (!source.trim()) body = 'return null;';

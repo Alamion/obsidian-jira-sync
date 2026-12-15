@@ -157,7 +157,9 @@ settings; V1's separate muted style is unchanged.
   Omissions/missing dates force full GET. Search failure/429 stops that account
   for the invocation without fan-out/retry; full refresh remains available.
 - `src/kanban/statusRefresh.ts` performs guarded full GET/mapping for dirty,
-  unverified, changed or diagnostic-bearing notes. Search data is never mapped
+  unverified, changed or diagnostic-bearing notes. `activeRelatedConfigs`
+  bypasses the timestamp shortcut for notes with related properties: a source
+  change need not update the main issue. Search data is never mapped
   directly; optimization never bypasses pending/identity/ownership/mapping checks.
 - `src/kanban/refreshBaselines.ts` owns optional schema-1 evidence, max 10000.
   Identity includes captured connection/base/account/API/key and exact path/ctime;
@@ -169,8 +171,8 @@ settings; V1's separate muted style is unchanged.
   successes and flushes on completion. Cancellation drops uncommitted optimization;
   overlapping batches invalidate stale snapshots/staged entries. Standalone calls
   persist immediately. Never batch pre-dispatch creation/pending journals.
-- Search lag, time-dependent converters and changes not bumping updated require
-  explicit full pull. Changed-only is not instantaneous complete reconciliation.
+- For timestamp-eligible notes, use an explicit full pull for search lag,
+  time-dependent converters and changes that do not bump `updated`.
 - Status-only repair maps one configured frontmatter field with atomic compare;
   unrelated text/local-stage properties remain unchanged. Safe bindings required.
   `src/kanban/pendingSyncStore.ts` owns durable warning clearance.
@@ -246,7 +248,7 @@ settings; V1's separate muted style is unchanged.
   1.8.7) for focus/click/touch activation. The same localized text explains the
   excluded intervals/incomplete total and supplies the accessible name. Never add
   a browser `title` as a second tooltip or a custom overlay. Keep the tooltip out
-  of card flow: inline help/reflow was rejected in review and can move nearby
+  of card flow: inline help can move nearby
   timer controls during pointer activation. Help remains available when separate
   plugin/uncertain/file guards block writes. Styling belongs to native tooltips;
   icon presentation stays in `kanban/timekeep.css`.

@@ -10,6 +10,7 @@ import { captureRegularSyncFile, kanbanMappings, kanbanMappingSignature } from '
 import { canonicalStatus } from '../file_operations/kanbanMove';
 import type { RegularSyncEvidence } from '../interfaces/kanban';
 import { assertJiraIssueResponse } from '../tools/jiraIssueIdentity';
+import { pullContractInput } from '../sync/pullEvidence';
 
 const t = useTranslations('commands.get_issue').t;
 
@@ -33,20 +34,28 @@ export function registerGetCurrentIssueCommand(plugin: JiraPlugin): void {
 		id: 'get-issue-jira',
 		name: t('without_key'),
 		checkCallback: (checking: boolean) => {
-			return checkCommandCallback(plugin, checking, fetchAndOpenIssue, ['key'], ['key']);
+			return checkCommandCallback(plugin, checking, importWithNotice, ['key'], ['key']);
 		},
 	});
 }
 
 function openIssueModal(plugin: JiraPlugin): void {
 	new IssueSearchModal(plugin.app, plugin, (issueKey: string) => {
-		void fetchAndOpenIssue(plugin, null, issueKey).catch((error: unknown) => {
-			new Notice('Error creating issue note: ' + (error instanceof Error ? error.message : 'Unknown error'));
-		});
+		void importWithNotice(plugin, null, issueKey);
 	}).open();
 }
 
+async function importWithNotice(plugin: JiraPlugin, file: TFile | null, issueKey: string): Promise<void> {
+	try {
+		await fetchAndOpenIssue(plugin, file, issueKey);
+	} catch {
+		new Notice(t('failed'));
+	}
+}
+
 export async function fetchAndOpenIssue(plugin: JiraPlugin, file: TFile | null, issueKey: string): Promise<void> {
+	const path = file?.path;
+	const contract = pullContractInput(plugin, 'key', 'status');
 	const connection = plugin.getCurrentConnection();
 	const context = connection?.connectionId
 		? captureRequestContext(plugin.settings.connections, connection.connectionId)
@@ -77,8 +86,10 @@ export async function fetchAndOpenIssue(plugin: JiraPlugin, file: TFile | null, 
 		);
 	}
 	const issue = await fetchIssue(plugin, issueKey, context);
+	if (contract !== pullContractInput(plugin, 'key', 'status') || file?.path !== path)
+		throw new Error('mapping-changed');
 	if (context) assertJiraIssueResponse(issue, context, issueKey);
 	if (evidence && issue.key === issueKey)
 		evidence.canonicalStatus = canonicalStatus(issue.fields?.status) ?? undefined;
-	await createOrUpdateIssueNote(plugin, issue, file?.path, evidence, context);
+	await createOrUpdateIssueNote(plugin, issue, path, evidence, context);
 }

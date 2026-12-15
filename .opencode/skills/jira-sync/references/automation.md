@@ -7,6 +7,14 @@ Task/acceptance history belongs in `specs/004-kanban-sync-automation/` and
 
 ## Current scheduled refresh and JQL flow
 
+`src/sync/pullService.ts` and `src/sync/folderIssueImport.ts` pass dependency
+HTTP observations separately from mapping outcomes. `src/automation/folderRefresh.ts`
+halts the affected account on 401/403/429 and persists the longest observed
+Retry-After for 429 even for unused aliases. Late physical responses may report
+throttling, never commit notes. The report localizes `related-read-failed`.
+For dependent notes compare the exact prepared projection before bootstrap;
+do not project a second time without snapshots or bypass editor/journal checks.
+
 This is a plugin-owned folder service, **not a board timer**. It runs only while
 Obsidian/plugin are running, without an open board.
 
@@ -25,13 +33,13 @@ JiraPlugin → AutomationRuntime.start
 2. `src/automation/automationStore.ts` validates opaque optional `jiraAutomation`.
    New disabled rules have `state:null`; enabled rules require an existing folder
    and cursor. Changed edits increment revision. Persist claims/advance cursor
-    before I/O, not after successful network work.
-    `validAutomationFolder` without configDir checks only normalized syntax for
-    persisted decoding; runtime modal/add/edit pass the actual `Vault.configDir`.
-    A config-directory relocation never silently deletes or corrupts saved rules.
-    Runner/import guards reject the live config root/descendants (also after
-    awaits); root enumeration skips config children. Shared comparison belongs to
-    `src/tools/filesUtils.ts:isVaultConfigPath`, not a hardcoded directory name.
+   before I/O, not after successful network work.
+   `validAutomationFolder` without configDir checks only normalized syntax for
+   persisted decoding; runtime modal/add/edit pass the actual `Vault.configDir`.
+   A config-directory relocation never silently deletes or corrupts saved rules.
+   Runner/import guards reject the live config root/descendants (also after
+   awaits); root enumeration skips config children. Shared comparison belongs to
+   `src/tools/filesUtils.ts:isVaultConfigPath`, not a hardcoded directory name.
 3. `src/automation/scheduler.ts` evaluates due slots and drains work serially.
    Startup/gaps >=90s coalesce or skip missed slots according to catch-up.
    Already claimed work is not replayed; unfinished startup claims are interrupted.
@@ -67,11 +75,13 @@ JiraPlugin → AutomationRuntime.start
 - A complete operation-local receipt proves full-fields response provenance,
   complete mapping, expected intermediate bytes and exact committed readback.
   Batch-search/restricted-field/unproven responses and late snapshots cannot seed.
-  Ordinary commands retain their frontmatter/body lifecycle.
+  Ordinary commands without active related properties use separate frontmatter
+  and body phases. Related mappings prepare both before one guarded commit.
 - No baseline plus differing projection means skip, not overwrite permission.
-  Equal-projection read-only bootstrap holds the same lease and rechecks
-  `requireUnchanged` on converter reevaluation; stateful converters cannot turn it
-  into a write. Open editors means any Markdown source leaf, not just focus.
+  Equal-projection read-only bootstrap holds the same lease. Without related
+  properties, recheck `requireUnchanged` on converter reevaluation; with them,
+  use the single prepared projection. Neither path may turn bootstrap into a
+  write. Open editors means any Markdown source leaf, not just focus.
 - `src/api/base.ts` / `src/api/auth.ts` carry typed status/deadline and dispatch
   predicates before auth, physical dispatch and session retry. Late cancelled login
   results are discarded. Login 429 must not become an ordinary 401.

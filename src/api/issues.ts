@@ -1,6 +1,7 @@
 import JiraPlugin from '../main';
 import { JiraIssue, JiraTransitionType } from '../interfaces';
-import { baseRequest, postScopedSearch, sanitizeObject, ScopedRequestError } from './base';
+import { baseRequest, postScopedIssueCreation, postScopedSearch, sanitizeObject, ScopedRequestError } from './base';
+import { assertJiraIssueResponse } from '../tools/jiraIssueIdentity';
 import { captureRequestContext } from '../tools/kanbanConnection';
 import type { RequestContext } from '../interfaces/kanban';
 import {
@@ -559,10 +560,20 @@ export async function bulkUpdateJiraIssues(
  * @param fields The fields for the new issue
  * @returns The created issue key
  */
-export async function createJiraIssue(plugin: JiraPlugin, fields: Record<string, any>): Promise<JiraIssue> {
+export async function createJiraIssue(
+	plugin: JiraPlugin,
+	fields: Record<string, any>,
+	context?: RequestContext,
+	beforeDispatch?: () => void,
+): Promise<JiraIssue> {
 	// Ensure required fields are present
 	if (!fields.project || !fields.issuetype || !fields.summary) {
 		throw new Error('Missing required fields: project, issuetype, and summary are required');
+	}
+	if (context) {
+		const created = (await postScopedIssueCreation(plugin, { fields }, context, beforeDispatch)) as JiraIssue;
+		assertJiraIssueResponse(created, context);
+		return created;
 	}
 	const body = JSON.stringify({ fields });
 	return (await baseRequest(plugin, 'post', `/issue/`, body)) as Promise<JiraIssue>;

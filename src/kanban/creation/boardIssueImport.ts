@@ -8,10 +8,10 @@ import { withIssueImport } from '../../file_operations/issueImportCoordinator';
 import { JiraFieldMappingError, kanbanMappingSignature, kanbanMappings } from '../../tools/mapObsidianJiraFields';
 import { rememberImportConnection } from './importPreferences';
 import { creationSourceProblem, localCardPath } from './localCard';
-import { canonicalStatus } from '../../file_operations/kanbanMove';
 import type { PullCommitReceipt } from '../../tools/mapObsidianJiraFields';
 import { publishPullReceipt } from '../../sync/pullEvidence';
 import { assertJiraIssueResponse } from '../../tools/jiraIssueIdentity';
+import { assertPlainMappingRoles } from '../../tools/mappingContract';
 
 export interface BoardIssueImportOptions {
 	connectionId: string;
@@ -54,6 +54,7 @@ export async function importBoardIssue(
 			]);
 		const initial = signature();
 		const assertIntent = (): void => {
+			assertPlainMappingRoles(plugin, ['key', options.keyProperty ?? 'key', options.statusProperty ?? 'status']);
 			resolveContextConnection(plugin.settings.connections, context);
 			if (!options.current()) throw new Error('creation-source-changed');
 			if (signature() !== initial) throw new Error('mapping-changed');
@@ -70,14 +71,14 @@ export async function importBoardIssue(
 			const existing = await findFileByIssueKey(plugin, key, context);
 			if (existing) return { kind: 'existing', file: existing };
 			const issue = await fetchIssue(plugin, key, context, undefined, assertIntent);
-			if (issue.key !== key || !canonicalStatus(issue.fields.status))
-				throw new Error('canonical-status-unavailable');
+			if (issue.key !== key) throw new Error('canonical-status-unavailable');
 			assertJiraIssueResponse(issue, context, key);
 			await current();
 			let receipt: PullCommitReceipt | undefined;
 			created = await materializeImportedIssue(plugin, issue, context, lease, {
 				...options,
 				current,
+				checkDispatch: assertIntent,
 				created: (file, content) => {
 					created = file;
 					artifact = { path: file.path, ctime: file.stat.ctime, content };

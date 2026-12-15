@@ -19,15 +19,16 @@ Use for work in this repository. Read `AGENTS.md` and the relevant reference;
 inspect the actual owner and its callers before editing. General host conventions:
 `.opencode/skills/obsidian-plugin/SKILL.md`.
 
-| Work area                                                                   | Load                                                             |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Cross-cutting change, code review, new feature placement                    | [Development map](references/development.md)                     |
-| Ordinary imports, cache identity, JQL transport, mapping receipts, worklogs | [Ordinary sync](references/ordinary-sync.md)                     |
-| Current mapping editor/test/sample behavior and safe extension points       | [Mapping authoring](references/mapping-authoring.md)             |
-| How Jira Kanban works; manual refresh and JQL addition                      | [Current Kanban architecture](references/kanban-architecture.md) |
-| Detailed card/routing/recovery contracts and pitfalls                       | [Kanban reference](references/kanban.md)                         |
-| Folder rules, scheduling, background policy, cooldowns                      | [Automation](references/automation.md)                           |
-| Versioning, clean candidate, Git/CI, deployment                             | [Release workflow](references/release.md)                        |
+| Work area                                                                      | Load                                                                           |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Cross-cutting change, code review, new feature placement                       | [Development map](references/development.md)                                   |
+| Ordinary imports, cache identity, JQL transport, mapping receipts, worklogs    | [Ordinary sync](references/ordinary-sync.md)                                   |
+| Current mapping editor/test/sample behavior and safe extension points          | [Mapping authoring](references/mapping-authoring.md)                           |
+| Related sources, completions/inspection/tests, prepared writes and role guards | [Related issue mapping](references/mapping-authoring.md#related-issue-mapping) |
+| How Jira Kanban works; manual refresh and JQL addition                         | [Current Kanban architecture](references/kanban-architecture.md)               |
+| Detailed card/routing/recovery contracts and pitfalls                          | [Kanban reference](references/kanban.md)                                       |
+| Folder rules, scheduling, background policy, cooldowns                         | [Automation](references/automation.md)                                         |
+| Versioning, clean candidate, Git/CI, deployment                                | [Release workflow](references/release.md)                                      |
 
 Load only affected references and inspect current callers before editing.
 Keep README, user guides and skills focused on current behavior and workflows.
@@ -90,7 +91,8 @@ Preparation alone does not authorize Git remote writes or publication.
   and durable actionable recovery belong inline.
 - Preserve accepted interaction/scroll/focus behavior. Use real normal/narrow,
   light/dark and EN/RU host checks for affected states.
-- Custom mappings are trusted JavaScript, not a sandbox. Keep strict conversion
+- Saved mappings run as trusted JavaScript during sync. Editor previews use
+  isolated QuickJS on approved targets only. Keep strict conversion
   failures visible, and do not rewrite saved custom mappings without permission.
 - `src/tools/mappingContract.ts` owns mapping selection/fingerprints and pull
   contract inputs. Keep signature ordering/version salts stable across refactors.
@@ -102,13 +104,13 @@ Preparation alone does not authorize Git remote writes or publication.
 Use Yarn 1.22.22 / Node 22+, existing test harnesses and isolated loopback fixtures.
 
 ```bash
-yarn install --frozen-lockfile
-yarn test --maxWorkers=2
-yarn lint
-yarn build
-yarn validate_locale_once
-node --test tests/e2e/builtin-mapping-provenance.test.mjs tests/e2e/cdp-client.test.mjs
-yarn audit
+check() { bash tests/e2e/run-isolated.sh --check "$@"; }
+check yarn test --maxWorkers=2
+check yarn lint
+check yarn build
+check bash -e -c 'yarn compile_locale_once; yarn validate_locale_once'
+check node --test tests/e2e/isolated-checkout.test.mjs tests/e2e/builtin-mapping-provenance.test.mjs tests/e2e/cdp-client.test.mjs
+check yarn audit
 git diff --check
 ```
 

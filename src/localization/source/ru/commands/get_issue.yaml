@@ -1,2 +1,3 @@
 with_key: Получить данные задачи из Jira по номеру (Get issue from Jira with custom key)
 without_key: Получить данные текущей задачи из Jira (Get current issue from Jira)
+failed: Не удалось обновить заметку. Проверьте доступ к Jira и сопоставления полей.

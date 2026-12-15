@@ -221,6 +221,7 @@ export class AutomationSettingsComponent implements SettingsComponent {
 						'note-scope-unproven',
 						'account-cooldown',
 						'mapping-failed',
+						'related-read-failed',
 						'automation-folder-missing',
 						'jql-account-unavailable',
 						'jql-addition-too-many',

@@ -11,6 +11,7 @@ import { automaticNoteIssueResolution } from '../tools/cacheUtils';
 import { resolveContextConnection } from '../tools/kanbanConnection';
 import { assertJiraIssueResponse } from '../tools/jiraIssueIdentity';
 import {
+	activeRelatedConfigs,
 	projectJiraNote,
 	updateJiraToLocal,
 	JiraFieldMappingError,
@@ -21,6 +22,7 @@ import { readPendingKanbanEntries, readOutdatedKanbanEntries } from '../kanban/p
 import { readCreationJournal } from '../kanban/creation/creationJournal';
 import { RefreshBaselines, refreshHash, remoteUpdated } from '../kanban/refreshBaselines';
 import { pullBaselineKey, pullContractInput, pullMappingSignature } from './pullEvidence';
+import { relatedHttpObservation } from './relatedIssueResolver';
 
 export interface PullTarget {
 	file: TFile;
@@ -77,6 +79,7 @@ export function commitPull(
 	guard: (content: string, projected?: Readonly<Record<string, unknown>>) => void,
 	background = true,
 	requireUnchanged = false,
+	observe?: (error: unknown) => void,
 ): Promise<string | undefined> {
 	return updateJiraToLocal(
 		plugin,
@@ -87,7 +90,7 @@ export function commitPull(
 		target.context,
 		'strict',
 		undefined,
-		background ? { silent: true, skipUnchanged: true, requireUnchanged, notifyCompletion: false } : {},
+		background ? { silent: true, skipUnchanged: true, requireUnchanged, notifyCompletion: false, observe } : {},
 	);
 }
 
@@ -96,7 +99,22 @@ export class PullService {
 	constructor(private readonly plugin: JiraPlugin) {
 		this.baselines = new RefreshBaselines(plugin);
 	}
-	async refresh(target: PullTarget, active: () => boolean, beforeDispatch?: () => void): Promise<PullResult> {
+	async refresh(
+		target: PullTarget,
+		active: () => boolean,
+		beforeDispatch?: () => void,
+		late?: (status: number, retry?: number) => void,
+	): Promise<PullResult> {
+		const http = relatedHttpObservation(late);
+		const result = await this.pull(target, active, beforeDispatch, http.observe);
+		return { ...result, ...http.finish() };
+	}
+	private async pull(
+		target: PullTarget,
+		active: () => boolean,
+		beforeDispatch: (() => void) | undefined,
+		observe: (error: unknown) => void,
+	): Promise<PullResult> {
 		const skipped = (reason: string): PullResult => ({ path: target.path, kind: 'skipped', reason });
 		try {
 			return await withIssueImport(this.plugin, target.context, target.issueKey, async () => {
@@ -170,9 +188,11 @@ export class PullService {
 				if (current !== original) return skipped('locally-modified');
 				if (issue.key !== target.issueKey) throw new Error('note-key-or-roles-changed');
 				assertJiraIssueResponse(issue, target.context, target.issueKey);
-				const projected = projectJiraNote(this.plugin, original, issue, target.context.apiVersion);
-				check(original, projected.frontmatter);
-				if (!baseline && projected.content !== original) return skipped('initial-pull-required');
+				if (!Object.keys(activeRelatedConfigs(this.plugin, original)).length) {
+					const projected = projectJiraNote(this.plugin, original, issue, target.context.apiVersion);
+					check(original, projected.frontmatter);
+					if (!baseline && projected.content !== original) return skipped('initial-pull-required');
+				}
 				const committed = await commitPull(
 					this.plugin,
 					target,
@@ -180,10 +200,12 @@ export class PullService {
 					undefined,
 					(content, mapped) => {
 						check(content, mapped);
+						beforeDispatch?.();
 						if (content !== original) throw new Error('locally-modified');
 					},
 					true,
 					!baseline,
+					observe,
 				);
 				const readback = await this.plugin.app.vault.read(target.file);
 				check(readback);

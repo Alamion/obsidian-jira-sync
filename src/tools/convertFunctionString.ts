@@ -1,7 +1,6 @@
 import { Notice } from 'obsidian';
 import { JiraIssue } from '../interfaces';
 import { parse } from 'acorn';
-import { debugLog } from './debugLogging';
 import {
 	builtinMappingIdentity,
 	FieldMapping,
@@ -11,7 +10,9 @@ import {
 import { defaultIssue } from '../default/defaultIssue';
 import { jiraToMarkdown, markdownToJira } from './markdownHtml';
 import { markdownToAdf, adfToMarkdown } from './markdownToAdf';
-import { isSimpleMappingExpression as isSimpleExpression, normalizeMappingSource } from './mappingSource';
+import { normalizeMappingSource } from './mappingSource';
+import { relatedConfigState } from './relatedMappingConfig';
+import type { RelatedContext } from '../interfaces/relatedIssueMapping';
 export { normalizeMappingSource, validateMappingSyntax } from './mappingSource';
 
 // Constants for validation and error messages
@@ -33,14 +34,19 @@ const SAFE_GLOBALS = {
 	Array: Array,
 	Object: Object,
 };
-const compiledSources = new WeakMap<object, { expression: string; type: 'toJira' | 'fromJira' }>();
+const compiledSources = new WeakMap<object, { expression: string; type: 'toJira' | 'fromJira'; related?: boolean }>();
 
 /** The executable body is closed over by wrappers; wrapper.toString() cannot identify it. */
 export function mappingFunctionIdentity(fn: ((...args: never[]) => unknown) | undefined): string | undefined {
 	if (!fn) return undefined;
 	const source = compiledSources.get(fn);
 	return source
-		? JSON.stringify(['compiled-mapping-v2', source.type, source.expression])
+		? JSON.stringify([
+				'compiled-mapping-v2',
+				source.type,
+				source.expression,
+				...(source.related ? ['related-read-v1'] : []),
+			])
 		: (builtinMappingIdentity(fn) ?? fn.toString());
 }
 
@@ -59,26 +65,6 @@ export function validateFunctionStringBrowser(
 		}
 
 		try {
-			let testFnString = fnString;
-
-			if (
-				isSimpleExpression(fnString) ||
-				(fnString.startsWith('{') && fnString.endsWith('}') && !fnString.includes('return'))
-			) {
-				const varDeclarations = approved_vars
-					.map((varName) => {
-						if (varName === 'issue') return `${varName} = ${JSON.stringify(defaultIssue)}`;
-						if (varName === 'api_version') return `${varName} = "2"`;
-						if (varName === 'value') return `${varName} = "test value"`;
-						if (varName === 'data_source') return `${varName} = {}`;
-						return `${varName} = {}`;
-					})
-					.join(', ');
-
-				testFnString = `(${varDeclarations}) => ${fnString}`;
-			}
-			debugLog(`checking function: ${testFnString.substring(0, 100)}`);
-
 			const context: Record<string, any> = {};
 			Object.keys(SAFE_GLOBALS).forEach((key) => {
 				context[key] = (SAFE_GLOBALS as any)[key];
@@ -117,7 +103,6 @@ export function validateFunctionStringBrowser(
 			func(...testArgs, ...contextValues);
 			resolve({ isValid: true });
 		} catch (error) {
-			debugLog('Not valid');
 			resolve({
 				isValid: false,
 				errorMessage: `Runtime error: ${(error as Error).message}`,
@@ -158,26 +143,27 @@ export async function safeStringToFunction(
 	exprString: string,
 	type: 'toJira' | 'fromJira' = 'toJira',
 	extraValidate: boolean = true,
+	related: boolean = false,
 ): Promise<((...args: any[]) => any) | null> {
+	related = related && type === 'fromJira';
 	try {
 		if (exprString.trim().length === 0) {
 			const empty = () => null;
-			compiledSources.set(empty, { expression: '', type });
+			compiledSources.set(empty, { expression: '', type, related });
 			return empty;
 		}
 		if (extraValidate) {
 			const validation = await validateFunctionString(
 				exprString,
-				type === 'fromJira' ? FROM_JIRA_PARAMS : TO_JIRA_PARAMS,
+				type === 'fromJira' ? [...FROM_JIRA_PARAMS, ...(related ? ['related'] : [])] : TO_JIRA_PARAMS,
 			);
 			if (!validation.isValid) {
-				console.warn(`Invalid function: ${validation.errorMessage}`);
-				// new Notice(`Invalid function: ${validation.errorMessage}`);
+				console.warn('Invalid mapping function');
 				return null;
 			}
 		}
 
-		const { body } = normalizeMappingSource(exprString, type);
+		const { body, parameters } = normalizeMappingSource(exprString, type, related);
 
 		const context = {
 			jiraToMarkdown,
@@ -194,25 +180,29 @@ export async function safeStringToFunction(
 			Object,
 		};
 
-		const fn = new Function(
-			...(type === 'toJira' ? TO_JIRA_PARAMS : FROM_JIRA_PARAMS),
-			'context',
-			`with (context) { ${body} }`,
-		);
+		const fn = new Function(...parameters, 'context', `with (context) { ${body} }`);
 		// Trusted configured JS, compiled once. Callers decide strict vs legacy error handling.
 		const callable =
 			type === 'toJira'
 				? function (value: any, api_version?: '2' | '3', data_source?: Record<string, any>) {
 						return fn.call(context, value, api_version, data_source, context);
 					}
-				: function (issue: JiraIssue, api_version?: '2' | '3', data_source?: Record<string, any>) {
-						return fn.call(context, issue, api_version, data_source, context);
-					};
-		compiledSources.set(callable, { expression: exprString, type });
+				: related
+					? function (
+							issue: JiraIssue,
+							api_version?: '2' | '3',
+							data_source?: Record<string, any>,
+							relatedContext?: RelatedContext,
+						) {
+							return fn.call(context, issue, api_version, data_source, relatedContext, context);
+						}
+					: function (issue: JiraIssue, api_version?: '2' | '3', data_source?: Record<string, any>) {
+							return fn.call(context, issue, api_version, data_source, context);
+						};
+		compiledSources.set(callable, { expression: exprString, type, related });
 		return callable;
-	} catch (error) {
-		console.error('Failed to parse function:', error);
-		new Notice(`Failed to create function: ${(error as Error).message}`);
+	} catch {
+		new Notice('Failed to create mapping function');
 		return null;
 	}
 }
@@ -279,24 +269,45 @@ export function functionToExpressionString(fn: (...args: any[]) => any): string 
 		}
 
 		// If we can't parse it properly, return empty string
-		console.error('Failed to extract expression from function:', fnStr);
 		new Notice('Failed to extract expression from function');
 		return '';
-	} catch (error) {
-		console.error('Error converting function to expression string:', error);
+	} catch {
+		console.error('Error converting function to expression string');
 		return '';
 	}
 }
 
 export async function transform_string_to_functions_mappings(
-	mappings: Record<string, { toJira: string; fromJira: string; jiraFieldName?: string }>,
+	mappings: Record<string, { toJira: string; fromJira: string; jiraFieldName?: string; related?: unknown }>,
 	extraValidate: boolean = true,
 ) {
 	// Also convert to functions for runtime use
 	const transformedMappings: Record<string, FieldMapping> = {};
-	for (const [fieldName, { toJira, fromJira, jiraFieldName }] of Object.entries(mappings)) {
-		const toJiraFn = await safeStringToFunction(toJira, 'toJira', extraValidate);
-		const fromJiraFn = await safeStringToFunction(fromJira, 'fromJira', extraValidate);
+	const blocked = (expression: string, type: 'toJira' | 'fromJira') => {
+		const fn = () => {
+			throw new Error('invalid-config');
+		};
+		compiledSources.set(fn, { expression, type, related: type === 'fromJira' });
+		return fn;
+	};
+	for (const [fieldName, { toJira, fromJira, jiraFieldName, related }] of Object.entries(mappings)) {
+		const state = relatedConfigState(related);
+		let toJiraFn = await safeStringToFunction(toJira, 'toJira', state.state === 'legacy' && extraValidate);
+		// Metadata-enabled rows never execute during settings load, even if legacy validation is enabled.
+		let fromJiraFn =
+			state.state === 'unavailable'
+				? blocked(fromJira, 'fromJira')
+				: await safeStringToFunction(
+						fromJira,
+						'fromJira',
+						state.state === 'legacy' && extraValidate,
+						state.state === 'ready',
+					);
+		if (state.state !== 'legacy') {
+			// A persisted invalid opt-in must shadow the builtin, never disappear.
+			toJiraFn ??= blocked(toJira, 'toJira');
+			fromJiraFn ??= blocked(fromJira, 'fromJira');
+		}
 
 		if (toJiraFn && fromJiraFn) {
 			transformedMappings[fieldName] = {
@@ -307,9 +318,10 @@ export async function transform_string_to_functions_mappings(
 					data_source?: Record<string, any>,
 				) => any,
 				...(jiraFieldName ? { jiraFieldName } : {}),
+				...(state.state === 'legacy' ? {} : { relatedState: state }),
 			};
 		} else {
-			console.warn(`Invalid function in field: ${fieldName}`);
+			console.warn('Invalid field mapping');
 		}
 	}
 	return transformedMappings;

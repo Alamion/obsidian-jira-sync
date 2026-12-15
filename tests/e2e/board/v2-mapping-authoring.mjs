@@ -219,8 +219,8 @@ export async function run(h, { vaultPath }) {
 	);
 	const layout = await h.evaluate(`(() => {
 			const [from, to] = document.querySelectorAll('.mapping-authoring-direction');
-			const fromDetails = [...from.querySelectorAll('details')];
-			const toDetails = [...to.querySelectorAll('details')];
+			const fromDetails = [...from.querySelectorAll(':scope > details')];
+			const toDetails = [...to.querySelectorAll(':scope > details')];
 			return {
 				fromDetails: fromDetails.length,
 				issueMode: !!fromDetails[0]?.querySelector('[data-mapping="issue-mode"]'),
@@ -228,6 +228,7 @@ export async function run(h, { vaultPath }) {
 				extraValues: !!fromDetails[0]?.querySelector('[data-mapping="data-source"]'),
 				json: !!fromDetails[1]?.querySelector('.jira-raw-issue-container'),
 				fromTests: !!fromDetails[2]?.classList.contains('mapping-authoring-tests'),
+				related: !!fromDetails[3]?.querySelector('[data-mapping="related-enabled"]'),
 				toDetails: toDetails.length,
 				valueMode: !!toDetails[0]?.querySelector('[data-mapping="value-mode"]'),
 				value: !!toDetails[0]?.querySelector('[data-mapping="value"]'),
@@ -237,12 +238,13 @@ export async function run(h, { vaultPath }) {
 			};
 		})()`);
 	assert.deepEqual(layout, {
-		fromDetails: 3,
+		fromDetails: 4,
 		issueMode: true,
 		issueKey: true,
 		extraValues: true,
 		json: true,
 		fromTests: true,
+		related: true,
 		toDetails: 2,
 		valueMode: true,
 		value: true,
@@ -474,13 +476,18 @@ export async function run(h, { vaultPath }) {
 	})()`);
 	await h.waitFor(`document.querySelector('[data-mapping="note-value"]').dataset.status==='stale'`);
 	await status('unsupported-input', 'to-result');
-	h.check('stale note preview explains staleness instead of claiming deletion',
+	h.check(
+		'stale note preview explains staleness instead of claiming deletion',
 		await h.evaluate(`document.querySelector('[data-mapping="to-result-source"]').textContent===
-			document.querySelector('[data-mapping="note-value"]').textContent`));
+			document.querySelector('[data-mapping="note-value"]').textContent`),
+	);
 	for (const theme of ['light', 'dark']) {
 		for (const width of [1440, 390]) {
 			await h.client.send('Emulation.setDeviceMetricsOverride', {
-				width, height: 900, deviceScaleFactor: 1, mobile: false,
+				width,
+				height: 900,
+				deviceScaleFactor: 1,
+				mobile: false,
 			});
 			await h.evaluate(`(()=>{
 				document.body.classList.toggle('theme-dark',${theme === 'dark'});
@@ -491,7 +498,10 @@ export async function run(h, { vaultPath }) {
 		}
 	}
 	await h.client.send('Emulation.setDeviceMetricsOverride', {
-		width: 1440, height: 900, deviceScaleFactor: 1, mobile: false,
+		width: 1440,
+		height: 900,
+		deviceScaleFactor: 1,
+		mobile: false,
 	});
 	h.check(
 		'an edited note invalidates the selected value instead of reusing it',
@@ -505,16 +515,20 @@ export async function run(h, { vaultPath }) {
 		return null
 	})()`);
 	// Explicit reload retains the selected path and reads the new snapshot.
-	h.check('Reload selected note is keyboard-focusable',
+	h.check(
+		'Reload selected note is keyboard-focusable',
 		await h.evaluate(`(()=>{
 			const button=document.querySelector('[data-mapping="reload-note"]');
 			button.focus();return document.activeElement===button && button.tabIndex>=0;
-		})()`));
+		})()`),
+	);
 	await key('Enter', 'Enter', 13);
 	await h.waitFor(`document.querySelector('[data-mapping="note-value"]').textContent.includes('Note value')`);
 	await status('success', 'to-result');
-	h.check('Reload selected note recovers the preview without reselecting its path',
-		await h.evaluate(`document.querySelector('[data-mapping="note-path"]').value===${JSON.stringify(notePath)}`));
+	h.check(
+		'Reload selected note recovers the preview without reselecting its path',
+		await h.evaluate(`document.querySelector('[data-mapping="note-path"]').value===${JSON.stringify(notePath)}`),
+	);
 	// Sync sends only frontmatter, so a body-only section must not be substituted.
 	await change('[data-mapping="field-name"]', 'summary');
 	await status('unsupported-input', 'to-result');
@@ -1050,13 +1064,17 @@ export async function run(h, { vaultPath }) {
 	);
 	h.client.ws.removeEventListener('message', capture);
 	await h.reload(`typeof app!=='undefined' && app.workspace.layoutReady && Boolean(${plugin})`);
-	h.check('saved custom nested-field mapping is compiled and usable after actual host reload',
+	h.check(
+		'saved custom nested-field mapping is compiled and usable after actual host reload',
 		await h.evaluate(`(()=>{
 			const fn=${plugin}.settings.fieldMapping.fieldMappings.review_summary?.fromJira;
 			return typeof fn==='function' && fn({fields:{customfield_demo:{value:'After reload'}}},'3',{})==='After reload';
-		})()`));
-	h.check('host reload preserves note bytes and the saved mapping sources',
+		})()`),
+	);
+	h.check(
+		'host reload preserves note bytes and the saved mapping sources',
 		JSON.stringify(await hashNotes()) === JSON.stringify(notesBefore) &&
-		JSON.stringify((await h.readSettings()).fieldMapping.fieldMappingsStrings) ===
-			JSON.stringify(settings.fieldMapping.fieldMappingsStrings));
+			JSON.stringify((await h.readSettings()).fieldMapping.fieldMappingsStrings) ===
+				JSON.stringify(settings.fieldMapping.fieldMappingsStrings),
+	);
 }

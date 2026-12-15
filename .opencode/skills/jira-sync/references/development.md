@@ -91,6 +91,19 @@ Bad: a second search paginator, import queue, scheduler or account-selection swi
 
 ### Keep changes easy to verify
 
+- `tests/e2e/run-isolated.sh --check <command...>` runs non-native checks in the
+  same disposable checkout as native suites. Archive exclusions remove `.env*`,
+  `.npmrc`, `.netrc`, `*.local.json` and plugin `data.json` before copying.
+  `--check` initializes an empty Git repository without templates in the copy:
+  Git-aware scanner checks must resolve the copy's `.gitignore`, not the
+  enclosing checkout's ignored `tmp/`. Run the scanner Git candidate contract
+  directly in the real checkout too before delivery.
+  The child environment is an explicit runner-option allowlist with
+  `RUN_INTEGRATION_TESTS=false`; do not forward arbitrary `JIRA_*`/`E2E_*`.
+  `tests/e2e/isolated-checkout.test.mjs` verifies synthetic secrets, stdin/args,
+  failure exit codes and cleanup without opening real private configuration.
+  Native evidence remains in the selected `E2E_WORKDIR`, outside the copy.
+
 - Start with one representative real entry point and observable readback.
 - Preserve ordinary frontmatter/body phases and completion-observer timing.
   Board strict writes are intentionally different; observers defer past the lease.
@@ -132,15 +145,29 @@ Bad: a second search paginator, import queue, scheduler or account-selection swi
 
 ## Mapping details
 
+For related sources, read
+[the related authoring owner map](mapping-authoring.md#related-issue-mapping).
+Reuse `src/tools/relatedRelations.ts` for immediate link/parent/subtask discovery
+and `src/sync/relatedIssueResolver.ts` for shared scoped reads/budgets. The existing
+`MappingAuthoringModal.ts` owns the draft and main/related inspector selection;
+`RelatedSourcesEditor.ts`, `completions.ts` and `temporaryTests.ts` extend it.
+Do not introduce a second viewer, request cache, scheduler or related runtime root.
+The native `v2-related-mapping` suite continues through
+`tests/e2e/board/related-authoring-scenario.mjs` and
+`tests/e2e/board/related-refresh-scenario.mjs` for production authoring, folder,
+board and create flows. Both CI workflows run the offline isolation and
+`tests/e2e/related-mapping-parity.test.mjs` guest/reference contracts.
+
 - `src/default/obsidianJiraFieldsMapping.ts` owns builtins; saved custom expressions
   retain precedence. `parent_key` is read-only and does not add fields to every note.
 - `src/tools/convertFunctionString.ts` validates expressions with acorn and tracks
   authored identity. Never fingerprint a compiled function's `toString()`.
 - `scripts/builtin-mapping-provenance.mjs` captures authored builtin/helper revision
   before minification. Builtin expressions must survive ES2018 downleveling,
-  serialization, Load Defaults, save and reload.
-- Trusted helpers include Markdown/ADF conversions, JSON, Math and Date. These
-  expressions execute on the UI thread; validation is not sandboxing or a deadline.
+  serialization, selective catalog copy, save and reload.
+- Saved expressions run as trusted JavaScript during sync. Editor previews use
+  a bounded QuickJS guest in a disposable Worker, with no host fallback. See
+  [mapping authoring](mapping-authoring.md) for target checks and helper parity.
 - Note markers are owned by `src/tools/sectionTools.ts` and postprocessing:
   `` `jira-sync-section-*` ``, `` `jira-sync-line-*` ``,
   `` `jira-sync-inline-*` `` through `` `jira-sync-end` ``.
