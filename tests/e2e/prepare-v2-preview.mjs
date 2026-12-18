@@ -196,7 +196,7 @@ export async function prepareV2Preview(destination, bundleDirectory) {
 	await writeFile(join(vault, '.obsidian/app.json'), '{}');
 	await writeFile(
 		join(vault, 'START HERE.md'),
-		`# V2 — isolated settings review
+		`# Kanban — isolated settings review
 
 1. Enable community plugins in **this isolated vault** if prompted. No other vault/profile is used.
 2. Open [[Diagnostics Demo.base]] to see **Diagnostics** in the board toolbar and warning icons on affected cards. Twelve deliberately stale demo bindings use an invalid saved creation stamp (fileCtime = 0). Open the panel, try group selection/search/pagination, and inspect hidden notes. This is a synthetic binding violation, not a real unfinished Jira operation: pending/outdated journals stay empty and no timer or recovery job is fabricated.
@@ -206,7 +206,7 @@ export async function prepareV2Preview(destination, bundleDirectory) {
 6. Review Jira bindings supports search and state filters. Standard self/link/openLink URLs can suggest a configured connection, but only Confirm creates a draft binding. No identity is inferred from a key or a sole account. Do not confirm the deliberately stale demo bindings merely to display diagnostics.
 7. Cancel to discard, or Apply to save only the view. Global appearance defaults are the last section in Settings → Jira Issue Manager. Each healthy card has a native note-action menu; the stale-binding demo deliberately blocks note mutations while retaining note opening.
 
-This is a developing native V2 surface, not final product acceptance or final design approval. Jira/local moves, precise card positioning and timers are not enabled yet. The offline connection has no credentials; no real Jira stand is configured. A Jira-looking key does not bind a note. Existing review vaults/drafts are never overwritten.
+This vault is for offline review. Its connection has no credentials. A Jira-looking key does not bind a note. To exercise Jira transitions and creation, use the isolated board suites with their local Jira fixture. Timer controls require a Timekeep layout block and a supported tracker in the note.
 `,
 	);
 	await writeFile(

@@ -16,6 +16,7 @@ import { createRelatedEvaluation, RelatedMappingFailure } from './relatedMapping
 import { prepareRelatedIssues } from '../sync/relatedIssueResolver';
 import { copyMappingInput } from './mappingInput';
 import { previewPolicy } from '../settings/mappings/preview/policy';
+import { assertJiraIssueResponse } from './jiraIssueIdentity';
 
 export { kanbanMappings, kanbanMappingSignature } from './mappingContract';
 export type RegularSyncCompletion = (file: TFile, evidence?: RegularSyncEvidence) => Promise<void>;
@@ -212,6 +213,146 @@ export function projectJiraNote(
 		.replace(/\r?\n/g, newline)
 		.replace(/(?:\r?\n)$/, '');
 	return { content: match[1] + header + match[3] + body, frontmatter: projected };
+}
+
+/** Board-only projection. A converter sees earlier successes, but cannot mutate another target. */
+export async function projectBoardNote(
+	plugin: JiraPlugin,
+	content: string,
+	issue: JiraIssue,
+	context: RequestContext,
+	options: {
+		keyProperty: string;
+		statusProperty: string;
+		summaryProperty?: string;
+		parentProperty?: string;
+		partial?: boolean;
+		retry?: boolean;
+		current(): void;
+	},
+) {
+	const { keyProperty, statusProperty, summaryProperty = 'summary', parentProperty = 'parent_key' } = options;
+	const roles = [
+		'key',
+		keyProperty,
+		statusProperty,
+		summaryProperty,
+		parentProperty,
+		'self',
+		'link',
+		'openLink',
+		'openlink',
+	];
+	assertPlainMappingRoles(plugin, roles);
+	const signature = pullContractInput(plugin, keyProperty, statusProperty);
+	const check = () => {
+		options.current();
+		resolveContextConnection(plugin.settings.connections, context);
+		if (signature !== pullContractInput(plugin, keyProperty, statusProperty)) throw new Error('mapping-changed');
+	};
+	check();
+	assertJiraIssueResponse(issue, context, issue.key);
+	const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content);
+	if (!match) throw new Error('frontmatter-unavailable');
+	const doc = parseDocument(match[1]);
+	if (doc.errors.length || !isMap(doc.contents)) throw new Error('frontmatter-unavailable');
+	const body = content.slice(match[0].length);
+	const sections = extractAllJiraSyncValuesFromContent(body, true);
+	const updates: Record<string, string> = Object.create(null);
+	const custom = plugin.settings.fieldMapping.fieldMappings;
+	const mappings = kanbanMappings(plugin);
+	const ownership = getPropertyOwnership(plugin);
+	ownership.assertJiraWrite(roles.map((key) => 'note.' + key));
+	const reserved = ownership.state().properties;
+	if (!options.retry) for (const property of Object.keys(reserved)) doc.delete(property.slice(5));
+	const data = doc.toJS() as Record<string, unknown>;
+	const required = new Set(['key', keyProperty, statusProperty, summaryProperty, parentProperty, 'self', 'link']);
+	const targets = new Set([...Object.keys(data), ...Object.keys(sections), ...required, ...Object.keys(custom)]);
+	const configs: Record<string, RelatedMappingConfigV1> = Object.create(null);
+	for (const key of targets) {
+		if (reserved['note.' + key]) continue;
+		const state = mappings[key]?.relatedState;
+		if (state?.state === 'ready') configs[key] = state.config;
+	}
+	const related = Object.keys(configs).length
+		? await prepareRelatedIssues(plugin, issue, configs, context, { current: check })
+		: undefined;
+	check();
+	issue = related?.main ?? issue;
+	const link = context.expectedBaseUrl + '/browse/' + issue.key;
+	const self = issue.self || `${context.expectedBaseUrl}/rest/api/${context.apiVersion}/issue/${issue.key}`;
+	const errors: string[] = [];
+	const has = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
+	for (const key of targets) {
+		if (reserved['note.' + key]) continue;
+		const marker = has(sections, key);
+		const parent = key === parentProperty || key === 'parent' || key === 'parent_key';
+		const isKey = key === keyProperty || key === 'key';
+		const open = key === 'openLink' || key === 'openlink';
+		try {
+			let value: unknown;
+			if (
+				!has(custom, key) &&
+				(isKey ||
+					key === 'link' ||
+					open ||
+					parent ||
+					key === summaryProperty ||
+					key === statusProperty ||
+					key === 'self')
+			) {
+				if (isKey) value = issue.key;
+				else if (key === 'self') value = self;
+				else if (key === 'link') value = link;
+				else if (open) value = `[${issue.key}](${link})`;
+				else if (parent) value = issue.fields.parent?.key ?? '';
+				else if (key === statusProperty) value = issue.fields.status?.name;
+				else value = issue.fields.summary;
+			} else {
+				if (!has(mappings, key) && !has(issue.fields, key)) continue;
+				const input = structuredClone(data);
+				if (marker && !has(input, key)) input[key] = sections[key];
+				const applied = updateFieldFromJira(
+					key,
+					input,
+					structuredClone(issue),
+					mappings,
+					context.apiVersion,
+					true,
+					undefined,
+					related?.snapshots[key],
+				);
+				value = applied ? input[key] : undefined;
+			}
+			if (parent && !issue.fields.parent) value = '';
+			if (
+				(isKey && value !== issue.key) ||
+				(key === 'self' && value !== self) ||
+				(key === 'link' && value !== link) ||
+				(open && value !== `[${issue.key}](${link})` && value !== link) ||
+				(key === statusProperty && (value == null || value === ''))
+			)
+				throw new Error('mapping-unavailable');
+			if (value == null) continue;
+			if (marker) updates[key] = String(value);
+			if (has(data, key) || !marker || required.has(key)) {
+				doc.set(key, value);
+				Object.defineProperty(data, key, { value, enumerable: true, writable: true, configurable: true });
+			}
+		} catch (error) {
+			if (!options.partial) throw error;
+			errors.push(key);
+		}
+	}
+	check();
+	const rendered = updateJiraSyncContent(body, updates, true);
+	return {
+		content: `---\n${doc.toString({ lineWidth: 0 })}---\n${rendered}`,
+		frontmatter: data,
+		errors,
+		check,
+		main: issue,
+	};
 }
 
 export function activeRelatedConfigs(plugin: JiraPlugin, content: string): Record<string, RelatedMappingConfigV1> {
@@ -516,7 +657,7 @@ function updateFieldFromJira(
 	strict = false,
 	onMappingError?: () => void,
 	snapshot?: RelatedSnapshotV1,
-): void {
+): boolean {
 	try {
 		let value = issue.fields[key];
 
@@ -544,12 +685,14 @@ function updateFieldFromJira(
 		// Only update if value exists
 		if (value !== null && value !== undefined) {
 			targetObject[key] = value;
+			return true;
 		}
 	} catch (e) {
 		onMappingError?.();
 		if (strict) throw new JiraFieldMappingError(key, e);
 		notifyMappingFailure();
 	}
+	return false;
 }
 
 function notifyMappingFailure(): void {

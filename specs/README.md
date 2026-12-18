@@ -27,6 +27,8 @@ repeat its deployment/live-Jira commands.
   [validation scenarios](007-related-issue-mapping/quickstart.md),
   [acceptance and minimum-host limitation](007-related-issue-mapping/evidence.md#final-acceptance).
 
+- [Kanban: moves by status and notes from templates](009-kanban-status-templates/spec.md)
+
 ## Relocation map
 
 Historical reports may quote their original repository-relative paths as part of

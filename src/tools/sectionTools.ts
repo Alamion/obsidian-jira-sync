@@ -12,7 +12,38 @@ interface ParsedBlock {
 	fullMatch: string;
 }
 
-export function parseFileContent(fileContent: string): ParsedBlock[] {
+export function trackerRanges(text: string) {
+	const ranges: { start: number; end: number }[] = [];
+	let fence: { start: number; run: string; tracker: boolean } | undefined;
+	for (const line of text.matchAll(/^( {0,3})(`{3,}|~{3,})([^\r\n]*)(?:\r?\n|$)/gm)) {
+		const [, , run, info] = line;
+		if (!fence) {
+			fence = { start: line.index, run, tracker: /^(timekeep|simple-time-tracker)(?:\s|$)/.test(info.trim()) };
+		} else if (run.startsWith(fence.run) && !info.trim()) {
+			if (fence.tracker) ranges.push({ start: fence.start, end: line.index + line[0].length });
+			fence = undefined;
+		}
+	}
+	if (fence?.tracker) ranges.push({ start: fence.start, end: text.length });
+	return ranges;
+}
+
+export function parseFileContent(fileContent: string, protectTrackers = false): ParsedBlock[] {
+	if (!protectTrackers) return parseSegment(fileContent);
+	const result: ParsedBlock[] = [];
+	let offset = 0;
+	for (const { start, end } of [
+		...trackerRanges(fileContent),
+		{ start: fileContent.length, end: fileContent.length },
+	]) {
+		for (const block of parseSegment(fileContent.slice(offset, start)))
+			result.push({ ...block, startIndex: block.startIndex + offset, endIndex: block.endIndex + offset });
+		offset = end;
+	}
+	return result;
+}
+
+function parseSegment(fileContent: string): ParsedBlock[] {
 	const blocks: ParsedBlock[] = [];
 	let match;
 
@@ -72,8 +103,11 @@ export function parseFileContent(fileContent: string): ParsedBlock[] {
 	return blocks;
 }
 
-export function extractAllJiraSyncValuesFromContent(fileContent: string): Record<string, string> {
-	const blocks = parseFileContent(fileContent);
+export function extractAllJiraSyncValuesFromContent(
+	fileContent: string,
+	protectTrackers = false,
+): Record<string, string> {
+	const blocks = parseFileContent(fileContent, protectTrackers);
 	const result: Record<string, string> = {};
 
 	for (const block of blocks) {
@@ -84,8 +118,12 @@ export function extractAllJiraSyncValuesFromContent(fileContent: string): Record
 	return result;
 }
 
-export function updateJiraSyncContent(fileContent: string, updates: Record<string, string | number | object>): string {
-	const blocks = parseFileContent(fileContent);
+export function updateJiraSyncContent(
+	fileContent: string,
+	updates: Record<string, string | number | object>,
+	protectTrackers = false,
+): string {
+	const blocks = parseFileContent(fileContent, protectTrackers);
 
 	// Sort blocks in reverse order to replace from end to start
 	// This prevents index shifting issues
@@ -94,7 +132,7 @@ export function updateJiraSyncContent(fileContent: string, updates: Record<strin
 	let result = fileContent;
 
 	for (const block of blocks) {
-		if (!(block.name in updates)) {
+		if (!Object.prototype.hasOwnProperty.call(updates, block.name)) {
 			continue;
 		}
 
@@ -120,5 +158,8 @@ export function updateJiraSyncContent(fileContent: string, updates: Record<strin
 		result = result.substring(0, block.startIndex) + newBlock + result.substring(block.endIndex);
 	}
 
+	const trackers = (text: string) => trackerRanges(text).map(({ start, end }) => text.slice(start, end));
+	if (protectTrackers && JSON.stringify(trackers(result)) !== JSON.stringify(trackers(fileContent)))
+		throw new Error('creation-template-unsupported');
 	return result;
 }

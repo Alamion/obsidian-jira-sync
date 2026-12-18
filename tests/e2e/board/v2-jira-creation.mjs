@@ -117,7 +117,11 @@ export async function run(h, { vaultPath }) {
 			ordinary.includes('summary: Ordinary main-template card') &&
 				ordinary.includes('jira-sync-section-comments'),
 		);
-		assert(!ordinary.includes('timekeep') && !/^key:/m.test(ordinary) && !/^status:/m.test(ordinary));
+		assert(
+			ordinary.includes('```timekeep  \n{"entries":[]}  \n```  ') &&
+				/^key:/m.test(ordinary) &&
+				/^status:/m.test(ordinary),
+		);
 		assert.equal((await h.ledger()).length, offset);
 		await h.evaluate(`document.querySelector('.modal > :is(.modal-close-button,.modal-header-button)').click()`);
 		h.check(
@@ -171,6 +175,7 @@ export async function run(h, { vaultPath }) {
 		assert(writes[0].fields.includes('summary') && !writes[0].fields.includes('status'));
 		assert.equal(ledger.filter((row) => row.path.endsWith('/transitions') && row.method === 'POST').length, 0);
 		const cloud = await h.readVault(folder + '/Cloud created.md');
+		assert(cloud.includes('```timekeep  \n{"entries":[]}  \n```  '));
 		assert(cloud.includes('key: CREATE-') && cloud.includes('status: To Do') && cloud.includes('/browse/CREATE-'));
 		assert(await h.evaluate(`!!app.vault.getFolderByPath(${JSON.stringify(folder)})`));
 		assert.equal(await h.evaluate(`${runtime}.creations.read().length`), 0);
@@ -280,7 +285,7 @@ export async function run(h, { vaultPath }) {
 		);
 		await input('[data-jira-create-name]', 'Template retry');
 		await h.evaluate(
-			`(async()=>{await app.vault.modify(app.vault.getFileByPath('Main creation template.md'),'---\\nkey:\\n---\\n\`jira-sync-section-not-supported\`');return null})()`,
+			`(async()=>{await app.vault.modify(app.vault.getFileByPath('Main creation template.md'),'---\\nkey: [\\n---\\n');return null})()`,
 		);
 		await h.click('[data-action="create-jira-card"]');
 		await h.waitFor(
@@ -449,6 +454,208 @@ export async function run(h, { vaultPath }) {
 			'explicitly associated lost-key recovery performs GET-only canonical scope/status checks and finishes exact local creation/binding without another POST',
 			true,
 		);
+		const partialPath = folder + '/Mapped retry.md';
+		const tracker = '~~~simple-time-tracker\nnot-json\n~~~\n';
+		const filled = mainTemplate.replace('key:', 'key:\nparent: OLD-1\nself:\nopenlink:') + '\n' + tracker;
+		await h.evaluate(
+			`(async()=>{await app.vault.modify(app.vault.getFileByPath('Main creation template.md'),${JSON.stringify(filled)});return null})()`,
+		);
+		const mapping = (broken) =>
+			h.evaluate(`(()=>{
+			const rows=${plugin}.settings.fieldMapping.fieldMappings;
+			rows.first={fromJira:issue=>'first-'+issue.key,toJira:()=>null};
+			if(${broken})rows.key={fromJira:()=>{throw Error('invalid key')},toJira:()=>null};
+			rows.problem={fromJira:issue=>${broken ? 'issue.fields.nonexistent.value' : "'fixed-'+issue.key"},toJira:()=>null};
+			rows.last={fromJira:issue=>'last-'+issue.key,toJira:()=>null};
+			return null;
+		})()`);
+		await mapping(true);
+		await open(1);
+		await input('[data-jira-create-name]', 'Mapped retry');
+		await input('[data-create-field="summary"] input', 'Mapping fixture');
+		const beforeRetry = (await h.ledger()).length;
+		await h.click('[data-action="create-jira-card"]');
+		await h.waitFor(
+			`${runtime}.creations.read()[0]?.state==='note-created'&&document.querySelector('.notice-container')?.textContent.includes('problem')`,
+			30000,
+		);
+		const pending = await h.evaluate(`${runtime}.creations.read()[0]`);
+		const partial = await h.readVault(partialPath);
+		assert.equal(parse(partial.split('---')[1]).key, null);
+		assert(
+			!JSON.parse(parse(await h.readVault(path)).views[0].jiraKanban).jira.connectionBindings.some(
+				(b) => b.path === partialPath,
+			),
+		);
+		assert(
+			partial.includes('first-' + pending.issueKey) &&
+				partial.includes('last-' + pending.issueKey) &&
+				!partial.includes('problem:'),
+		);
+		await shot('mapping-partial-en-dark');
+		await h.restart();
+		await h.waitFor(`!!${runtime}`, 30000);
+		await h.evaluate(`(async()=>{
+			await app.workspace.openLinkText(${JSON.stringify(path)},'',false);
+			await app.vault.append(app.vault.getFileByPath(${JSON.stringify(partialPath)}),'\\nUser addition\\n');return null;
+		})()`);
+		await h.waitFor(`!!${view}.v2?.snapshot`);
+		await mapping(false);
+		const changeStatus = (id, name) => h.patchJiraFixture('/jira-b', pending.issueKey, { status: { id, name } });
+		await changeStatus('99', 'Outside board');
+		await open(1);
+		await h.evaluate(`document.querySelector('${modal} .checkbox-container').click()`);
+		await h.click('[data-action="recover-jira-creation"]');
+		await h.waitFor(
+			`document.querySelector('${modal}').textContent.includes('Add the current Jira status')`,
+			30000,
+		);
+		assert.equal(await h.readVault(partialPath), partial + '\nUser addition\n');
+		await shot('mapping-retry-unlisted');
+		await changeStatus('4', 'Done');
+		await h.evaluate(`(async()=>{
+			const vault=app.vault,path=${JSON.stringify(partialPath)};
+			await vault.rename(vault.getFileByPath(path),'Original held.md');
+			await vault.create(path,'Replacement note');return null;
+		})()`);
+		await h.click('[data-action="recover-jira-creation"]');
+		await h.waitFor(
+			`document.querySelector('${modal}').textContent.includes('missing or has been replaced')`,
+			30000,
+		);
+		assert.equal(await h.readVault(partialPath), 'Replacement note');
+		await h.evaluate(`(async()=>{
+			const vault=app.vault,path=${JSON.stringify(partialPath)};
+			await vault.delete(vault.getFileByPath(path));
+			await vault.rename(vault.getFileByPath('Original held.md'),path);return null;
+		})()`);
+		await h.evaluate(`(()=>{
+			const vault=app.vault, process=vault.process;
+			vault.process=async function(file,...args){
+				if(file.path===${JSON.stringify(partialPath)}){
+					vault.process=process;
+					await vault.append(file,'Concurrent edit\\n');
+				}
+				return process.call(this,file,...args);
+			};
+		})()`);
+		await h.click('[data-action="recover-jira-creation"]');
+		await h.waitFor(
+			`document.querySelector('${modal}').textContent.includes('note key or field roles changed')`,
+			30000,
+		);
+		assert.equal(await h.readVault(partialPath), partial + '\nUser addition\nConcurrent edit\n');
+		await h.click('[data-action="recover-jira-creation"]');
+		await h.waitFor(`${runtime}.creations.read().length===0`, 30000);
+		const final = await h.readVault(partialPath);
+		assert(
+			final.includes('Concurrent edit') &&
+				final.includes(tracker) &&
+				final.includes(mainTemplate.split('### Time spent')[1].split('### Description')[0]),
+		);
+		const projected = parse(final.split('---')[1]);
+		assert.equal(projected.key, pending.issueKey);
+		assert.equal(projected.parent, '');
+		assert(projected.self.includes('/jira-b/rest/api/'));
+		assert.equal(projected.openlink, `[${pending.issueKey}](${projected.link})`);
+		assert(
+			final.includes('fixed-' + pending.issueKey) &&
+				final.includes('User addition') &&
+				final.includes('status: Done'),
+		);
+		assert.equal((await h.ledger()).slice(beforeRetry).filter((r) => r.method === 'POST').length, 1);
+		assert.equal(
+			JSON.parse(parse(await h.readVault(path)).views[0].jiraKanban).jira.connectionBindings.filter(
+				(b) => b.path === partialPath,
+			).length,
+			1,
+		);
+		await h.evaluate(`document.querySelector('.modal > :is(.modal-close-button,.modal-header-button)').click()`);
+		h.check(
+			'partial projection survives restart, rejects unlisted status and repairs the edited file with one POST total',
+			true,
+		);
+		const identityKey = 'LOCAL-901',
+			localPath = folder + '/Local identity.md',
+			renamed = folder + '/Renamed local.md';
+		await h.seedJiraFixture('/jira-a', identityKey);
+		const baseUrl = initial.connections[0].jiraUrl.replace(/\/$/, '');
+		const localTemplate = `---\nkey: ${identityKey}\nparent: OLD-1\nstatus: To Do\nlink: ${baseUrl}/browse/${identityKey}\nself: ${baseUrl}/rest/api/3/issue/${identityKey}\nopenlink: old\n---\n~~~simple-time-tracker\nnot-json\n~~~\n`;
+		await h.evaluate(`(async()=>{
+			await app.vault.modify(app.vault.getFileByPath('Main creation template.md'),${JSON.stringify(localTemplate)});
+			await ${plugin}.saveSettings(s=>({global:{...s.global,issuesFolder:${JSON.stringify(folder)}}}));return null;
+		})()`);
+		const localOffset = (await h.ledger()).length;
+		await h.click(surface + ' [data-column-id="todo"] [data-action="add-card"]');
+		await input('[data-creation-name]', 'Local identity');
+		await h.click('[data-action="create-local-card"]');
+		await h.waitFor(
+			`typeof ${plugin}.settings.localCardOrigins?.[${JSON.stringify(localPath)}]==='number'&&document.querySelector('.notice-container').textContent.includes('Local identity')`,
+		);
+		await h.evaluate(`document.querySelector('.modal > :is(.modal-close-button,.modal-header-button)').click()`);
+		const localBytes = await h.readVault(localPath);
+		assert(
+			localBytes.includes('parent: OLD-1') &&
+				localBytes.includes('openlink: old') &&
+				localBytes.includes('~~~simple-time-tracker\nnot-json\n~~~'),
+		);
+		await h.evaluate(
+			`(async()=>{await app.fileManager.renameFile(app.vault.getFileByPath(${JSON.stringify(localPath)}),${JSON.stringify(renamed)});return null})()`,
+		);
+		await h.waitFor(
+			`${plugin}.settings.localCardOrigins?.[${JSON.stringify(renamed)}]===app.vault.getFileByPath(${JSON.stringify(renamed)}).stat.ctime`,
+		);
+		await h.restart();
+		await h.waitFor(`!!${runtime}`, 30000);
+		await h.evaluate(
+			`(async()=>{await app.workspace.openLinkText(${JSON.stringify(path)},'',false);await ${plugin}.rebuildCache();return null})()`,
+		);
+		await h.waitFor(`!!${view}.v2?.saveHost.readOrigin()`);
+		assert.equal(
+			await h.evaluate(
+				`Object.values(${plugin}.settings.issueKeyToFilePathCache).some(v=>v.path===${JSON.stringify(renamed)})`,
+			),
+			false,
+		);
+		assert.equal((await h.ledger()).length, localOffset);
+		await h.click(surface + ' [data-column-id="todo"] [data-action="add-card"]');
+		await select('[data-creation-mode]', 'jira-import');
+		await select('[data-import-connection]', initial.connections[0].connectionId);
+		await input('[data-import-key]', identityKey);
+		await input('[data-import-name]', 'Separate issue');
+		await h.click('[data-action="import-jira-card"]');
+		await h.waitFor(`document.querySelector('[data-action="import-jira-card"]')?.hidden===true`, 30000);
+		assert((await h.readVault(folder + '/Separate issue.md')).includes('key: ' + identityKey));
+		await h.assertVaultUnchanged(renamed, localBytes);
+		await h.assertVaultUnchanged('Main creation template.md', localTemplate);
+		await h.evaluate(`document.querySelector('.modal > :is(.modal-close-button,.modal-header-button)').click()`);
+		h.check(
+			'local template identity survives rename, restart and cache rebuild; importing the same key creates a separate note',
+			true,
+		);
+		for (const apply of [false, true]) {
+			await h.click(surface + ' [data-action="board-menu"]');
+			await h.waitFor(
+				`(()=>{const el=[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Board settings');if(!el)return false;el.dataset.localSettings='';return true;})()`,
+			);
+			await h.click('[data-local-settings]');
+			await h.click('[data-section="jira-bindings"] > .jira-collapsible-header');
+			await input('[data-action="binding-search"]', renamed);
+			const row = `[data-binding-path="${renamed}"]`;
+			await h.waitFor(`!!document.querySelector(${JSON.stringify(row)})`);
+			assert.equal(await h.evaluate(`document.querySelector(${JSON.stringify(row + ' select')}).value`), '');
+			await select(row + ' select', 'fixture-b');
+			await h.click(row + ' [data-action="confirm-binding"]');
+			await h.click(`[data-action="${apply ? 'apply' : 'cancel'}-board-settings"]`);
+			await h.waitFor(`!document.querySelector('.jira-kanban-settings-v2')`);
+			if (apply) await h.waitFor(`${plugin}.settings.localCardOrigins[${JSON.stringify(renamed)}]===undefined`);
+			assert.equal(
+				await h.evaluate(`typeof ${plugin}.settings.localCardOrigins[${JSON.stringify(renamed)}]==='number'`),
+				!apply,
+			);
+			await h.assertVaultUnchanged(renamed, localBytes);
+		}
+		h.check('local identity has no automatic suggestion; only saved explicit binding releases it', true);
 		await h.evaluate(
 			`localStorage.setItem('language','ru');document.body.classList.remove('theme-dark');document.body.classList.add('theme-light')`,
 		);

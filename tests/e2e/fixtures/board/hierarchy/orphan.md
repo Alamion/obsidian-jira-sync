@@ -1,11 +1,11 @@
 ---
-key: SPIKE-6
+key: TREE-6
 summary: Orphan subtask
 status: To Do
 assignee: rvision
 issuetype: Sub-task
 priority: Medium
-parent_key: SPIKE-999
+parent_key: TREE-999
 ---
 
-Spike card orphan. Parent is not in the base, so it should stay top-level with a badge.
+Missing parent: the subtask stays at the top level with a badge.

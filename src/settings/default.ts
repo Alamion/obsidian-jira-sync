@@ -75,6 +75,7 @@ export interface JiraSettingsInterface {
 
 	sessionCookieName: string;
 	issueKeyToFilePathCache: Record<string, string | { path: string; ctime: number }>;
+	localCardOrigins?: Record<string, number | null>;
 	pendingKanbanSync: KanbanStore<PendingKanbanSyncV1>;
 	outdatedKanbanStatus: KanbanStore<OutdatedStatusDiagnosticV1>;
 	/** Versioned JSON payloads stay opaque until validated by their owning subsystem. */

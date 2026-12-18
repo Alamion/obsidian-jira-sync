@@ -22,6 +22,8 @@ export interface BoardIssueImportOptions {
 	sourceRevision: string;
 	keyProperty?: string;
 	statusProperty?: string;
+	summaryProperty?: string;
+	parentProperty?: string;
 	current(): boolean;
 	verifyOrigin?(): Promise<boolean>;
 	visible?(file: TFile): Promise<boolean>;
@@ -68,9 +70,9 @@ export async function importBoardIssue(
 		await rememberImportConnection(plugin, context.connectionId);
 		const result = await withIssueImport<BoardIssueImportResult>(plugin, context, key, async (lease) => {
 			await current();
-			const existing = await findFileByIssueKey(plugin, key, context);
+			const existing = await findFileByIssueKey(plugin, key, context, options.templatePath);
 			if (existing) return { kind: 'existing', file: existing };
-			const issue = await fetchIssue(plugin, key, context, undefined, assertIntent);
+			const issue = await fetchIssue(plugin, key, context, ['*all'], assertIntent);
 			if (issue.key !== key) throw new Error('canonical-status-unavailable');
 			assertJiraIssueResponse(issue, context, key);
 			await current();

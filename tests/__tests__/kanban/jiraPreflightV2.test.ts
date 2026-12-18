@@ -57,7 +57,7 @@ describe('GET-only V2 aggregated Jira preflight', () => {
 			reason: 'action-choice-required',
 			actionIds: ['review', 'finish'],
 		});
-		expect(result.candidates?.map((row) => row.label)).toEqual(['Review — Review action', 'Done — Finish']);
+		expect(result.candidates?.map((row) => row.label)).toEqual(['Review action → Review', 'Finish → Done']);
 	});
 	it('applies an exact issue-type rule ahead of a general rule using the fresh issue type', async () => {
 		const h = setup();
@@ -69,13 +69,14 @@ describe('GET-only V2 aggregated Jira preflight', () => {
 			{ state: 'allowed', actionIds: ['finish'] },
 		]);
 	});
-	it('does not borrow status bindings from another connection or infer status IDs from names', async () => {
+	it('matches exact names without borrowing another connection’s status IDs', async () => {
 		const h = setup();
 		h.config.jira.statusBindings.forEach((binding) => {
 			binding.connectionId = 'b';
+			binding.statusId = '99';
 		});
 		expect(await h.service.preflight(h.ref, ['finished'])).toMatchObject([
-			{ state: 'blocked', reason: 'unbound-target' },
+			{ state: 'allowed', actionIds: ['finish'], candidates: [{ statusId: '4' }] },
 		]);
 	});
 	it.each(['screen', 'unknown-input'] as const)('retains required-input blocking: %s', async (fault) => {

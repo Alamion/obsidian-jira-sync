@@ -14,6 +14,7 @@ export interface JiraCreateIntent {
 	values: ReadonlyMap<string, unknown>;
 }
 export interface JiraCreateHost {
+	locked?(key: string, context: RequestContext, run: () => Promise<JiraCreateResult>): Promise<JiraCreateResult>;
 	current(intent: JiraCreateIntent): Promise<boolean>;
 	fields(intent: JiraCreateIntent): Promise<CreateField[]>;
 	begin(record: CreationRecordV1): Promise<void>;
@@ -27,13 +28,20 @@ export interface JiraCreateHost {
 	materialize(
 		intent: JiraCreateIntent,
 		issue: { key: string; fields: Record<string, unknown> },
-	): Promise<{ path: string; ctime: number }>;
+	): Promise<{ path: string; ctime: number; errors?: string[] }>;
 	bind(intent: JiraCreateIntent, issueKey: string, note: { path: string; ctime: number }): Promise<boolean>;
 }
 export type JiraCreateResult =
 	| { kind: 'blocked'; reason: string }
 	| { kind: 'unknown'; operationId: string }
-	| { kind: 'created-unbound'; operationId: string; issueKey: string; reason: string; notePath?: string }
+	| {
+			kind: 'created-unbound';
+			operationId: string;
+			issueKey: string;
+			reason: string;
+			notePath?: string;
+			errors?: string[];
+	  }
 	| { kind: 'confirmed'; operationId: string; issueKey: string; notePath: string };
 
 /** One POST after durable intent; every post-dispatch error is a partial/unknown creation, never retry. */
@@ -41,6 +49,35 @@ export class JiraCreateService {
 	private used = new Set<string>();
 	private active = new Set<string>();
 	constructor(private readonly host: JiraCreateHost) {}
+	private async complete(
+		intent: JiraCreateIntent,
+		key: string,
+		issue: Awaited<ReturnType<JiraCreateHost['read']>>,
+	): Promise<JiraCreateResult> {
+		const operationId = intent.record.operationId;
+		const note = await this.host.materialize(intent, issue);
+		const notePath = note.path;
+		await this.host.advance(operationId, { state: 'note-created', issueKey: key, noteCtime: note.ctime });
+		if (note.errors?.length)
+			return {
+				kind: 'created-unbound',
+				operationId,
+				issueKey: key,
+				notePath,
+				errors: note.errors,
+				reason: 'mapping-failed',
+			};
+		if (!(await this.host.bind(intent, key, note)))
+			return {
+				kind: 'created-unbound',
+				operationId,
+				issueKey: key,
+				notePath,
+				reason: 'creation-binding-unconfirmed',
+			};
+		await this.host.finish(operationId);
+		return { kind: 'confirmed', operationId, issueKey: key, notePath };
+	}
 	/** Explicit association/repair reads one issue and finishes local work; it never invokes post(). */
 	async recover(input: JiraCreateIntent, key: string): Promise<JiraCreateResult> {
 		const id = input.record.operationId;
@@ -52,55 +89,47 @@ export class JiraCreateService {
 		)
 			return { kind: 'blocked', reason: 'creation-already-pending' };
 		this.active.add(scope);
-		let notePath: string | undefined,
-			remoteKnown = false;
+		let remoteKnown = false;
 		try {
-			if (!(await this.host.current(input))) return { kind: 'blocked', reason: 'creation-source-changed' };
-			const issue = await this.host.read(key, input.context),
-				fields = issue.fields;
-			if (
-				issue.key !== key ||
-				!isRecord(fields.project) ||
-				fields.project.id !== input.record.projectId ||
-				!isRecord(fields.issuetype) ||
-				fields.issuetype.id !== input.record.issueTypeId
-			)
-				return { kind: 'blocked', reason: 'creation-readback-mismatch' };
-			remoteKnown = true;
-			if (
-				!isRecord(fields.status) ||
-				typeof fields.status.id !== 'string' ||
-				!fields.status.id.trim() ||
-				(input.record.initialStatusId !== undefined && fields.status.id !== input.record.initialStatusId)
-			)
-				return {
-					kind: 'created-unbound',
-					operationId: id,
-					issueKey: key,
-					reason: 'creation-initial-status-mismatch',
-				};
-			if (!(await this.host.current(input))) return { kind: 'blocked', reason: 'creation-source-changed' };
-			if (!input.record.issueKey) await this.host.advance(id, { state: 'created', issueKey: key });
-			const note = await this.host.materialize(input, issue);
-			notePath = note.path;
-			await this.host.advance(id, { state: 'note-created', issueKey: key, noteCtime: note.ctime });
-			if (!(await this.host.bind(input, key, note)))
-				return {
-					kind: 'created-unbound',
-					operationId: id,
-					issueKey: key,
-					notePath,
-					reason: 'creation-binding-unconfirmed',
-				};
-			await this.host.finish(id);
-			return { kind: 'confirmed', operationId: id, issueKey: key, notePath };
+			const run = async (): Promise<JiraCreateResult> => {
+				if (!(await this.host.current(input))) return { kind: 'blocked', reason: 'creation-source-changed' };
+				const issue = await this.host.read(key, input.context),
+					fields = issue.fields;
+				if (
+					issue.key !== key ||
+					!isRecord(fields.project) ||
+					fields.project.id !== input.record.projectId ||
+					!isRecord(fields.issuetype) ||
+					fields.issuetype.id !== input.record.issueTypeId
+				)
+					return { kind: 'blocked', reason: 'creation-readback-mismatch' };
+				remoteKnown = true;
+				if (
+					!isRecord(fields.status) ||
+					typeof fields.status.id !== 'string' ||
+					!fields.status.id.trim() ||
+					(input.record.state !== 'note-created' &&
+						input.record.initialStatusId !== undefined &&
+						fields.status.id !== input.record.initialStatusId)
+				)
+					return {
+						kind: 'created-unbound',
+						operationId: id,
+						issueKey: key,
+						reason: 'creation-initial-status-mismatch',
+					};
+				if (!(await this.host.current(input))) return { kind: 'blocked', reason: 'creation-source-changed' };
+				if (!input.record.issueKey) await this.host.advance(id, { state: 'created', issueKey: key });
+				return this.complete(input, key, issue);
+			};
+			return await (this.host.locked ? this.host.locked(key, input.context, run) : run());
 		} catch (error) {
 			if (!remoteKnown) return { kind: 'blocked', reason: 'request-failed' };
 			return {
 				kind: 'created-unbound',
 				operationId: id,
 				issueKey: key,
-				notePath,
+				notePath: input.record.notePath,
 				reason: moveReasonCode(error instanceof Error ? error.message : 'creation-binding-unconfirmed'),
 			};
 		} finally {
@@ -123,8 +152,7 @@ export class JiraCreateService {
 			values: new Map([...input.values].map(([key, value]) => [key, structuredClone(value)])),
 		};
 		let dispatched = false,
-			issueKey: string | undefined,
-			notePath: string | undefined;
+			issueKey: string | undefined;
 		try {
 			if (
 				JSON.stringify(record.context) !== JSON.stringify(input.context) ||
@@ -154,43 +182,35 @@ export class JiraCreateService {
 				throw new Error('creation-response-unknown');
 			issueKey = response.key;
 			await this.host.advance(id, { state: 'created', issueKey });
-			const issue = await this.host.read(issueKey, intent.context),
-				fields = issue.fields;
-			if (
-				issue.key !== issueKey ||
-				!isRecord(fields.project) ||
-				fields.project.id !== record.projectId ||
-				!isRecord(fields.issuetype) ||
-				fields.issuetype.id !== record.issueTypeId
-			)
-				throw new Error('creation-readback-mismatch');
-			if (
-				!isRecord(fields.status) ||
-				typeof fields.status.id !== 'string' ||
-				!fields.status.id.trim() ||
-				(record.initialStatusId !== undefined && fields.status.id !== record.initialStatusId)
-			)
-				return {
-					kind: 'created-unbound',
-					issueKey,
-					operationId: id,
-					reason: 'creation-initial-status-mismatch',
-				};
-			if (!(await this.host.current(intent)))
-				return { kind: 'created-unbound', issueKey, operationId: id, reason: 'creation-source-changed' };
-			const note = await this.host.materialize(intent, issue);
-			notePath = note.path;
-			await this.host.advance(id, { state: 'note-created', issueKey, noteCtime: note.ctime });
-			if (!(await this.host.bind(intent, issueKey, note)))
-				return {
-					kind: 'created-unbound',
-					issueKey,
-					operationId: id,
-					notePath,
-					reason: 'creation-binding-unconfirmed',
-				};
-			await this.host.finish(id);
-			return { kind: 'confirmed', issueKey, operationId: id, notePath };
+			const run = async (issueKey: string): Promise<JiraCreateResult> => {
+				const issue = await this.host.read(issueKey, intent.context),
+					fields = issue.fields;
+				if (
+					issue.key !== issueKey ||
+					!isRecord(fields.project) ||
+					fields.project.id !== record.projectId ||
+					!isRecord(fields.issuetype) ||
+					fields.issuetype.id !== record.issueTypeId
+				)
+					throw new Error('creation-readback-mismatch');
+				if (
+					!isRecord(fields.status) ||
+					typeof fields.status.id !== 'string' ||
+					!fields.status.id.trim() ||
+					(record.initialStatusId !== undefined && fields.status.id !== record.initialStatusId)
+				)
+					return {
+						kind: 'created-unbound',
+						issueKey,
+						operationId: id,
+						reason: 'creation-initial-status-mismatch',
+					};
+				if (!(await this.host.current(intent)))
+					return { kind: 'created-unbound', issueKey, operationId: id, reason: 'creation-source-changed' };
+				return this.complete(intent, issueKey, issue);
+			};
+			const key = issueKey;
+			return await (this.host.locked ? this.host.locked(key, intent.context, () => run(key)) : run(key));
 		} catch (error) {
 			if (!dispatched)
 				return {
@@ -210,7 +230,7 @@ export class JiraCreateService {
 					kind: 'created-unbound',
 					operationId: id,
 					issueKey,
-					notePath,
+					notePath: record.notePath,
 					reason: moveReasonCode(error instanceof Error ? error.message : 'creation-binding-unconfirmed'),
 				};
 			try {

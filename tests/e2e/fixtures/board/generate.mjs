@@ -105,7 +105,7 @@ export function createV2FixtureScenario() {
 	};
 }
 
-/** Emit reproducible, disposable datasets; existing spike sources are read only. */
+/** Emit reproducible, disposable datasets without modifying the hierarchy fixtures. */
 export async function generateFixtures(targetDirectory, { seed = 20261110, jiraUrl = 'http://127.0.0.1:19090' } = {}) {
 	if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('Seed must be a uint32');
 	const url = assertLoopbackUrl(jiraUrl);
@@ -184,31 +184,31 @@ export async function generateFixtures(targetDirectory, { seed = 20261110, jiraU
 		manifest.fieldsPerCard[name] = { min: Math.min(...fieldCounts), max: Math.max(...fieldCounts) };
 		manifest.nesting[name] = cards.filter((card) => card.parent_key).length;
 	};
-	const spikeNames = ['alpha', 'beta', 'gamma', 'delta', 'child', 'orphan', 'long'];
-	for (const [index, name] of spikeNames.entries()) {
+	const hierarchyNames = ['alpha', 'beta', 'gamma', 'delta', 'child', 'orphan', 'long'];
+	for (const [index, name] of hierarchyNames.entries()) {
 		const content = await readFile(join(source, 'hierarchy', `${name}.md`), 'utf8');
 		const fields = {
-			key: `SPIKE-${index + 1}`,
+			key: `TREE-${index + 1}`,
 			summary: /^summary: (.+)$/m.exec(content)?.[1] ?? name,
 			assignee: /^assignee: (.+)$/m.exec(content)?.[1],
 			status: ['To Do', 'In Progress', 'Done', '', 'In Progress', 'To Do', 'In Progress'][index],
 		};
 		addIssue(fields);
 		await put(
-			`spike-cards/${name}.md`,
+			`hierarchy-cards/${name}.md`,
 			content.replace(
 				/\n---\n/,
 				`\nself: ${JSON.stringify(`${url.origin}/jira-a/rest/api/3/issue/${fields.key}`)}\n---\n`,
 			),
 		);
 	}
-	await put('spike.base', base('spike-cards', 'nested'));
+	await put('hierarchy.base', base('hierarchy-cards', 'nested'));
 	await copyFile(join(source, '..', 'Status.md'), join(target, 'Status.md'));
-	manifest.datasets.spike = {
-		folder: 'spike-cards',
-		base: 'spike.base',
-		paths: spikeNames.map((name) => `spike-cards/${name}.md`),
-		count: 7,
+	manifest.datasets.hierarchy = {
+		folder: 'hierarchy-cards',
+		base: 'hierarchy.base',
+		paths: hierarchyNames.map((name) => `hierarchy-cards/${name}.md`),
+		count: hierarchyNames.length,
 	};
 	const edge = [
 		{ key: 'EDGE-1', summary: 'Unlisted Blocked', status: 'Blocked' },

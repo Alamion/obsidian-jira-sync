@@ -25,6 +25,7 @@ import {
 	buildCacheFromFilesystem,
 	currentIssueContext,
 	issueCachePath,
+	isLocalCard,
 	issueKeyInCacheScope,
 	noteIssueResolution,
 	scopedIssueCacheKey,
@@ -180,6 +181,8 @@ export default class JiraPlugin extends Plugin {
 		for (const [key, entry] of this.issueKeyToFilePathCache) {
 			const issueKey = issueKeyInCacheScope(key, context);
 			const path = issueCachePath(entry);
+			const target = path && this.app.vault.getFileByPath(path);
+			if (target && isLocalCard(this, target)) continue;
 			if (issueKey && path) scoped.set(issueKey, path);
 			else if (path) {
 				const file = this.app.vault.getFileByPath(path);
@@ -213,6 +216,7 @@ export default class JiraPlugin extends Plugin {
 		resolveContextConnection(this.settings.connections, context);
 		const key = scopedIssueCacheKey(context, issueKey);
 		const file = this.app.vault.getFileByPath(filePath);
+		if (file && isLocalCard(this, file)) throw new Error('issue-note-scope-mismatch');
 		if (expectedFile && file !== expectedFile) throw new Error('issue-note-unavailable');
 		const entry = file ? { path: filePath, ctime: file.stat.ctime } : filePath;
 		await this.saveSettings((settings) => {
@@ -277,7 +281,42 @@ export default class JiraPlugin extends Plugin {
 			}),
 		);
 	}
+	async createLocalCard(path: string, content: string, check: () => Promise<void>) {
+		await this.saveSettings((settings) => {
+			if (this.app.vault.getAbstractFileByPath(path) || settings.localCardOrigins?.[path] === null)
+				throw new Error('creation-path-exists');
+			return { localCardOrigins: { ...settings.localCardOrigins, [path]: null } };
+		});
+		let started = false;
+		try {
+			await check();
+			if (this.app.vault.getAbstractFileByPath(path)) throw new Error('creation-path-exists');
+			started = true;
+			const file = await this.app.vault.create(path, content);
+			await this.saveSettings((settings) => {
+				if (this.app.vault.getFileByPath(file.path) !== file) throw new Error('creation-source-changed');
+				return { localCardOrigins: { ...settings.localCardOrigins, [file.path]: file.stat.ctime } };
+			});
+			return file;
+		} catch (error) {
+			if (!started || !this.app.vault.getAbstractFileByPath(path)) await this.updateLocalOrigins(path);
+			throw error;
+		}
+	}
+	private async updateLocalOrigins(oldPath: string, newPath?: string) {
+		const matches = (path: string) => path === oldPath || path.startsWith(oldPath + '/');
+		if (!Object.keys(this.settings.localCardOrigins ?? {}).some(matches)) return;
+		await this.saveSettings((settings) => {
+			const localCardOrigins = { ...settings.localCardOrigins };
+			for (const path of Object.keys(localCardOrigins).filter(matches)) {
+				if (newPath) localCardOrigins[newPath + path.slice(oldPath.length)] = localCardOrigins[path];
+				delete localCardOrigins[path];
+			}
+			return { localCardOrigins };
+		});
+	}
 	private async updateCachedPaths(oldPath: string, newPath?: string): Promise<void> {
+		await this.updateLocalOrigins(oldPath, newPath);
 		let changed = false;
 		for (const [key, entry] of this.issueKeyToFilePathCache) {
 			const path = issueCachePath(entry);

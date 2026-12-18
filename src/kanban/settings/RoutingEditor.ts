@@ -350,9 +350,16 @@ export class RoutingEditor extends Component {
 					.setTooltip(t('v2.remove'))
 					.onClick(() => {
 						if (!active) return;
-						this.draft.jira.statusBindings = this.draft.jira.statusBindings.filter(
-							(item) => item !== binding,
-						);
+						const remaining = this.draft.jira.statusBindings.filter((item) => item !== binding);
+						const next = { ...this.draft, jira: { ...this.draft.jira, statusBindings: remaining } };
+						if (
+							routingDraftError(next) === 'unbound-target' &&
+							routingDraftError(this.draft) !== 'unbound-target'
+						) {
+							this.message.textContent = routingReason('binding-in-use');
+							return;
+						}
+						this.draft.jira.statusBindings = remaining;
 						this.render();
 					}),
 			);

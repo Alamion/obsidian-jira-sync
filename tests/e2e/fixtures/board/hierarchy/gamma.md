@@ -1,5 +1,5 @@
 ---
-key: SPIKE-3
+key: TREE-3
 summary: Gamma done task
 status: Done
 assignee: ''
@@ -8,4 +8,4 @@ priority: Low
 link_field: '[KAN-7](https://example.com/kan-7)'
 ---
 
-Spike card gamma. Has a markdown link in `link_field`.
+Task with a Markdown link in `link_field`.

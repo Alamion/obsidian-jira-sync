@@ -75,7 +75,7 @@ when changes must remain unstaged. Use semantic versioning (x.y.z).
 
 ## Testing
 
-- Local gates: `yarn test --maxWorkers=2`, `yarn lint`, `yarn build`,
+- Local gates: `yarn compile_locale_once`, `yarn test --maxWorkers=2`, `yarn lint`, `yarn build`,
   `yarn validate_locale_once`, `yarn audit`.
 - Official scanner adapter: `yarn scanner:tools`, then `yarn scanner:preflight`.
   Warnings require review; Error/inconclusive/partial scans block.

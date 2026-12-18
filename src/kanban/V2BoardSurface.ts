@@ -50,7 +50,12 @@ import { highlightCardSearch } from './searchHighlight';
 import { connectionSuggester } from './settings/connectionSuggestion';
 import { fetchDetailedTransitions, fetchIssueFields } from '../api/issues';
 import { captureRequestContext, resolveContextConnection } from '../tools/kanbanConnection';
-import { canonicalStatus, noteProperty, readKanbanFrontmatter } from '../file_operations/kanbanMove';
+import {
+	canonicalStatus,
+	noteProperty,
+	readKanbanFrontmatter,
+	parseKanbanFrontmatter,
+} from '../file_operations/kanbanMove';
 import { verifySavedBoardOrigin } from './config/savedOrigin';
 import { MoveCoordinatorV2, type NativeLocalMoveHost, type MoveIntentV2 } from './moves/moveCoordinator';
 import { nativeLocalExpected, savedLocalGrouping } from './moves/nativeLocalSource';
@@ -69,6 +74,7 @@ import type { ActivityKindV1, BoardActivityEventV1 } from './boardActivity';
 import { CreationSettingsDraftV2 } from './config/creationSettings';
 import { LocalCardModal } from './creation/LocalCardModal';
 import { localCardContent, localCardPath } from './creation/localCard';
+import { isLocalCard } from '../tools/cacheUtils';
 import { ensureVaultFolder } from '../tools/filesUtils';
 import { boardJiraCreation } from './creation/boardJiraCreation';
 import type { JiraCardContext } from './creation/JiraCardForm';
@@ -1199,6 +1205,8 @@ export class V2BoardSurface extends Component {
 									sourceRevision: origin.sourceRevision,
 									keyProperty: config.jira.fields.key.slice(5),
 									statusProperty: config.jira.fields.status.slice(5),
+									summaryProperty: config.jira.fields.summary.slice(5),
+									parentProperty: config.jira.fields.parent.slice(5),
 									current: () => {
 										try {
 											assertCurrent();
@@ -1277,8 +1285,12 @@ export class V2BoardSurface extends Component {
 				)
 					throw new Error('creation-value-required');
 				let template = '';
+				const sourceTemplate = settings.templatePath
+					? this.app.vault.getFileByPath(settings.templatePath)
+					: null;
+				const templateStamp = sourceTemplate?.stat.ctime;
 				if (settings.templatePath) {
-					const file = this.app.vault.getFileByPath(settings.templatePath);
+					const file = sourceTemplate;
 					if (!file || file.extension !== 'md') throw new Error('creation-template-missing');
 					template = await this.app.vault.read(file);
 					if (this.app.vault.getFileByPath(settings.templatePath) !== file)
@@ -1300,6 +1312,31 @@ export class V2BoardSurface extends Component {
 					assertCurrent();
 					if (!(await verifySavedBoardOrigin(this.app, origin))) throw new Error('creation-source-changed');
 					assertCurrent();
+					const check = async () => {
+						if (
+							sourceTemplate &&
+							((await this.app.vault.read(sourceTemplate)) !== template ||
+								this.app.vault.getFileByPath(settings.templatePath) !== sourceTemplate ||
+								sourceTemplate.stat.ctime !== templateStamp)
+						)
+							throw new Error('creation-source-changed');
+						assertCurrent();
+					};
+					const fm = parseKanbanFrontmatter(content);
+					const identifiers = [
+						'key',
+						'parent',
+						'parent_key',
+						'self',
+						'link',
+						'openlink',
+						'openLink',
+						noteProperty(config.jira.fields.key),
+						noteProperty(config.jira.fields.parent),
+					];
+					if (identifiers.some((key) => fm[key] != null && fm[key] !== ''))
+						return runtime.plugin.createLocalCard(path, content, check);
+					await check();
 					return this.app.vault.create(path, content);
 				});
 				let placed = config.mode === 'local';
@@ -1931,7 +1968,8 @@ export class V2BoardSurface extends Component {
 				this.app.metadataCache.getFileCache(entry.file)?.frontmatter ?? {},
 				card.issueKey,
 			);
-			if (suggestion) this.connectionSuggestions.set(card.filePath, suggestion);
+			if (suggestion && !(this.runtime && isLocalCard(this.runtime.plugin, card.file)))
+				this.connectionSuggestions.set(card.filePath, suggestion);
 			if (entry === data.data[0]) {
 				this.layoutPropertyKinds.clear();
 				this.layoutSample = {
@@ -2872,6 +2910,8 @@ export class V2BoardSurface extends Component {
 								sourceRevision: origin.sourceRevision,
 								keyProperty: config.jira.fields.key.slice(5),
 								statusProperty: config.jira.fields.status.slice(5),
+								summaryProperty: config.jira.fields.summary.slice(5),
+								parentProperty: config.jira.fields.parent.slice(5),
 								current,
 								verifyOrigin: () => verifySavedBoardOrigin(this.app, origin),
 								bind: (file, issueKey, context) =>
@@ -3106,6 +3146,20 @@ export class V2BoardSurface extends Component {
 				const saved = createBoardDraft(draft);
 				if (!saved.viewId) saved.viewId = createConnectionId();
 				const result = await saveBoardDraftV2(this.saveHost, expected, saved);
+				if (
+					result.kind === 'confirmed' &&
+					this.runtime &&
+					JSON.stringify(saved.jira.connectionBindings) !== originalBindings
+				) {
+					await this.runtime.confirmLocalBindings(
+						saved.jira.connectionBindings.filter(
+							(binding) =>
+								!config.jira.connectionBindings.some(
+									(old) => JSON.stringify(old) === JSON.stringify(binding),
+								),
+						),
+					);
+				}
 				this.recordActivity('settings', result.kind, { ...expected, raw: result.raw });
 				if (result.kind === 'confirmed') this.changed();
 				return result;

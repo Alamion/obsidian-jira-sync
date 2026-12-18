@@ -1,5 +1,5 @@
 ---
-key: SPIKE-1
+key: TREE-1
 summary: Alpha task with a TZ link
 status: To Do
 assignee: Vita Brevis
@@ -12,4 +12,4 @@ labels:
 parent_key:
 ---
 
-Spike card alpha. Has a URL in `link_field` and is a parent of a subtask.
+Parent task with a URL in `link_field`.

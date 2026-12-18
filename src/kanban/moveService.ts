@@ -39,7 +39,7 @@ import { ConnectionContextError } from '../tools/kanbanConnection';
 import { createLimiter } from '../tools/asyncLimiter';
 import { NO_VALUE_ID, UNLISTED_ID } from './boardConfig';
 import { getPropertyOwnership } from './moves/propertyOwnership';
-import { resolveStatusCandidates, statusRoutingPermission } from './moves/statusRouting';
+import { indexStatusOffers, resolveStatusCandidates, statusRoutingPermission } from './moves/statusRouting';
 import { boardRevisionsV2 } from './config/operationConfig';
 import { transitionPayload, transitionInitialValues, type TransitionInput } from './transitionFields';
 import {
@@ -322,6 +322,7 @@ export class MoveService {
 						: { kind: 'no-value' as const },
 					statusBindings: target.route.bindings,
 					currentStatusId: status.id,
+					currentStatusName: status.name,
 				};
 				const choice =
 					chosen && chosenDestination
@@ -570,20 +571,29 @@ export class MoveService {
 		const needsOffers = targets.some((target) => !('state' in target) && !isCurrent(target));
 		let offers: TransitionOffer[] = [],
 			issueTypeId: string | undefined,
-			currentStatusId: string | undefined,
+			currentStatus: ReturnType<typeof canonicalStatus> | undefined,
 			currentFields: Record<string, unknown> | undefined;
 		if (needsOffers) {
 			const hints = await fetchStatusHints(this.plugin, capture.issueKey, capture.context, generation, fresh);
 			const issue = hints.issue;
 			if (fresh) currentFields = issue.fields;
-			if (!canonicalStatus(issue.fields.status)) throw new Error('canonical-status-unavailable');
-			currentStatusId = canonicalStatus(issue.fields.status)!.id;
+			currentStatus = canonicalStatus(issue.fields.status);
+			if (!currentStatus) throw new Error('canonical-status-unavailable');
 			if (isRecord(issue.fields.issuetype) && typeof issue.fields.issuetype.id === 'string')
 				issueTypeId = issue.fields.issuetype.id;
 			await assertCurrent();
 			offers = hints.offers;
 		}
 		await assertCurrent();
+		const index = indexStatusOffers(
+			{
+				connectionId: ref.connectionId,
+				issueKey: ref.issueKey,
+				generation,
+				statusBindings: config.jira.statusBindings,
+			},
+			offers,
+		);
 		return targets.map((target) => {
 			if ('state' in target) return target;
 			const resolution = resolveStatusCandidates(
@@ -593,13 +603,14 @@ export class MoveService {
 					issueKey: ref.issueKey,
 					generation,
 					issueTypeId,
-					currentStatusId,
+					currentStatusId: currentStatus?.id,
+					currentStatusName: currentStatus?.name,
 					currentFields,
 					apiVersion: capture.context.apiVersion,
 					localValue: isLocalScalar(local) ? { kind: 'scalar', value: local } : { kind: 'no-value' },
 					statusBindings: config.jira.statusBindings,
 				},
-				offers,
+				index,
 				config.jira.routing,
 			);
 			return statusRoutingPermission(target.id, resolution);
@@ -802,6 +813,16 @@ export class MoveService {
 				capture.context.apiVersion,
 				fm,
 			);
+			if (target.route) {
+				const expected =
+					validation.permission.candidates?.[0]?.statusId ??
+					canonicalStatus(validation.issue.fields.status)?.id;
+				if (
+					canonicalStatus(issue.fields.status)?.id !== expected ||
+					!target.route.column.representedValues.some((item) => item === value)
+				)
+					throw new Error('stale-source');
+			}
 			await writeKanbanProperties(this.plugin, this.environment, capture, { [capture.localProperty]: value });
 			await this.store.remove(request.operationId);
 			dispatching = false;

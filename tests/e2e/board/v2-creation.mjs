@@ -66,6 +66,9 @@ export async function run(h, { vaultPath }) {
 			await h.waitFor(
 				`!!${view}.v2?.saveHost.readOrigin()&&!${view}.v2.placementQueue.active&&!${view}.v2.collapseSaving`,
 			);
+			await h.evaluate(
+				`new Promise(resolve=>{document.querySelector(${JSON.stringify(add(id))}).scrollIntoView({block:'nearest',inline:'center'});requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(null)))})`,
+			);
 			await h.click(add(id));
 			try {
 				await h.waitFor(`!!document.querySelector('.jira-kanban-create-modal')`);
@@ -83,7 +86,7 @@ export async function run(h, { vaultPath }) {
 		};
 		await h.evaluate(`(async()=>{
 		await app.vault.createFolder(${JSON.stringify(folder)});
-		await app.vault.create(${JSON.stringify(templatePath)},'---\\nkey: OLD-1\\nparent: OLD-2\\nkeep: template-value\\n---\\n\\nTemplate body\\n\`jira-sync-line-summary\`old\\n');
+		await app.vault.create(${JSON.stringify(templatePath)},'---\\nkey: OLD-1\\nparent: OLD-2\\nself: ${initial.connections[0].jiraUrl}/rest/api/3/issue/OLD-1\\nlink: ${initial.connections[0].jiraUrl}/browse/OLD-1\\nopenlink: old\\nkeep: template-value\\n---\\n\\nTemplate body\\n\`jira-sync-line-summary\`old\\n~~~timekeep\\n{"entries":[]}\\n~~~\\n~~~simple-time-tracker\\ninvalid\\n~~~\\n');
 		await app.vault.create(${JSON.stringify(folder + '/Seed.md')},'---\\nsummary: Seed\\nstage: Todo\\n---\\nSeed body');
 		await app.vault.create(${JSON.stringify(basePath)},${JSON.stringify(stringify(base))});
 		await app.workspace.openLinkText(${JSON.stringify(basePath)},'',false);
@@ -132,6 +135,30 @@ export async function run(h, { vaultPath }) {
 		})()`),
 		);
 		await shot('v2-create-en-dark');
+		const originalTemplate = await h.readVault(templatePath);
+		for (const replace of [false, true]) {
+			await h.evaluate(`(()=>{
+				const read=app.vault.read;
+				app.vault.read=async function(file,...args){
+					const text=await read.call(this,file,...args);
+					if(file.path===${JSON.stringify(templatePath)}){
+						this.read=read;
+						if(${replace}){await this.delete(file);await this.create(${JSON.stringify(templatePath)},text);}
+						else await this.modify(file,text+'Edited');
+					}
+					return text;
+				};
+			})()`);
+			await h.click('[data-action="create-local-card"]');
+			await h.waitFor(
+				`!!document.querySelector('.notice-container .notice')&&!document.querySelector('[data-action="create-local-card"]').disabled`,
+			);
+			assert.equal(await h.evaluate(`!!app.vault.getFileByPath('create-cards/Ordinary created.md')`), false);
+			await h.evaluate(
+				`(async()=>{await app.vault.modify(app.vault.getFileByPath(${JSON.stringify(templatePath)}),${JSON.stringify(originalTemplate)});return null})()`,
+			);
+		}
+		h.check('editing or replacing a template after read cancels local creation', true);
 		await h.click('[data-action="create-local-card"]');
 		await h.waitFor(
 			`!!app.vault.getFileByPath(${JSON.stringify(folder + '/Ordinary created.md')})&&document.querySelector('.notice-container')?.textContent.includes('Created:')`,
@@ -140,7 +167,12 @@ export async function run(h, { vaultPath }) {
 			content = await h.readVault(ordinary);
 		assert(content.includes('keep: template-value') && content.includes('Template body'));
 		assert(content.includes('`jira-sync-line-summary`Ordinary created'));
-		assert(!content.includes('OLD-') && !content.includes('stage:') && !content.includes('status:'));
+		assert(
+			content.includes('key: OLD-1') &&
+				content.includes('parent: OLD-2') &&
+				!content.includes('stage:') &&
+				!content.includes('status:'),
+		);
 		await h.evaluate(`document.querySelector('.modal > :is(.modal-close-button,.modal-header-button)').click()`);
 		await h.waitFor(
 			`!!document.querySelector(${JSON.stringify(surface + ` [data-column-id="done"] .jira-kanban-card[data-path="${ordinary}"]`)})`,
@@ -321,7 +353,13 @@ export async function run(h, { vaultPath }) {
 		const inherited = await h.readVault(folder + '/Inherited main template.md');
 		assert(inherited.includes('Template body') && inherited.includes('keep: template-value'));
 		assert(inherited.includes('`jira-sync-line-summary`Inherited main template'));
-		assert(!inherited.includes('OLD-'));
+		assert(inherited.includes('key: OLD-1') && inherited.includes('parent: OLD-2'));
+		assert(
+			inherited.includes('openlink: old') &&
+				inherited.includes('/browse/OLD-1') &&
+				inherited.includes('/rest/api/3/issue/OLD-1'),
+		);
+		assert(inherited.includes('~~~timekeep\n{"entries":[]}\n~~~\n~~~simple-time-tracker\ninvalid\n~~~\n'));
 		assert.equal((await h.ledger()).length, offset);
 		assert(
 			await h.evaluate(`document.querySelector('.jira-kanban-create-modal [role="status"]').textContent===''`),
@@ -331,6 +369,22 @@ export async function run(h, { vaultPath }) {
 			'local creation inherits the main plugin template when both Kanban overrides are absent; success uses a native toast, not inline result text',
 			true,
 		);
+		const inheritedPath = folder + '/Inherited main template.md';
+		const result = await h.evaluate(`(async()=>{
+			const scheduler=${plugin}.automation.scheduler;
+			const result=await scheduler.run({id:'local-origin',folder:${JSON.stringify(folder)}},{runId:'local-origin',slotUtc:Date.now()},()=>true);
+			scheduler.progress=undefined;
+			return result.counts;
+		})()`);
+		assert(result.skipped > 0);
+		assert.equal((await h.ledger()).length, offset);
+		await h.assertVaultUnchanged(inheritedPath, inherited);
+		await h.evaluate(
+			`(async()=>{const path=${JSON.stringify(inheritedPath)};await app.vault.delete(app.vault.getFileByPath(path));await app.vault.create(path,'Independent replacement');return null})()`,
+		);
+		await h.waitFor(`${plugin}.settings.localCardOrigins[${JSON.stringify(inheritedPath)}]===undefined`);
+		await h.assertVaultUnchanged(inheritedPath, 'Independent replacement');
+		h.check('folder refresh leaves local identities untouched and deletion clears the path for reuse', true);
 		await h.evaluate(`(async()=>{
 		localStorage.setItem('language','en');
 		await ${plugin}.saveSettings(()=>({global:{...${plugin}.settings.global,templatePath:${JSON.stringify(initial.global.templatePath)}},kanbanDefaults:${JSON.stringify(initial.kanbanDefaults ?? { schemaVersion: 1, presentation: {} })},localStageProperties:${JSON.stringify(initial.localStageProperties ?? { schemaVersion: 1, properties: {} })}}));

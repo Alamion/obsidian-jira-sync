@@ -105,8 +105,8 @@ settings; V1's separate muted style is unchanged.
   custom mappings retain precedence.
 - Optional unbound warnings explain a Jira-key note without valid unambiguous
   membership; no suggested link/key becomes authorization.
-  Status actions explain missing configured local status mapping, not a generic
-  forbidden state. Reuse card indicator/settings owners and localized feedback.
+  Distinguish an unavailable Jira action from an unmatched column value;
+  never require manual IDs for ordinary name matching.
 - `src/kanban/config/creationSettings.ts` resolves per-setting view → Kanban global
   → main template/folder defaults. Explicit blank means blank template/vault root;
   do not replace the global folder with a Base source folder. Source constraints
@@ -116,6 +116,22 @@ settings; V1's separate muted style is unchanged.
   filters. Ordinary creation never overwrites; local mode requires reservation.
   Reuse `src/tools/filesUtils.ts:ensureVaultFolder` only for explicit creation,
   not background imports. Validate source/template/filename before remote POST.
+  Board templates preserve identity properties and both tracker formats; use
+  `src/tools/sectionTools.ts` tracker protection for marker reads and writes.
+  Folder automation retains its sanitizing policy; duplicates use `localNoteCopy`.
+  `src/main.ts` reserves identity-bearing local paths before creation, persists
+  exact ctime and tracks rename/delete. `src/tools/cacheUtils.ts:isLocalCard`
+  excludes them and pending creations from inference, cache and import lookup.
+  Only confirmed explicit binding releases a local origin via `KanbanRuntime`.
+  `src/file_operations/getIssue.ts:findFileByIssueKey` skips the global template
+  and the operation's effective template even when they contain a matching key.
+- `src/tools/mapObsidianJiraFields.ts:projectBoardNote` shares board import and
+  creation projection (template, marker, role and custom targets, one related
+  read budget). Import is strict. Only post-create projection isolates field
+  errors. Never publish a partial receipt. Retry `note-created` from current
+  bytes under the issue lease and `vault.process`, with current mapped status,
+  exact file and user confirmation. Test `v2-creation`, `v2-jira-creation`,
+  `v2-issue-import` and `v2-timekeep-card` via `tests/e2e/run-isolated.sh`.
 - `src/kanban/creation/createMetadata.ts` / `createFields.ts` in that directory
   own scoped paginated metadata/options/user identities. Reporter is Jira-managed:
   omit it and reject overrides, without disabling editable Assignee.
@@ -129,7 +145,8 @@ settings; V1's separate muted style is unchanged.
 - Jira picks initial status; canonical readback places the note in its actual
   configured status column. Initiality policy is a readback guard, not an override
   or automatic transition. Import also retains actual Jira status.
-  Missing/unrepresentable canonical status retains partial recovery.
+  New issue creation retains recovery when its status cannot be represented.
+  Import can bind an issue whose actual status is hidden by the view.
   Lost-key recovery needs explicit association, GET-only project/type/status checks
   and exact saved source/stamp. No inferred replacement note identity.
 - `src/api/base.ts:postScopedIssueCreation` alone retains successful POST body for
@@ -205,8 +222,13 @@ settings; V1's separate muted style is unchanged.
   current source/target/external value. `src/kanban/localMoveFeedback.ts` owns
   card/retained warning and Refresh. No replay/rollback/Jira pending journal.
   Rename/duplicate/trash are blocked during exact-file active/uncertain local work.
-- Jira status routing resolves explicit account/status bindings and
-  exact-type-over-general rules against fresh offers. Multiple candidates require
+- `src/kanban/moves/statusRouting.ts` matches unbound string values by exact
+  destination name, never column label/action name. `src/kanban/moveService.ts`
+  passes current ID and name for hints and dispatch (including repair without offers).
+  Scoped explicit IDs take precedence and cannot be borrowed by another value.
+  Keep the existing collapsed `routing` section in `BoardSettingsModal.ts` for
+  advanced exceptions. Never persist inferred IDs. Exact-type-over-general rules
+  still constrain fresh offers. Multiple candidates require
   named choice; required input/unknown actions block. Descriptors are not authority.
   Canonical same-column membership is zero-network no-op.
 - `src/kanban/moveService.ts` revalidates exact source/account/mapping/ownership/
@@ -269,6 +291,9 @@ settings; V1's separate muted style is unchanged.
   restart proof. `E2E_TIMEKEEP_DIR` supplies runtime artifacts only, never data.json
   or neighboring-plugin changes. Native tab opening may reuse an empty leaf:
   assert surviving board/target, not mandatory leaf-count increment.
+- On Obsidian 1.15.1 the native hover tooltip for reversed history may not
+  appear. Check focus/click separately; the warning count and Start/Stop
+  do not rely on the tooltip. Record the actual host with the result.
 - Native `v2-timekeep-card` invokes `proveHistoryWarning` and
   `inspectHistoryWarning` from `tests/e2e/board/v2-timekeep-proof.mjs` for the
   warning → Start → Stop → reopen cycle, exact old entry/other-block preservation,

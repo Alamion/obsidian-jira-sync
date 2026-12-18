@@ -4,6 +4,7 @@ import type { RequestContext } from '../interfaces/kanban';
 import { captureRequestContext, resolveContextConnection, resolveKanbanConnection } from './kanbanConnection';
 import { readOutdatedKanbanEntries, readPendingKanbanEntries } from '../kanban/pendingSyncStore';
 import { parseJiraIssueUrl } from './jiraIssueIdentity';
+import { readCreationJournal } from '../kanban/creation/creationJournal';
 
 export function currentIssueContext(plugin: JiraPlugin): RequestContext {
 	const connection = plugin.getCurrentConnection();
@@ -90,7 +91,27 @@ export function issueKeyInCacheScope(key: string, context: RequestContext): stri
 	return null;
 }
 
+export function isLocalCard(plugin: JiraPlugin, file: TFile) {
+	const stamp = plugin.settings.localCardOrigins?.[file.path];
+	if (plugin.settings.pendingKanbanCreation) {
+		try {
+			if (
+				readCreationJournal(plugin.settings.pendingKanbanCreation).some(
+					(entry) =>
+						entry.notePath === file.path &&
+						(entry.noteCtime === undefined || entry.noteCtime === file.stat.ctime),
+				)
+			)
+				return true;
+		} catch {
+			return true;
+		}
+	}
+	return stamp === null || (stamp !== undefined && stamp === file.stat.ctime);
+}
+
 export function noteIssueResolution(plugin: JiraPlugin, file: TFile, frontmatter: Record<string, unknown>) {
+	if (isLocalCard(plugin, file)) return { kind: 'blocked' as const, reason: 'note-scope-unproven' };
 	const key = typeof frontmatter.key === 'string' ? frontmatter.key : '';
 	const note = { filePath: file.path, issueKey: key, urls: noteProvenanceUrls(frontmatter) };
 	const scopes = fileStampScopes(plugin, file);
@@ -115,6 +136,8 @@ export function noteIssueResolution(plugin: JiraPlugin, file: TFile, frontmatter
 
 /** Automatic writes require durable ownership or canonical REST provenance, never sole-account inference. */
 export function automaticNoteIssueResolution(plugin: JiraPlugin, file: TFile, frontmatter: Record<string, unknown>) {
+	if (file.path === plugin.settings.global.templatePath)
+		return { kind: 'blocked' as const, reason: 'note-scope-unproven' };
 	if (!fileStampScopes(plugin, file).length && parseJiraIssueUrl(frontmatter.self)?.kind !== 'rest')
 		return { kind: 'blocked' as const, reason: 'note-scope-unproven' };
 	return noteIssueResolution(plugin, file, frontmatter);
@@ -137,6 +160,7 @@ export function assertIssueNoteScope(
 ): void {
 	resolveContextConnection(plugin.settings.connections, context);
 	if (frontmatter.key !== issueKey) throw new Error('issue-note-key-mismatch');
+	if (isLocalCard(plugin, file)) throw new Error('issue-note-scope-mismatch');
 	const stamped = fileStampScopes(plugin, file);
 	if (stamped.length && !hasScopedFileStamp(plugin, file, issueKey, context))
 		throw new Error('issue-note-scope-mismatch');

@@ -70,6 +70,27 @@ describe('one-POST Jira creation without create-then-transition', () => {
 		expect(await h.service.recover(h.input, 'TEST-1')).toMatchObject({ kind: 'confirmed', issueKey: 'TEST-1' });
 		expect(h.host.post).toHaveBeenCalledOnce();
 	});
+	it('journals a partial note, then accepts the current status on explicit repair without another POST', async () => {
+		const h = setup();
+		const path = h.input.record.notePath;
+		vi.mocked(h.host.materialize).mockResolvedValueOnce({ path, ctime: 44, errors: ['key'] });
+		expect(await h.service.create(h.input)).toMatchObject({ kind: 'created-unbound', errors: ['key'] });
+		expect(h.host.advance).toHaveBeenLastCalledWith('op1', {
+			state: 'note-created',
+			issueKey: 'TEST-1',
+			noteCtime: 44,
+		});
+		expect(h.host.bind).not.toHaveBeenCalled();
+		expect(h.host.finish).not.toHaveBeenCalled();
+		Object.assign(h.input.record, { state: 'note-created', issueKey: 'TEST-1', noteCtime: 44 });
+		vi.mocked(h.host.read).mockResolvedValue({
+			key: 'TEST-1',
+			fields: { project: { id: '100' }, issuetype: { id: '200' }, status: { id: '4' } },
+		});
+		vi.mocked(h.host.materialize).mockResolvedValue({ path, ctime: 44 });
+		expect(await h.service.recover(h.input, 'TEST-1')).toMatchObject({ kind: 'confirmed' });
+		expect(h.host.post).toHaveBeenCalledOnce();
+	});
 	it('keeps the actual recovery failure reason, never clears it or sends another POST', async () => {
 		const h = setup();
 		h.input.record.state = 'created';

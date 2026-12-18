@@ -1,5 +1,5 @@
 ---
-key: SPIKE-2
+key: TREE-2
 summary: Beta bug with a wikilink
 status: In Progress
 assignee: rvision
@@ -10,4 +10,4 @@ labels:
     - frontend
 ---
 
-Spike card beta. Has a wikilink in `link_field`.
+Task with a wikilink in `link_field`.

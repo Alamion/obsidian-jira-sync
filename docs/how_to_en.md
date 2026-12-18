@@ -1,4 +1,4 @@
-The functionality of the plugin can be divided into several parts.
+# Jira Issue Manager guide
 
 For Kanban, see the [board setup and customization guide](kanban_en.md).
 
@@ -36,9 +36,13 @@ implement an OAuth authorization flow.
 
 Use `Get issue from Jira with custom key` to fetch one issue by key. The plugin updates its matching note or creates one in the configured folder.
 
-If no custom template is configured, new issue notes use the built-in template with
+When fetching issues by key or JQL without a custom template, the commands use the built-in template with
 basic frontmatter, a Timekeep block and a description marker. A custom template
 controls newly created notes; changing it does not rewrite existing note layouts.
+
+[Kanban card creation](kanban_en.md#create-cards) has separate defaults. To start
+with a timer on the board, include an empty `timekeep` block in the board's
+effective template. A blank board template does not insert a tracker.
 
 #### Template
 

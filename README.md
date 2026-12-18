@@ -41,27 +41,18 @@ table view of the same notes.
 _Real Obsidian screenshot with fictional Jira Cloud-mode notes; no live Jira data._
 
 - **Your workflow, your columns** — group by a note property, combine several statuses in one column, reorder, collapse and color columns.
+- **Move by status name** — list exact Jira status names in each column. The board uses the one available transition or lets you choose between actions. IDs are only needed for advanced overrides.
 - **Cards that show what matters** — choose a title property or formula; arrange fields in rows with text, links, clickable labels, formatted dates and overdue highlighting.
 - **Plan locally or act in Jira** — mix ordinary and linked notes, keep board-only placement separate from local-property edits and explicit Jira transitions.
 - **More than flat cards** — nested subtasks, manual ordering, search and filters, plus Start/Stop controls for existing Timekeep trackers.
 - **Multiple Jira connections, explicit control** — reviewed note/account bindings, workflow-aware actions and creation forms, manual refresh with an optional changed-only mode.
-- **One Add a card dialog** — create a local note, create a Jira issue or import an existing issue by key.
+- **One Add a card dialog** — create a local note, create a Jira issue or import by key. [Board templates](docs/kanban_en.md#create-cards) preserve tracker history. If a mapping fails after Jira creation, repair the same note without creating another issue.
 - **Refresh on your terms** — remember refresh mode and optional JQL additions per table, with duplicate prevention and visible unbound-note warnings.
 
 Detailed setup, examples and safety limits: **[English](docs/kanban_en.md)** ·
 **[Русский](docs/kanban_ru.md)**.
 
 ## Quick start
-
-### Development vault layout
-
-Keep source checkouts outside the vault's `.obsidian` directory. On Linux, Obsidian
-recursively watches real directories there, including dependency trees and Git metadata.
-Use installed plugin artifacts or an explicitly configured plugin-directory symlink,
-not a full checkout copied into `.obsidian/plugins`.
-
-Run `yarn check:vault-layout /path/to/dev-vault` before deployment to detect large
-hidden directory trees. This read-only development check does not change vault settings.
 
 ### Installation
 
@@ -82,6 +73,10 @@ hidden directory trees. This read-only development check does not change vault s
 - Kanban boards: [English](docs/kanban_en.md) · [Русский](docs/kanban_ru.md)
 
 ### Building review artifacts
+
+Keep the source checkout outside `.obsidian`. Before deploying, run
+`yarn check:vault-layout /path/to/dev-vault` to check for large directory trees
+that Obsidian would watch. See [Contributing](CONTRIBUTING.md) for development setup.
 
 Use Node 22+ and Yarn 1.22.22: `yarn install --frozen-lockfile`, then `yarn build`.
 Edit CSS by its [component owner](src/styles/README.md); the build emits one generated root `styles.css`.

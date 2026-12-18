@@ -11,17 +11,24 @@ compatibility: opencode
 
 # Obsidian Plugin Development
 
-## Plugin anatomy
+## When to Use
+
+Use for host lifecycle, packaging and TypeScript conventions. For Jira-specific
+owners and checks, start with `.opencode/skills/jira-sync/SKILL.md`.
+
+## Steps
 
 - `Plugin` class from `obsidian` package with `onload()` / `onunload()` lifecycle
 - Entry: `src/main.ts`, output: `main.js` (bundled via esbuild)
-- Required artifacts: `main.js`, `manifest.json`, optional `styles.css`
-- Settings: `this.loadData()` / `this.saveData()` (JSON persisted by Obsidian)
+- Ship `main.js`, `manifest.json` and generated `styles.css` together for this plugin.
+- Obsidian persists JSON through `loadData()` / `saveData()`. Use the plugin's
+  `saveSettings(update)` queue for feature writes.
 
 ## Bundling
 
 - **esbuild**: bundles all source + runtime deps into single `main.js`
-- Externals: `obsidian`, `electron`, `@codemirror/*`, `@lezer/*`, built-in Node modules
+- Externals: `obsidian`, `electron`, built-in Node modules and the specific
+  CodeMirror/Lezer packages listed in `esbuild.config.mjs`.
 - Format: CJS, target: ES2018
 - Sourcemaps in dev only
 
@@ -46,9 +53,8 @@ compatibility: opencode
 
 ## Code conventions
 
-- TypeScript with `strict: true`
+- `tsconfig.json` enables `noEmit`, `noImplicitAny` and `strictNullChecks`.
 - `src/main.ts` minimal — delegate to modules
 - `async/await` over promises
-- No comments unless explicitly requested
 - Bundle all deps — no unbundled runtime dependencies
 - Prefer `checkCallback` for commands (cleaner UX)

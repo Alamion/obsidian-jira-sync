@@ -19,6 +19,7 @@ import { PendingSyncStore } from './pendingSyncStore';
 import { MoveService } from './moveService';
 import { StatusRefreshService } from './statusRefresh';
 import { resolveKanbanConnection } from '../tools/kanbanConnection';
+import { isLocalCard } from '../tools/cacheUtils';
 import { decodeBoardConfig } from './config/boardCodec';
 import { resolveJiraMembershipV2 } from './config/jiraMembership';
 import { jiraOperationConfigV2 } from './config/operationConfig';
@@ -54,6 +55,18 @@ const folderFilter = /^file\.inFolder\(("(?:[^"\\]|\\.)*")\)$/;
 
 /** Own shared UI state and exact origins; a closed view never falls back to the key cache. */
 export class KanbanRuntime implements KanbanEnvironment {
+	async confirmLocalBindings(bindings: readonly import('../interfaces/kanban').NoteJiraBindingV2[]) {
+		if (!bindings.some((binding) => this.plugin.settings.localCardOrigins?.[binding.path] !== undefined)) return;
+		await this.plugin.saveSettings((settings) => {
+			const localCardOrigins = { ...settings.localCardOrigins };
+			for (const binding of bindings) {
+				const file = this.plugin.app.vault.getFileByPath(binding.path);
+				if (file && file.stat.ctime === binding.fileCtime && isLocalCard(this.plugin, file))
+					delete localCardOrigins[binding.path];
+			}
+			return { localCardOrigins };
+		});
+	}
 	readonly store: PendingSyncStore;
 	readonly service: MoveService;
 	readonly statusRefresh: StatusRefreshService;
@@ -508,6 +521,7 @@ export class KanbanRuntime implements KanbanEnvironment {
 		recoveryOperationId?: string,
 	): KanbanSource | null {
 		const file = source.file;
+		if (isLocalCard(this.plugin, file)) return null;
 		if (this.plugin.app.vault.getFileByPath(ref.filePath) !== file || !config.jira.fields.key.startsWith('note.'))
 			return null;
 		const fm = frontmatter ?? this.plugin.app.metadataCache.getFileCache(file)?.frontmatter;
@@ -561,6 +575,8 @@ export class KanbanRuntime implements KanbanEnvironment {
 		origin?: KanbanOrigin,
 		currentFrontmatter?: Readonly<Record<string, unknown>>,
 	): KanbanSource | null {
+		const targetFile = this.plugin.app.vault.getFileByPath(ref.filePath);
+		if (targetFile && isLocalCard(this.plugin, targetFile)) return null;
 		const pin = this.pins.get(identity(ref));
 		if (
 			pin &&
@@ -651,6 +667,7 @@ export class KanbanRuntime implements KanbanEnvironment {
 			}
 		}
 		const file = this.plugin.app.vault.getFileByPath(ref.filePath);
+		if (file && isLocalCard(this.plugin, file)) return null;
 		if (
 			!file ||
 			!this.supportsFilter(document.value.filters) ||

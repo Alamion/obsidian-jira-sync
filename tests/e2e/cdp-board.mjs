@@ -64,7 +64,7 @@ async function setup(helpers, { vaultPath, jiraOrigin }) {
 	helpers.check('fake Jira ledger is reachable', Array.isArray(ledger));
 	const manifest = JSON.parse(await readFile(join(vaultPath, 'fixture-manifest.json'), 'utf8'));
 	helpers.check('fixtures target this fake Jira', manifest.jiraOrigin === jiraOrigin);
-	const expectedCounts = { spike: 7, me: 120, 'performance-flat': 300, 'performance-nested': 300 };
+	const expectedCounts = { hierarchy: 7, me: 120, 'performance-flat': 300, 'performance-nested': 300 };
 	for (const [name, count] of Object.entries(expectedCounts))
 		helpers.check(`${name} fixture count`, manifest.datasets[name]?.count === count);
 	for (const dataset of Object.values(manifest.datasets)) {
