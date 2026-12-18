@@ -8,12 +8,12 @@ import { defaultTemplate } from '../default/defaultTemplate';
 import type { RegularSyncEvidence } from '../interfaces/kanban';
 import { getPropertyOwnership } from '../kanban/moves/propertyOwnership';
 import type { RequestContext } from '../interfaces/kanban';
-import { assertIssueNoteScope, currentIssueContext, noteIssueResolution } from '../tools/cacheUtils';
+import { assertIssueNoteScope, currentIssueContext, noteIssueResolution, isLocalCard } from '../tools/cacheUtils';
 import { resolveContextConnection } from '../tools/kanbanConnection';
 import { assertJiraIssueResponse } from '../tools/jiraIssueIdentity';
 import { parseDocument } from 'yaml';
 import { withIssueImport, assertImportLease, type IssueImportLease } from './issueImportCoordinator';
-import { projectJiraNote, prepareRelatedNote } from '../tools/mapObsidianJiraFields';
+import { projectJiraNote, prepareRelatedNote, projectBoardNote } from '../tools/mapObsidianJiraFields';
 import { kanbanMappings } from '../tools/mappingContract';
 import { localCardContent, localCardPath } from '../kanban/creation/localCard';
 import { ensureVaultFolder, isVaultConfigPath } from '../tools/filesUtils';
@@ -308,9 +308,16 @@ export async function findFileByIssueKey(
 	plugin: JiraPlugin,
 	issueKey: string,
 	context: RequestContext,
+	templatePath?: string,
 ): Promise<TFile | null> {
 	const candidates = new Map<string, TFile>();
 	const inspect = async (file: TFile): Promise<void> => {
+		if (
+			file.path === templatePath ||
+			file.path === plugin.settings.global.templatePath ||
+			isLocalCard(plugin, file)
+		)
+			return;
 		let fm: Record<string, unknown>;
 		try {
 			fm = parseKanbanFrontmatter(await plugin.app.vault.read(file), true);
@@ -345,6 +352,8 @@ export async function materializeImportedIssue(
 		folderTarget?: TFolder;
 		keyProperty?: string;
 		statusProperty?: string;
+		summaryProperty?: string;
+		parentProperty?: string;
 		current(): Promise<void>;
 		checkDispatch?(): void;
 		observe?(error: unknown): void;
@@ -368,7 +377,7 @@ export async function materializeImportedIssue(
 			throw new Error('creation-source-changed');
 	};
 	checkFolder();
-	let template = defaultTemplate,
+	let template = options.folderTarget ? defaultTemplate : '',
 		templateFile: TFile | null = null,
 		templateCtime: number | undefined;
 	if (options.templatePath) {
@@ -381,10 +390,15 @@ export async function materializeImportedIssue(
 	}
 	const keyProperty = options.keyProperty ?? 'key',
 		statusProperty = options.statusProperty ?? 'status';
-	const clean = localCardContent(template, issue.fields.summary || issue.key, [
-		'note.' + keyProperty,
-		'note.' + statusProperty,
-	]);
+	const clean = localCardContent(
+		template,
+		issue.fields.summary || issue.key,
+		['note.' + keyProperty, 'note.' + statusProperty],
+		undefined,
+		undefined,
+		{},
+		options.folderTarget ? 'folder' : 'projection',
+	);
 	const match = /^---\n([\s\S]*?)\n---\n/.exec(clean)!;
 	const document = parseDocument(match[1]);
 	document.set('key', issue.key);
@@ -399,18 +413,30 @@ export async function materializeImportedIssue(
 	ownership.assertJiraWrite(['note.key', 'note.' + keyProperty, 'note.' + statusProperty]);
 	for (const property of Object.keys(ownership.state().properties)) document.delete(property.slice(5));
 	const content = `---\n${document.toString()}---\n${clean.slice(match[0].length)}`;
-	const prepared = await prepareRelatedNote(
-		plugin,
-		content,
-		issue,
-		context,
-		() => {
-			checkFolder();
-			options.checkDispatch?.();
-			assertImportLease(plugin, context, issue.key, lease);
-		},
-		options.observe,
-	);
+	const prepared = !options.folderTarget
+		? await projectBoardNote(plugin, clean, issue, context, {
+				keyProperty,
+				statusProperty,
+				summaryProperty: options.summaryProperty,
+				parentProperty: options.parentProperty,
+				current: () => {
+					checkFolder();
+					options.checkDispatch?.();
+					assertImportLease(plugin, context, issue.key, lease);
+				},
+			})
+		: await prepareRelatedNote(
+				plugin,
+				content,
+				issue,
+				context,
+				() => {
+					checkFolder();
+					options.checkDispatch?.();
+					assertImportLease(plugin, context, issue.key, lease);
+				},
+				options.observe,
+			);
 	if (prepared) issue = prepared.main;
 	if (!options.folderTarget && !canonicalStatus(issue.fields.status)) throw new Error('canonical-status-unavailable');
 	const projected = prepared ?? projectJiraNote(plugin, content, issue, context.apiVersion);
@@ -430,7 +456,8 @@ export async function materializeImportedIssue(
 	if (!options.folderTarget) await ensureVaultFolder(plugin.app.vault, options.folder);
 	await options.current();
 	assertImportLease(plugin, context, issue.key, lease);
-	if (await findFileByIssueKey(plugin, issue.key, context)) throw new Error('issue-note-already-exists');
+	if (await findFileByIssueKey(plugin, issue.key, context, options.templatePath))
+		throw new Error('issue-note-already-exists');
 	if (plugin.app.vault.getAbstractFileByPath(path)) throw new Error('creation-path-exists');
 	const properties = Object.keys(projected.frontmatter).map((key) => 'note.' + key);
 	return getPropertyOwnership(plugin).withSyncWrite(properties, async () => {

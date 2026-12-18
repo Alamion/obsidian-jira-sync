@@ -26,16 +26,14 @@ describe('independent creation settings and local card rendering', () => {
 		);
 		expect(result).toContain('summary: Created from main template');
 		expect(result).toContain('`jira-sync-section-comments`');
-		expect(result).not.toContain('timekeep');
-		expect(result).not.toMatch(/^key:/m);
-		expect(result).not.toMatch(/^status:/m);
+		expect(result).toContain('timekeep');
+		expect(result).toMatch(/^key:/m);
+		expect(result).toMatch(/^status:/m);
 	});
 	it('keeps duplicate-note protection and explains invalid creation templates without executing them', () => {
 		const template = readFileSync('tests/fixtures/kanban/main-creation-template.md', 'utf8');
 		expect(() => localNoteCopy(template, ['note.key'])).toThrow('note-copy-unsupported');
-		expect(() => localCardContent(template.replace('{"entries":[]}', 'not-json'), 'New', [])).toThrow(
-			'creation-template-unsupported',
-		);
+		expect(localCardContent(template.replace('{"entries":[]}', 'not-json'), 'New', [])).toContain('not-json');
 		expect(() => localCardContent('---\nkey: [\n---\n', 'New', [])).toThrow('creation-template-unsupported');
 	});
 	it('inherits the main plugin template independently and preserves explicit blank overrides', () => {
@@ -86,9 +84,13 @@ describe('independent creation settings and local card rendering', () => {
 			'creation-path-exists',
 		);
 		expect(vault.createFolder).toHaveBeenCalledTimes(2);
-		await expect(ensureVaultFolder(vault as unknown as Vault, '.obsidian/plugins')).rejects.toThrow('creation-folder-missing');
+		await expect(ensureVaultFolder(vault as unknown as Vault, '.obsidian/plugins')).rejects.toThrow(
+			'creation-folder-missing',
+		);
 		vault.configDir = 'Meta/Settings';
-		await expect(ensureVaultFolder(vault as unknown as Vault, 'Meta/Settings/cache')).rejects.toThrow('creation-folder-missing');
+		await expect(ensureVaultFolder(vault as unknown as Vault, 'Meta/Settings/cache')).rejects.toThrow(
+			'creation-folder-missing',
+		);
 		expect(vault.createFolder).toHaveBeenCalledTimes(2);
 	});
 	it('inherits each creation setting independently, including explicit blank overrides', () => {
@@ -140,7 +142,7 @@ describe('independent creation settings and local card rendering', () => {
 		expect(sourceCreationFolder(disjoint)).toBeNull();
 		expect(sourceCreationFolder(JSON.stringify([{ filters: { or: ['file.inFolder("Cards")'] } }, {}]))).toBeNull();
 	});
-	it('creates safe scalar YAML and keeps marker/body content while removing copied Jira identity', () => {
+	it('creates safe scalar YAML while preserving template identity and marker/body content', () => {
 		const result = localCardContent(
 			'---\nkey: OLD-1\ncustomKey: OLD-2\nparent: OLD-3\nlink: https://jira.test/browse/OLD-1\nkeep: preserved\n---\n\n`jira-sync-line-summary`old\nBody\n',
 			'New: card',
@@ -149,10 +151,17 @@ describe('independent creation settings and local card rendering', () => {
 			{ property: 'note.stage', value: false },
 		);
 		const header = parse(result.match(/^---\n([\s\S]*?)---/)[1]);
-		expect(header).toEqual({ keep: 'preserved', summary: 'New: card', stage: false });
+		expect(header).toEqual({
+			key: 'OLD-1',
+			customKey: 'OLD-2',
+			parent: 'OLD-3',
+			link: 'https://jira.test/browse/OLD-1',
+			keep: 'preserved',
+			summary: 'New: card',
+			stage: false,
+		});
 		expect(result).toContain('`jira-sync-line-summary`New: card');
 		expect(result).toContain('Body');
-		expect(result).not.toContain('OLD-');
 	});
 	it('does not set status on ordinary Jira-mode creation and does not execute template code', () => {
 		const result = localCardContent('Hello <% code %> {{summary}}', 'Name', [], 'note.summary');

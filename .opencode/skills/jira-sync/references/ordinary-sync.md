@@ -42,6 +42,10 @@ Board/recovery contracts: [Kanban](kanban.md); background policy:
 - `src/main.ts` publishes cache entries after serialized settings save;
   `src/tools/cacheUtils.ts` owns scope/provenance/rebuild and
   `src/file_operations/getIssue.ts` owns persisted lookup/write checks.
+- Check `isLocalCard` before inferring identity from copied keys/URLs. Local
+  origins and unfinished board creations are excluded from automatic matching.
+  The global template is not an import candidate; board lookup also excludes
+  its effective template. See [Kanban](kanban.md) for explicit binding and repair.
 - Scoped keys encode connection/base/account/API/key. Values include exact
   `{path,ctime}`. Old string entries are hints, not write/recovery authority.
 - Rename/delete updates all matching scopes and folder descendants. Rebuild clears

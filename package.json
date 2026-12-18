@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-jira-sync",
-	"version": "1.11.0",
+	"version": "1.12.0",
 	"packageManager": "yarn@1.22.22",
 	"description": "Two-way Jira synchronization, issue notes, Kanban boards and time tracking for Obsidian.",
 	"main": "main.js",

@@ -11,6 +11,10 @@ import { sanitizeFileName } from '../../tools/sanitizers';
 import { creationSourceProblem } from './localCard';
 
 const t = useTranslations('kanban').t;
+function showFieldErrors(result: JiraCreateResult) {
+	if (result.kind === 'created-unbound' && result.errors?.length)
+		new Notice(t('v2.creation.partial-fields', { key: result.issueKey, fields: result.errors.join(', ') }));
+}
 export interface JiraCardScope {
 	connectionId: string;
 	projectId: string;
@@ -236,7 +240,7 @@ export class JiraCardForm extends Component {
 	): void {
 		this.issueKey = record.issueKey;
 		let key = record.issueKey ?? '',
-			confirmed = !!record.issueKey;
+			confirmed = !!record.issueKey && record.state !== 'note-created';
 		new Setting(container)
 			.setName(t('v2.creation.recovery-title'))
 			.setDesc([record.notePath, t('v2.creation.recovery-help')].join(' · '));
@@ -248,12 +252,14 @@ export class JiraCardForm extends Component {
 				key = value.trim();
 			});
 		});
-		if (!record.issueKey)
-			new Setting(container).setName(t('v2.creation.recovery-confirm')).addToggle((toggle) =>
-				toggle.onChange((value) => {
-					confirmed = value;
-				}),
-			);
+		if (!confirmed)
+			new Setting(container)
+				.setName(t(record.issueKey ? 'v2.creation.retry-confirm' : 'v2.creation.recovery-confirm'))
+				.addToggle((toggle) =>
+					toggle.onChange((value) => {
+						confirmed = value;
+					}),
+				);
 		const recoveryActions = new Setting(container);
 		recoveryActions.settingEl.classList.add('jira-kanban-creation-recovery-actions');
 		recoveryActions
@@ -270,6 +276,7 @@ export class JiraCardForm extends Component {
 					scopeControls.disabled = true;
 					try {
 						const result = await this.context.recover(scope, record.operationId, key);
+						showFieldErrors(result);
 						if (!this.alive) return;
 						if ('issueKey' in result) this.issueKey = result.issueKey;
 						if (result.kind === 'confirmed') this.closeButton?.setButtonText(t('close'));
@@ -478,6 +485,7 @@ export class JiraCardForm extends Component {
 				button.setDisabled(true);
 				try {
 					const result = await this.context.create(scope, fields, values, noteName);
+					showFieldErrors(result);
 					if (!this.alive) return;
 					message.textContent =
 						result.kind === 'blocked'

@@ -6,6 +6,15 @@ import {
 } from '../../../src/tools/sectionTools';
 
 describe('parseFileContent', () => {
+	it('keeps fenced trackers opaque across sections and an unfinished timer', () => {
+		const timers =
+			'~~~timekeep  \r\nnot-json `jira-sync-line-secret`old\r\n~~~\r\n````simple-time-tracker\n`jira-sync-line-secret`active';
+		const text = '`jira-sync-section-summary`\nOld\n' + timers;
+		expect(extractAllJiraSyncValuesFromContent(text, true)).toEqual({ summary: 'Old' });
+		expect(updateJiraSyncContent(text, { summary: 'New', secret: 'bad' }, true)).toBe(
+			'`jira-sync-section-summary`\nNew\n' + timers,
+		);
+	});
 	it('parses a sync section (stops at next heading)', () => {
 		const content = '`jira-sync-section-status`\nIn Progress\n\n## Next Section\nmore text';
 		const blocks = parseFileContent(content);

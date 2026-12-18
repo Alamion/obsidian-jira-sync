@@ -168,8 +168,11 @@ URL-derived suggestions can help; review them individually or use **Accept all**
 for valid unambiguous suggestions, then **Apply**. Suggestions do not write notes,
 contact Jira or silently bind an account.
 
-Status bindings/routing tell the board how local values and destinations relate
-to the selected connection's workflow. They do not grant missing Jira permissions.
+For status moves, list the exact Jira status names in each column. For example,
+a **Working** column can include `In Progress` and `Review`. If only one action
+leads to `In Progress` and none to `Review`, the board selects it without asking
+for IDs. Use **Jira statuses · Advanced** for aliases and exceptions. Manual
+bindings and rules take precedence for the selected connection.
 Changing the plugin's currently selected connection must not reroute an already
 bound issue to another server.
 
@@ -177,13 +180,15 @@ A Jira-key note without a valid, unambiguous binding has a
 small broken-link warning. Activate it for an explanation; it does not grant move
 permission or choose an account. **Board settings → Board appearance → Show unbound
 Jira notes** is on by default and belongs to this view. Turning it off hides only
-the warning. Missing destination status mapping and “Jira offers no transition”
-are different problems: configure this account's status binding first.
+the warning. If a move is unavailable, check the status names and the actions
+available for that issue in Jira. A manual binding does not grant permissions.
 
 ### Jira moves and transition forms
 
 A cross-column Jira move checks the exact note/account and available workflow
-actions. Choose the action when several lead to the destination. Supported screen
+actions. When several are available, choose **action → status**. If the options
+change before submission, review the new list. If Jira already reports the target
+status, the board can correct the note without sending a transition. Supported screen
 fields can be prefilled and edited; current required fields must be satisfied.
 
 Supported forms cover common text, URL, numeric, date/datetime and enumerated
@@ -205,6 +210,28 @@ Use **Add a card** in a column:
   the plugin does not silently transition a newly created issue to fit a column.
 - Configure the local card template/folder under **Card creation**. These can differ
   from the plugin's ordinary Jira note template/folder.
+
+The board resolves the folder and template independently: view settings first,
+then Kanban defaults, then the main plugin settings. An explicit blank selects
+the vault root or no template. Reset the override to inherit again.
+
+Board templates retain empty and populated properties, literal expressions and
+entire `timekeep` and `simple-time-tracker` blocks, including history and running
+timers. Use an empty history in the template to start fresh. The local form sets
+the title and, in local mode, the group. A copied key or link does not connect
+the note to Jira. Folder refresh and import by key skip this local copy. Confirm
+the connection in board settings and save to bind it.
+
+Jira creation and import replace template values such as `key`, `parent`, `self`,
+`link` and `openlink` with issue data. A missing parent leaves an empty property.
+Custom mappings also populate missing properties. A marker alone needs no duplicate property unless
+the board requires it. If a new issue has incomplete fields, the notice lists
+their names. Fix the mappings, select the same connection, project and issue type,
+verify the key and path, then use **Check and finish local binding**. This updates
+the existing file with the current Jira status and preserves text outside managed
+fields. If that status is missing from the board, add it to a column first.
+Do not submit a second creation request. Import by key stops before creating a
+note if a field conversion fails.
 
 For **Import from Jira**, enter the **Jira issue key** and use **Import issue**.
 The connection is preselected: first available initially, then the last connection
@@ -369,9 +396,9 @@ a timer. Compatibility depends on the tracker format and Timekeep version.
 
 A completed interval whose end precedes its start shows a warning icon with the
 number of excluded intervals. The displayed total includes only valid intervals;
-new Start/Stop actions remain available. Hover, focus or tap the warning for
-one tooltip explaining that the total is incomplete. No explanation text is
-inserted into the card.
+new Start/Stop actions remain available. If hovering does not show the explanation
+in Obsidian 1.15.1, try focusing or tapping the warning. The count on the card
+remains visible without the tooltip.
 The plugin never repairs or removes old history automatically. Unreadable data,
 conflicting edits, future active starts and uncertain saves retain their safety
 blocks.

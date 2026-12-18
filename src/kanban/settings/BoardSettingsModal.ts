@@ -196,6 +196,7 @@ export class BoardSettingsModal extends Modal {
 			);
 			container.append(routingEditor.el);
 		});
+		routingSection.setDescription(t('v2.routing.automatic'));
 		const message = document.createElement('div');
 		message.setAttribute('role', 'status');
 		this.contentEl.append(message);

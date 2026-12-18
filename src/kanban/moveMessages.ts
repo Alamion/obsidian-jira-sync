@@ -12,6 +12,7 @@ const codes = new Set([
 	'creation-initial-status-required',
 	'creation-initial-status-mismatch',
 	'creation-binding-unconfirmed',
+	'creation-status-unlisted',
 	'creation-source-unsupported',
 	'creation-folder-outside-source',
 	'creation-source-changed',

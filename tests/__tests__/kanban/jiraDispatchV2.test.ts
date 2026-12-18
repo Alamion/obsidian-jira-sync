@@ -194,6 +194,17 @@ describe('journalled V2 aggregated dispatch service', () => {
 			expect(h.app.fileManager.writes).toEqual([]);
 		},
 	);
+	it('reports a mismatched canonical readback without moving the note or replaying the POST', async () => {
+		const h = setup();
+		h.config.jira.statusBindings = [];
+		h.transitions([second]);
+		const before = await h.app.vault.read(h.file);
+		// The fixture acknowledges the transition but returns Done, not Review.
+		expect(await h.service.move(move(h))).toMatchObject({ kind: 'pending-sync' });
+		expect(await h.app.vault.read(h.file)).toBe(before);
+		expect(await h.service.move(move(h))).toMatchObject({ kind: 'blocked' });
+		expect(mutations(h)).toHaveLength(1);
+	});
 	it('repairs canonical already-current destination with a journal but no transition or status PUT', async () => {
 		const h = setup();
 		h.remote.set(h.ref.issueKey, { status: { id: '4', name: 'Done' }, issuetype: { id: 'bug' } });

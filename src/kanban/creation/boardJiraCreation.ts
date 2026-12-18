@@ -1,4 +1,9 @@
-import { parseDocument } from 'yaml';
+import {
+	withIssueImport,
+	assertImportLease,
+	type IssueImportLease,
+} from '../../file_operations/issueImportCoordinator';
+import { findFileByIssueKey } from '../../file_operations/getIssue';
 import { Notice, Platform } from 'obsidian';
 import type { App, TFile } from 'obsidian';
 import type { BoardConfigV2, KanbanDefaultsV1, RequestContext } from '../../interfaces/kanban';
@@ -15,15 +20,15 @@ import { JiraCreateService, type JiraCreateIntent } from './createService';
 import { ensureVaultFolder } from '../../tools/filesUtils';
 import { baseRequest, postScopedIssueCreation } from '../../api/base';
 import { canonicalUser } from '../movePermissions';
-import { isRecord, scalarId } from '../boardConfig';
+import { isRecord } from '../boardConfig';
 import { canRequestScopedMutation } from '../../api/nodeMutationTransport';
-import { fetchIssueFields } from '../../api/issues';
-import { readKanbanFrontmatter } from '../../file_operations/kanbanMove';
+import { fetchIssue } from '../../api/issues';
+import { parseKanbanFrontmatter } from '../../file_operations/kanbanMove';
 import { createConnectionId } from '../../tools/migrateSettings';
 import { resolveBoardSettings } from '../config/resolveSettings';
 import { getPropertyOwnership } from '../moves/propertyOwnership';
-import { kanbanMappings, kanbanMappingSignature, mapSingleJiraToLocal } from '../../tools/mapObsidianJiraFields';
-import { assertPlainMappingRoles } from '../../tools/mappingContract';
+import { projectBoardNote } from '../../tools/mapObsidianJiraFields';
+import { assertPlainMappingRoles, pullContractInput } from '../../tools/mappingContract';
 import type { JiraIssue } from '../../interfaces';
 import { moveReason, moveReasonCode } from '../moveMessages';
 
@@ -53,36 +58,57 @@ export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardCo
 	);
 	const settings = creationDraft.effective();
 	const files = new Map<string, TFile>();
-	const renderTemplate = async (title: string, description = ''): Promise<string> => {
-		let template = '';
+	let checkTemplate: () => Promise<void> = async () => {};
+	let templateBytes = '';
+	let lease: IssueImportLease | undefined;
+	const roles = config.jira.fields;
+	const keyProperty = roles.key.slice(5),
+		statusProperty = roles.status.slice(5);
+	const captureTemplate = async (title: string) => {
 		if (settings.templatePath) {
 			const file = app.vault.getFileByPath(settings.templatePath);
 			if (!file || file.extension !== 'md') throw new Error('creation-template-missing');
-			template = await app.vault.read(file);
+			const stamp = file.stat.ctime;
+			templateBytes = await app.vault.read(file);
+			checkTemplate = async () => {
+				if (
+					(await app.vault.read(file)) !== templateBytes ||
+					file.stat.ctime !== stamp ||
+					app.vault.getFileByPath(settings.templatePath) !== file
+				)
+					throw new Error('creation-source-changed');
+			};
 			if (app.vault.getFileByPath(settings.templatePath) !== file) throw new Error('creation-source-changed');
 		}
-		return localCardContent(
-			template,
+		renderTemplate(title);
+	};
+	const renderTemplate = (title: string) =>
+		localCardContent(
+			templateBytes,
 			title,
 			[config.jira.fields.key, config.jira.fields.parent, config.jira.fields.status],
 			resolveBoardSettings(config, context.defaults).presentation.cardLayout.titleProperty,
 			undefined,
-			{ description },
+			{},
+			'projection',
 		);
-	};
-	const signature = (version: '2' | '3'): string =>
-		kanbanMappingSignature(
-			plugin,
-			[config.jira.fields.key, config.jira.fields.status, config.jira.fields.summary, 'note.description'].map(
-				(property) => property.slice(5),
-			),
-			version,
-		);
+	const signature = (version: '2' | '3'): string => version + pullContractInput(plugin, keyProperty, statusProperty);
 	const signatures = new Map<string, string>();
 	const initialStatuses = new Map<string, string | undefined>();
 	const scopeKey = (scope: JiraCardScope): string => JSON.stringify(scope);
 	const requestContext = (id: string): RequestContext => {
-		assertPlainMappingRoles(plugin, [config.jira.fields.key, config.jira.fields.status, property, 'description']);
+		assertPlainMappingRoles(plugin, [
+			roles.key,
+			roles.status,
+			roles.parent,
+			roles.summary,
+			property,
+			'key',
+			'link',
+			'self',
+			'openlink',
+			'openLink',
+		]);
 		if (!context.current()) throw new Error('creation-source-changed');
 		const captured = contexts.get(id);
 		if (!captured) throw new Error('connection-changed');
@@ -107,8 +133,21 @@ export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardCo
 		);
 	};
 	const service = new JiraCreateService({
+		locked: (key, captured, run) =>
+			withIssueImport(plugin, captured, key, async (active) => {
+				lease = active;
+				try {
+					return await run();
+				} finally {
+					lease = undefined;
+				}
+			}),
 		current: async (intent) => {
 			try {
+				if (intent.record.noteCtime === undefined) {
+					await checkTemplate();
+					if (app.vault.getAbstractFileByPath(intent.record.notePath)) return false;
+				}
 				resolveContextConnection(plugin.settings.connections, intent.context);
 				requestContext(intent.context.connectionId);
 				runtime.creations.assertWritable();
@@ -122,6 +161,12 @@ export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardCo
 					config.jira.fields.key,
 					config.jira.fields.status,
 					config.jira.fields.summary,
+					roles.parent,
+					'note.key',
+					'note.link',
+					'note.self',
+					'note.openlink',
+					'note.openLink',
 				]);
 				return (await verifySavedBoardOrigin(app, origin)) && context.current();
 			} catch {
@@ -137,75 +182,60 @@ export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardCo
 		advance: (id, change) => runtime.creations.advance(id, change),
 		finish: (id) => runtime.creations.finish(id),
 		post: (payload, captured) => postScopedIssueCreation(plugin, payload, captured),
-		read: (key, captured) =>
-			fetchIssueFields(plugin, key, ['project', 'issuetype', 'status', 'summary', 'description'], captured),
+		read: async (key, captured) =>
+			(await fetchIssue(plugin, key, captured, ['*all'], () => {
+				requestContext(captured.connectionId);
+			})) as unknown as { key: string; fields: Record<string, unknown> },
 		materialize: async (intent, issue) => {
 			requestContext(intent.context.connectionId);
 			if (!context.current() || !(await verifySavedBoardOrigin(app, origin)))
 				throw new Error('creation-source-changed');
 			const path = intent.record.notePath;
-			if (intent.record.noteCtime !== undefined) {
-				const existing = app.vault.getFileByPath(path);
-				if (!existing || existing.stat.ctime !== intent.record.noteCtime)
-					throw new Error('note-missing-or-reused');
-				const frontmatter = await readKanbanFrontmatter(plugin, existing);
+			const existing = app.vault.getFileByPath(path);
+			const retry = intent.record.noteCtime !== undefined;
+			if (retry ? !existing || existing.stat.ctime !== intent.record.noteCtime : !!existing)
+				throw new Error('note-missing-or-reused');
+			const current = () => {
+				requestContext(intent.context.connectionId);
+				if (!lease) throw new Error('issue-busy');
+				assertImportLease(plugin, intent.context, issue.key, lease);
 				if (
-					frontmatter[config.jira.fields.key.slice(5)] !== issue.key ||
-					frontmatter.link !== intent.context.expectedBaseUrl + '/browse/' + encodeURIComponent(issue.key)
+					app.vault.getFileByPath(path) !== existing ||
+					(existing && existing.stat.ctime !== intent.record.noteCtime)
 				)
-					throw new Error('note-key-or-roles-changed');
-				files.set(intent.record.operationId, existing);
-				return { path, ctime: existing.stat.ctime };
+					throw new Error('note-missing-or-reused');
+			};
+			if (!existing) await checkTemplate();
+			const text = existing
+				? await app.vault.read(existing)
+				: renderTemplate(typeof issue.fields.summary === 'string' ? issue.fields.summary : issue.key);
+			if (existing) {
+				const fm = parseKanbanFrontmatter(text);
+				for (const key of [fm.key, fm[keyProperty]])
+					if (key && key !== issue.key) throw new Error('note-key-or-roles-changed');
 			}
-			if (app.vault.getAbstractFileByPath(path)) throw new Error('creation-path-exists');
-			const description =
-				issue.fields.description === undefined || issue.fields.description === null
-					? ''
-					: mapSingleJiraToLocal(
-							'description',
-							'description',
-							issue as JiraIssue,
-							kanbanMappings(plugin),
-							intent.context.apiVersion,
-							{},
-						);
-			const text = await renderTemplate(
-				typeof issue.fields.summary === 'string' ? issue.fields.summary : issue.key,
-				typeof description === 'string' ? description : String(description ?? ''),
-			);
-			const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
-			if (!match) throw new Error('note-copy-unsupported');
-			const document = parseDocument(match[1]);
-			const keyName = config.jira.fields.key.slice(5),
-				statusName = config.jira.fields.status.slice(5);
-			document.set(keyName, issue.key);
-			document.set(
-				config.jira.fields.summary.slice(5),
-				typeof issue.fields.summary === 'string' ? issue.fields.summary : issue.key,
-			);
-			if (document.has('description')) document.set('description', description);
-			const status = mapSingleJiraToLocal(
-				statusName,
-				'status',
-				issue as JiraIssue,
-				kanbanMappings(plugin),
-				intent.context.apiVersion,
-				{},
-			);
+			const duplicate = await findFileByIssueKey(plugin, issue.key, intent.context, settings.templatePath);
+			if (duplicate && duplicate !== existing) throw new Error('issue-note-already-exists');
+			const projected = await projectBoardNote(plugin, text, issue as JiraIssue, intent.context, {
+				current,
+				keyProperty,
+				statusProperty,
+				summaryProperty: roles.summary.slice(5),
+				parentProperty: roles.parent.slice(5),
+				partial: true,
+				retry,
+			});
+			const { content, frontmatter, errors } = projected;
 			if (
-				status === null ||
+				!errors.includes(statusProperty) &&
 				!config.columnsByProperty[property]?.some((column) =>
-					column.representedValues.some((value) => scalarId(value) === scalarId(status)),
+					column.representedValues.some((value) => value === frontmatter[statusProperty]),
 				)
 			)
-				throw new Error('creation-binding-unconfirmed');
-			document.set(statusName, status);
-			document.set('link', intent.context.expectedBaseUrl + '/browse/' + encodeURIComponent(issue.key));
-			// Creation never imports a template's reserved local-stage assignments.
-			const registry = getPropertyOwnership(plugin).state();
-			for (const reserved of Object.keys(registry.properties)) document.delete(reserved.slice(5));
-			const content = `---\n${document.toString()}---\n` + text.slice(match[0].length);
-			const properties = Object.keys(document.toJS() ?? {}).map((key) => 'note.' + key);
+				throw new Error('creation-status-unlisted');
+			const properties = Object.keys(frontmatter)
+				.map((key) => 'note.' + key)
+				.filter((key) => !getPropertyOwnership(plugin).state().properties[key]);
 			const file = await getPropertyOwnership(plugin).withSyncWrite(properties, async () => {
 				requestContext(intent.context.connectionId);
 				if (!(await verifySavedBoardOrigin(app, origin)) || !context.current())
@@ -215,10 +245,27 @@ export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardCo
 					config.jira.fields.status,
 					config.jira.fields.summary,
 				]);
+				if (!existing) await checkTemplate();
+				projected.check();
+				if (existing) {
+					await app.vault.process(existing, (bytes) => {
+						projected.check();
+						if (bytes !== text) throw new Error('note-key-or-roles-changed');
+						return content;
+					});
+					return existing;
+				}
 				return app.vault.create(path, content);
 			});
+			const stamp = file.stat.ctime;
+			if (
+				(await app.vault.read(file)) !== content ||
+				file.stat.ctime !== stamp ||
+				app.vault.getFileByPath(path) !== file
+			)
+				throw new Error('note-key-or-roles-changed');
 			files.set(intent.record.operationId, file);
-			return { path: file.path, ctime: file.stat.ctime };
+			return { path: file.path, ctime: stamp, errors };
 		},
 		bind: async (intent, issueKey, note) => {
 			const file = files.get(intent.record.operationId);
@@ -330,7 +377,7 @@ export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardCo
 			if (app.vault.getAbstractFileByPath(path)) return { kind: 'blocked', reason: 'creation-path-exists' };
 			try {
 				const summary = input.get('summary');
-				await renderTemplate(typeof summary === 'string' && summary.trim() ? summary : name);
+				await captureTemplate(typeof summary === 'string' && summary.trim() ? summary : name);
 				requestContext(scope.connectionId);
 			} catch (error) {
 				return {
@@ -415,6 +462,7 @@ export function boardJiraCreation(context: BoardJiraCreationContext): JiraCardCo
 				record.notePath.includes('/') ? folder : '',
 				record.notePath.split('/').pop()!,
 			);
+			if (record.noteCtime === undefined) await captureTemplate(issueKey);
 			return service.recover({ record, context: captured, metadata: [], values: new Map() }, issueKey);
 		},
 		openIssue: (scope, key) => {

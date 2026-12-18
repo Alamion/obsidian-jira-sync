@@ -110,6 +110,12 @@ Bad: a second search paginator, import queue, scheduler or account-selection swi
 - Preserve old optional schemas, account/path/ctime stamps and unknown recovery
   data. Only an explicit compatible write publishes a new settings snapshot.
 - Extend tests at the owner; do not add another fixture server/test runner.
+- The seven parent/child cases in `tests/e2e/fixtures/board/hierarchy/` feed
+  `tests/e2e/fixtures/board/generate.mjs`, `tests/e2e/setup-self-check.mjs`
+  and `tests/e2e/cdp-board.mjs`. Keep dataset and generated paths aligned.
+  For offline diagnostics reuse `tests/e2e/run-isolated.sh --check` to build
+  with the current scripts and styles; `bash tests/e2e/open-v2-preview.sh --prepare-only`
+  creates a disposable review vault without opening Obsidian.
 
 ## Host compatibility owners
 

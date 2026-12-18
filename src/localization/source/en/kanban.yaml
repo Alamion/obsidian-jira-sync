@@ -37,6 +37,8 @@ v2:
         recovery-help: This check will not create another Jira issue. It reads the original issue and finishes its local note and board binding.
         recovery-key: Original created issue key
         recovery-confirm: I verified this is the issue created by this operation, not an unrelated existing issue
+        retry-confirm: I verified this file and issue. Update the mapped fields in this file.
+        partial-fields: 'Issue {key} created. Check mappings for: {fields}. Then retry from this form.'
         recovery-required: Enter the original key and confirm its association with this creation.
         recover: Check and finish local binding
         jira-instead: Create in Jira…
@@ -181,8 +183,9 @@ v2:
         value-empty-string: Empty string
         no-targets: Define destination columns for this grouping in Board settings before moving a note.
     routing:
-        title: Jira status routing
-        help: View-local routing configuration. Saving these settings does not change notes or Jira; moves are validated separately.
+        title: Jira statuses · Advanced
+        automatic: Moves use the exact status names listed in each column. Only set up exceptions here.
+        help: Manual status bindings and transition rules take precedence for the selected connection in this view.
         connection: Jira connection
         unavailable: Unavailable connection
         search: Find a status or rule
@@ -205,7 +208,7 @@ v2:
         add-rule: Add rule
         empty-bindings: No saved status bindings match this search.
         empty-rules: No saved rules match this search.
-        column-shortcut: Edit transition rules for this column
+        column-shortcut: Advanced transition settings for this column
         sample: Reference Jira issue
         sample-help: Only already saved exact-note bindings can load metadata. Offers describe this issue, not permission for other issues.
         choose-note: Choose a bound note
@@ -217,6 +220,7 @@ v2:
             invalid-binding: Choose a local value and enter an explicit Jira status ID.
             duplicate-binding: This connection and local value already have a binding. Edit its existing ID instead.
             duplicate-membership: A local status value belongs to more than one column. Resolve the duplicate in Columns.
+            binding-in-use: A transition rule uses this status. Change or remove the rule first.
             invalid-rule: Choose an existing status column and specify a status or transition ID. Optional IDs cannot be blank.
             duplicate-rule: Only one rule is allowed for each connection, column and issue-type scope.
     jql-addition:
@@ -650,6 +654,7 @@ move-reasons:
     creation-initial-status-required: A reviewed project/type initial-status policy and matching column are required.
     creation-initial-status-mismatch: Jira created the issue in a different status. It was not transitioned or placed in the requested column.
     creation-binding-unconfirmed: The Jira issue exists, but local creation or binding is not fully confirmed. Do not repeat the POST.
+    creation-status-unlisted: Add the current Jira status to a board column, then retry. The note was not changed.
     creation-source-unsupported: This Base's filters do not allow adding cards here. If the source lists only existing files, new notes cannot appear in it. Choose a folder-based source in the Base filters to include new notes. No filters were changed.
     creation-folder-outside-source: The destination folder is outside this Base's source. Choose a compatible creation folder in Board settings, or explicitly change the Base filters. Nothing was created; the filters were not changed.
     creation-source-changed: The board, source, defaults or permissions changed. Reopen the creation form.

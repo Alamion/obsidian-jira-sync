@@ -40,12 +40,14 @@
 | -------------- | -------------------------------------------------------------------------------------------------------------- |
 | Commands       | `src/commands/*.ts` — 11 commands, each in `register*Command(plugin)`                                          |
 | API requests   | `src/api/base.ts` — `baseRequest(plugin, method, path)`                                                        |
-| Settings       | `src/settings/default.ts` — `JiraSettingsInterface`, persisted via `loadData/saveData`                         |
+| Settings       | `src/settings/default.ts` — `JiraSettingsInterface`; use the serialized `plugin.saveSettings(update)` queue |
 | Modals         | `src/modals/*.ts` — search, JQL, worklog, project/type/status selectors                                        |
 | Cache          | Scoped paths/file stamps in `JiraPlugin`; contracts and review status in `.opencode/skills/jira-sync/SKILL.md` |
 | i18n           | `src/localization/` — YAML sources → compiled JSON, auto-detect locale                                         |
-| Field mappings | JS arrow-function strings in `fieldMappingsStrings`, validated with `acorn`                                    |
-| View markers   | `` `jira-sync-section-*` ``, `` `jira-sync-line-*` ``, `` `jira-sync-inline-*` ``                              |
+| Field mappings | JS expressions or arrow functions in `fieldMappingsStrings`; see `.opencode/skills/jira-sync/references/mapping-authoring.md` |
+| Note markers   | `src/tools/sectionTools.ts` — section, line, inline-start and block-start; the last two use `jira-sync-end` |
+| Kanban         | `.opencode/skills/jira-sync/references/kanban-architecture.md` — moves, creation, refresh and binding |
+| Folder rules   | `.opencode/skills/jira-sync/references/automation.md` — scheduling, background refresh and JQL |
 
 ## Important patterns
 
@@ -70,7 +72,11 @@
 src/
 ├── main.ts              # lifecycle, cache, registration
 ├── api/                 # Jira REST API layer
+├── automation/          # scheduled folder rules
 ├── commands/            # user commands
+├── kanban/              # Bases view, settings, creation, moves and recovery
+├── sync/                # shared pull, related sources and JQL import
+├── styles/              # authored CSS; see src/styles/README.md
 ├── modals/              # UI dialogs
 ├── settings/            # settings tab + components
 ├── file_operations/     # note read/write
@@ -87,10 +93,8 @@ owner/caller and verification routing is in its `references/development.md`.
 
 The maintainer authorizes future verified `jira-sync` updates to the existing `dev` and
 `r-vision` vaults without asking again. Follow the standing deployment safeguards in
-`.opencode/skills/jira-sync/references/kanban.md`; this does not authorize live Jira
+`.opencode/skills/jira-sync/references/release.md#standing-working-vault-deployment-authorization`; this does not authorize live Jira
 testing, changes to notes/settings/other plugins, or publication.
 
 Keep source checkouts outside vault `.obsidian` storage; run `yarn check:vault-layout <vault>`
-before dev deployment. Source/runtime paths and startup evidence are in
-`.opencode/skills/jira-sync/references/kanban.md`; historical `../jira-sync` rollout scripts
-must not be replayed from the relocated workspace.
+before deployment to either vault.

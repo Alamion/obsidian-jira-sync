@@ -25,7 +25,7 @@ export function creationSourceProblem(sourceRevision: string, folder: string): s
 		: 'creation-folder-outside-source';
 }
 
-/** Preserve marker semantics, remove foreign identity/timers, and serialize scalar values as YAML. */
+/** Folder automation keeps the legacy sanitizing policy. Board templates are not duplicates. */
 export function localCardContent(
 	template: string,
 	title: string,
@@ -33,6 +33,7 @@ export function localCardContent(
 	titleProperty?: string | null,
 	grouping?: { property: string; value: Scalar },
 	markers: { description?: string } = {},
+	policy: 'board' | 'folder' | 'projection' = 'board',
 ): string {
 	if (!title.trim()) throw new Error('creation-title-required');
 	const identity = new Set([
@@ -50,16 +51,24 @@ export function localCardContent(
 		throw new Error('note-copy-unsupported');
 	let clean: string;
 	try {
-		clean = localNoteCopy(template, identityProperties, ['summary', 'description', 'comments']);
+		clean =
+			policy === 'folder'
+				? localNoteCopy(template, identityProperties, ['summary', 'description', 'comments'])
+				: template.replace(/^\uFEFF/, '');
 	} catch {
 		throw new Error('creation-template-unsupported');
 	}
-	const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(clean);
-	const document = parseDocument(match ? match[1] : '{}');
-	if (document.errors.length || !isMap(document.contents)) throw new Error('note-copy-unsupported');
-	const body = match ? clean.slice(match[0].length) : clean;
+	const match = /^---\r?\n([\s\S]*?)^---(?:\r?\n|$)/m.exec(clean);
+	const header = match?.index === 0 ? match : undefined;
+	if (!header && /^---(?:\r?\n|$)/.test(clean)) throw new Error('creation-template-unsupported');
+	const document = parseDocument(header?.[1].trim() ? header[1] : '{}');
+	if (document.errors.length || !isMap(document.contents)) throw new Error('creation-template-unsupported');
+	const body = header ? clean.slice(header[0].length) : clean;
 	if (titleProperty?.startsWith('note.')) document.set(noteProperty(titleProperty), title.trim());
 	if (grouping) document.set(noteProperty(grouping.property), grouping.value);
-	const rendered = updateJiraSyncContent(body, { ...markers, summary: title.trim() });
-	return `---\n${document.toString()}---\n\n${rendered}`;
+	const rendered =
+		policy === 'projection'
+			? body
+			: updateJiraSyncContent(body, { ...markers, summary: title.trim() }, policy === 'board');
+	return `---\n${document.toString()}---\n${policy === 'folder' ? '\n' : ''}${rendered}`;
 }

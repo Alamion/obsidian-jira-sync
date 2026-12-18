@@ -261,8 +261,9 @@ export async function runImportMatrix(h, { plugin, basePath, folder, view, open,
 		config.creation.templatePath = templatePath;
 	});
 	await start('MIMPORT-807');
-	await h.evaluate(`(()=>{const vault=app.vault,read=vault.read;let reads=0;vault.read=async function(file){
-		const content=await read.call(this,file);if(file.path===${JSON.stringify(templatePath)}&&++reads===2){
+	// Issue lookup skips the template, so the first read is the captured source.
+	await h.evaluate(`(()=>{const vault=app.vault,read=vault.read;vault.read=async function(file){
+		const content=await read.call(this,file);if(file.path===${JSON.stringify(templatePath)}){
 			vault.read=read;await vault.modify(file,content+'\\nTemplate edited during import.\\n');
 		}return content};return null})()`);
 	await h.click('[data-action="import-jira-card"]');
@@ -299,7 +300,7 @@ export async function runImportMatrix(h, { plugin, basePath, folder, view, open,
 				);
 				await command(key, kind);
 				await h.waitFor(
-					`[...document.querySelectorAll('.notice:not([data-import-old-notice])')].some(n=>n.textContent.includes(${JSON.stringify(kind === 'batch' ? 'Processed 0 issues successfully, 1 failed' : 'issue-busy')}))`,
+					`[...document.querySelectorAll('.notice:not([data-import-old-notice])')].some(n=>n.textContent.includes(${JSON.stringify(kind === 'batch' ? 'Processed 0 issues successfully, 1 failed' : 'Could not update the note. Check Jira access and field mappings.')}))`,
 					20000,
 				);
 				await h.evaluate('window.__importRace.release()');

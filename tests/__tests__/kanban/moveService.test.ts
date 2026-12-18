@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoveService } from '../../../src/kanban/moveService';
+import { indexStatusOffers, resolveStatusCandidates } from '../../../src/kanban/moves/statusRouting';
 import { PendingSyncStore } from '../../../src/kanban/pendingSyncStore';
 import { moveHarness, request } from './moveFixtures';
 import { NO_VALUE_ID, UNLISTED_ID } from '../../../src/kanban/boardConfig';
@@ -14,6 +15,49 @@ function setup() {
 }
 
 describe('scoped move orchestration', () => {
+	it.each([
+		[2, 50],
+		[25, 50],
+		[2, 100],
+		[25, 100],
+	])('indexes 50 actions once for %i columns with %i names', (n, size) => {
+		const scope = {
+			connectionId: 'a',
+			issueKey: 'EX-1',
+			generation: 1,
+			statusBindings: [],
+			localValue: { kind: 'no-value' as const },
+		};
+		let visits = 0;
+		const offers = Array.from({ length: 50 }, (_, i) => ({
+			...scope,
+			actionId: String(i),
+			actionName: 'Go',
+			destination: { id: String(i), name: `Stage ${i}` },
+			fields: {},
+			hasScreen: false,
+		}));
+		const index = indexStatusOffers(
+			scope,
+			new Proxy(offers, {
+				get(target, key, receiver) {
+					if (typeof key === 'string' && /^\d+$/.test(key)) visits++;
+					return Reflect.get(target, key, receiver);
+				},
+			}),
+		);
+		let count = 0;
+		for (let i = 0; i < n; i++) {
+			const representedValues = Array.from({ length: size / n }, (_, j) => `Stage ${i + j * n}`);
+			count += resolveStatusCandidates(
+				{ id: `c${i}`, label: 'Target', collapsed: false, representedValues },
+				scope,
+				index,
+				[],
+			).candidates.length;
+		}
+		expect([count, visits]).toEqual([50, 50]);
+	});
 	it('blocks unavailable mutation transports before preflight reads, journal writes or sends', async () => {
 		vi.mocked(canRequestScopedMutation).mockReturnValue(false);
 		try {

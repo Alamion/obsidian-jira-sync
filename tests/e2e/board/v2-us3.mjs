@@ -679,6 +679,143 @@ export async function run(h, context, scenario, server = false, scenarioName) {
 			'ordinary placement survives a physical host restart without note writes, remote calls or replay',
 			true,
 		);
+
+		await s.close();
+		await h.client.send('Emulation.setDeviceMetricsOverride', {
+			width: 1280,
+			height: 900,
+			deviceScaleFactor: 1,
+			mobile: false,
+		});
+		await workflow([{ ...offers[1], name: 'Начать' }]);
+		await s.control({
+			action: 'patch-issue',
+			contextPath: item.account.contextPath,
+			issueKey: item.key,
+			fields: { status: status(1) },
+		});
+		const autoPath = 'Automatic status.base';
+		config.viewId = 'automatic-status';
+		config.jira.statusBindings = [];
+		config.columnsByProperty['note.status'][1].label = 'В работе';
+		config.columnsByProperty['note.status'][1].representedValues = ['Review'];
+		document.views[0].jiraKanban = JSON.stringify(config);
+		document.views[0].name = 'Automatic status';
+		await h.evaluate(`(async()=>{
+			localStorage.setItem('language','en');
+			document.body.classList.remove('theme-light');document.body.classList.add('theme-dark');
+			await app.fileManager.processFrontMatter(app.vault.getFileByPath(${JSON.stringify(item.path)}),fm=>{fm.status='To Do'});
+			await app.vault.create(${JSON.stringify(autoPath)},${JSON.stringify(stringify(document))});
+			return null;
+		})()`);
+		await s.open(autoPath);
+		const autoOffset = (await h.ledger()).length;
+		const modal = '.jira-kanban-settings-v2';
+		await h.click(surface + ' [data-action="board-menu"]');
+		await h.waitFor(`(()=>{
+			const entry=[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Board settings');
+			if(!entry)return false;entry.dataset.autoSettings='true';return true;
+		})()`);
+		await h.click('[data-auto-settings]');
+		await h.waitFor(`document.querySelector('[data-section="routing"] > [aria-expanded="false"]')`);
+		await shot('auto-settings');
+		await h.click(modal + ' [data-section="columns"] > .jira-collapsible-header');
+		const column = modal + ' [data-column-id="finished"]';
+		await h.click(column + ' > .jira-collapsible-header');
+		const input = column + ' input[aria-label="New value"]';
+		await h.evaluate(`(()=>{
+			const el=document.querySelector(${JSON.stringify(input)});
+			el.value='In Progress';el.dispatchEvent(new Event('input',{bubbles:true}));
+			el.closest('.setting-item').querySelector('button').dataset.addAutoValue='true';
+		})()`);
+		await h.click('[data-add-auto-value]');
+		await h.click(modal + ' [data-action="apply-board-settings"]');
+		await h.waitFor(`!document.querySelector('${modal}')`, 15000);
+		const readAuto = async () => JSON.parse(parse(await h.readVault(autoPath)).views[0].jiraKanban);
+		assert.deepEqual((await readAuto()).columnsByProperty['note.status'][1].representedValues, [
+			'Review',
+			'In Progress',
+		]);
+		const inColumn = (id) =>
+			h.waitFor(
+				`document.querySelector(${JSON.stringify(card)})?.closest('[data-column-id]')?.dataset.columnId===${JSON.stringify(id)}`,
+				30000,
+			);
+		await inColumn('todo');
+		await workflow([
+			{ ...offers[1], name: 'Начать' },
+			{ ...offers[2], name: 'Проверить' },
+		]);
+		await refreshHints();
+		await menu();
+		await h.click('.jira-kanban-move [data-column-id="finished"] [data-action="select-target"]');
+		await h.waitFor(`document.querySelector('.jira-kanban-move')?.textContent.includes('Начать → In Progress')`);
+		await shot('auto-choice');
+		await cancel();
+		assert.equal(mutations((await h.ledger()).slice(autoOffset)).length, 0);
+		await workflow([{ ...offers[1], name: 'Начать' }]);
+		await refreshHints();
+		await h.waitFor(`${view}.v2.canLocalDrag(${JSON.stringify(item.path)})`);
+		await shot('auto-before');
+		await h.gesture(card, surface + ' [data-column-id="finished"] .jira-kanban-column-body', {
+			bodyDrag: true,
+			steps: 8,
+		});
+		await inColumn('finished');
+		await s.close();
+		await s.open(autoPath);
+		await inColumn('finished');
+		await shot('auto-reopened');
+		assert.equal((await s.remote(item)).fields.status.name, 'In Progress');
+		assert.equal((await s.local(item)).status, 'In Progress');
+		const savedAuto = await readAuto();
+		assert.deepEqual(savedAuto.jira.statusBindings, []);
+		assert.deepEqual(savedAuto.jira.routing, []);
+		await s.exactWrites(
+			autoOffset,
+			[s.expectedWrite(item, 'to-2')],
+			'column values alone route one physical drop to In Progress and survive reopen with no saved IDs',
+		);
+		await workflow(
+			Array.from({ length: 50 }, (_, i) => ({
+				...offers[0],
+				id: `load-${i}`,
+				to: { id: `${i + 10}`, name: `Stage ${i}` },
+			})),
+		);
+		for (const n of [2, 25])
+			for (const size of [50, 100]) {
+				await s.close();
+				const path = `Load ${n} ${size}.base`;
+				const load = structuredClone(savedAuto);
+				load.viewId = `load-${n}-${size}`;
+				load.cardPlacement = {};
+				load.columnsByProperty['note.status'] = Array.from({ length: n }, (_, i) => ({
+					id: `c${i}`,
+					label: `Stage ${i}`,
+					collapsed: false,
+					representedValues: Array.from({ length: size / n }, (_, j) => `Stage ${i + j * n}`),
+				}));
+				document.views[0].jiraKanban = JSON.stringify(load);
+				await h.evaluate(
+					`(async()=>{await app.vault.create(${JSON.stringify(path)},${JSON.stringify(stringify(document))});return null})()`,
+				);
+				await s.open(path, false, false);
+				await h.waitFor(
+					`${view}.v2.moveCoordinator.capture(app.vault.getFileByPath(${JSON.stringify(item.path)}))?.jira`,
+				);
+				const start = (await h.ledger()).length;
+				await refreshHints();
+				const requests = (await h.ledger()).slice(start);
+				assert.deepEqual(
+					requests.map((r) => [r.method, r.path.endsWith('/transitions')]),
+					[
+						['GET', false],
+						['GET', true],
+					],
+				);
+			}
+		h.check('50 actions: one issue and one workflow GET for 2/25 columns with 50/100 values', true);
 	} catch (error) {
 		await shot('v2-whole-card-failure');
 		const state = await h.evaluate(`(()=>{const s=${view}.v2;return {

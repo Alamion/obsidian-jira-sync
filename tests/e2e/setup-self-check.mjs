@@ -46,7 +46,7 @@ test('seeded fixtures are deterministic, complete and parseable without launchin
 			}
 		}
 		await compare();
-		assert.equal(manifest.datasets.spike.count, 7);
+		assert.equal(manifest.datasets.hierarchy.count, 7);
 		assert.equal(manifest.datasets.me.count, 120);
 		assert.equal(manifest.datasets['performance-flat'].count, 300);
 		assert.equal(manifest.datasets['performance-nested'].count, 300);

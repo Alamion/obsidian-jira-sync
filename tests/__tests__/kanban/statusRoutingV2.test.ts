@@ -52,7 +52,12 @@ const choice = (value = {}) => ({
 
 describe('pure aggregated V2 status routing', () => {
 	it('preserves missing-binding identity through permission projection and shares draft/move wording', () => {
-		const result = resolveStatusCandidates(column(), { ...context(), statusBindings: [] }, [offer()], []);
+		const result = resolveStatusCandidates(
+			{ ...column(), representedValues: [4] },
+			{ ...context(), statusBindings: [] },
+			[offer()],
+			[],
+		);
 		expect(statusRoutingPermission('finished', result)).toMatchObject({
 			state: 'blocked',
 			reason: 'unbound-target',
@@ -62,18 +67,18 @@ describe('pure aggregated V2 status routing', () => {
 		expect(moveReason('unbound-target')).not.toBe(moveReason('kanban-operation-failed'));
 	});
 	it.each(['absent', 'other-account'] as const)(
-		'distinguishes %s status bindings from missing Jira transitions',
+		'checks destination names when bindings are %s, never the action name',
 		(kind) => {
 			const ctx = context();
 			ctx.statusBindings =
 				kind === 'absent' ? [] : ctx.statusBindings.map((binding) => ({ ...binding, connectionId: 'b' }));
-			expect(resolveStatusCandidates(column(), ctx, [offer()], [])).toMatchObject({
+			expect(resolveStatusCandidates(column(), ctx, [{ ...offer(), actionName: 'Done' }], [])).toMatchObject({
 				state: 'blocked',
-				reason: 'unbound-target',
+				reason: 'transition-unavailable',
 			});
 			expect(resolveStatusCandidates(column(), ctx, [], [])).toMatchObject({
 				state: 'blocked',
-				reason: 'unbound-target',
+				reason: 'transition-unavailable',
 			});
 			expect(resolveStatusCandidates(column(), context(), [], [])).toMatchObject({
 				state: 'blocked',
@@ -163,7 +168,7 @@ describe('pure aggregated V2 status routing', () => {
 		expect(resolveStatusCandidates(column(), context(), [offer()], [])).toEqual({
 			state: 'allowed',
 			candidates: [
-				{ connectionId: 'a', statusId: '4', transitionId: 'finish', label: 'Status 4 — Action finish' },
+				{ connectionId: 'a', statusId: '4', transitionId: 'finish', label: 'Action finish → Status 4' },
 			],
 		});
 	});
@@ -182,19 +187,44 @@ describe('pure aggregated V2 status routing', () => {
 			candidates: [],
 		});
 	});
-	it('never grants candidates by a matching display name or a binding from another connection', () => {
+	it('matches exact destination names in this connection only, without storing inferred bindings', () => {
 		const ctx = context();
-		ctx.statusBindings = [{ connectionId: 'b', localValue: 'Done', statusId: '4' }];
+		ctx.statusBindings = [{ connectionId: 'b', localValue: 'Done', statusId: '99' }];
+		const done = { ...offer(), destination: { id: '4', name: 'Done' } };
+		expect(resolveStatusCandidates(column(), ctx, [done], [])).toMatchObject({
+			state: 'allowed',
+			candidates: [{ statusId: '4', transitionId: 'finish' }],
+		});
+		expect(resolveStatusCandidates(column(), ctx, [{ ...done, connectionId: 'b' }], []).state).toBe('blocked');
+		expect(ctx.statusBindings).toEqual([{ connectionId: 'b', localValue: 'Done', statusId: '99' }]);
+	});
+	it('recognizes a current status without offers but never overrides an explicit ID', () => {
+		const ctx = { ...context(), currentStatusId: '88', currentStatusName: 'Review' };
+		expect(resolveStatusCandidates(column(), ctx, [], []).state).toBe('blocked');
+		expect(resolveStatusCandidates(column(), { ...ctx, statusBindings: [] }, [], []).state).toBe('already-current');
+	});
+	it('selects one transition by exact name among several values without any bindings', () => {
+		const ctx = { ...context(), statusBindings: [] };
+		const review = { ...offer(), destination: { id: '3', name: 'Review' } };
+		expect(resolveStatusCandidates(column(), ctx, [review], []).state).toBe('allowed');
 		expect(
-			resolveStatusCandidates(column(), ctx, [{ ...offer(), destination: { id: '4', name: 'Done' } }], []).state,
+			resolveStatusCandidates(column(), ctx, [{ ...review, destination: { id: '3', name: 'review' } }], []).state,
 		).toBe('blocked');
 	});
-	it('uses only explicit bindings in a partially bound cross-connection column', () => {
+	it('combines exact names and explicit IDs but excludes IDs assigned elsewhere', () => {
 		const ctx = context();
 		ctx.statusBindings = ctx.statusBindings.slice(1);
-		const result = resolveStatusCandidates(column(), ctx, [offer('3', 'review'), offer()], []);
-		expect(result.state).toBe('allowed');
-		expect(result.candidates.map((candidate) => candidate.statusId)).toEqual(['4']);
+		const review = { ...offer('3', 'review'), destination: { id: '3', name: 'Review' } };
+		const result = resolveStatusCandidates(column(), ctx, [review, offer()], []);
+		expect(result.state).toBe('choice-required');
+		expect(result.candidates.map((candidate) => candidate.statusId).sort()).toEqual(['3', '4']);
+		ctx.statusBindings = [...ctx.statusBindings, { connectionId: 'a', localValue: 'Elsewhere', statusId: '3' }];
+		expect(resolveStatusCandidates(column(), ctx, [review], []).state).toBe('blocked');
+	});
+	it('blocks indistinguishable actions even when IDs differ', () => {
+		expect(
+			resolveStatusCandidates(column(), context(), [offer(), { ...offer(), actionId: 'other' }], []).reason,
+		).toBe('ambiguous-action');
 	});
 	it('does not select statuses outside represented membership even through a routing rule', () => {
 		expect(resolveStatusCandidates(column(), context(), [offer('9')], [rule({ statusId: '9' })]).state).toBe(

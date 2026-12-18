@@ -5,6 +5,7 @@ import { sameCard } from './kanbanRuntime';
 import { BoardDrag } from './boardDrag';
 import { canRequestScopedMutation } from '../api/nodeMutationTransport';
 import { resolveKanbanConnections } from '../tools/kanbanConnection';
+import { isLocalCard } from '../tools/cacheUtils';
 import { kanbanMappings } from '../tools/mapObsidianJiraFields';
 import { isSupportedMoveField } from './movePermissions';
 import { moveReason } from './moveMessages';
@@ -293,17 +294,19 @@ export function createJiraKanbanViewClass(
 				);
 				if (runtime) {
 					const resolved = resolveKanbanConnections(
-						this.data.data.map((entry) => ({
-							filePath: entry.file.path,
-							issueKey: snapshot.cards.get(entry.file.path)?.issueKey ?? '',
-							urls: ['self', 'link', 'openLink'].map((name) => {
-								try {
-									return entry.getValue(normalizeProperty('note.' + name))?.toString();
-								} catch {
-									return undefined;
-								}
-							}),
-						})),
+						this.data.data
+							.filter((entry) => !isLocalCard(runtime.plugin, entry.file))
+							.map((entry) => ({
+								filePath: entry.file.path,
+								issueKey: snapshot.cards.get(entry.file.path)?.issueKey ?? '',
+								urls: ['self', 'link', 'openLink'].map((name) => {
+									try {
+										return entry.getValue(normalizeProperty('note.' + name))?.toString();
+									} catch {
+										return undefined;
+									}
+								}),
+							})),
 						runtime.plugin.settings.connections,
 						parsed.config.connectionBindings,
 					);

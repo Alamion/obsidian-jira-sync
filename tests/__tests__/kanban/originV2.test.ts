@@ -235,11 +235,15 @@ describe('V2 raw origin and recovery boundaries', () => {
 		).toBeNull();
 		expect(x.h.ledger).toEqual([]);
 	});
-	it('never infers canonical Jira target IDs from legacy column names in V2', async () => {
+	it('never infers canonical Jira target IDs from the column label alone', async () => {
 		const x = await setup();
+		x.edit((config) => {
+			config.columnsByProperty['note.status'][1].representedValues = ['Closed'];
+		});
+		await x.save();
 		expect(await x.runtime.service.move(request(x.note.ref))).toMatchObject({
 			kind: 'blocked',
-			reason: 'unbound-target',
+			reason: 'transition-unavailable',
 		});
 		expect(x.h.ledger.every((row) => row.method === 'get')).toBe(true);
 		expect(x.runtime.store.pending()).toEqual([]);

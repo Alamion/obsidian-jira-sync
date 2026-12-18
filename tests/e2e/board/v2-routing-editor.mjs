@@ -79,7 +79,7 @@ export async function run(h, context) {
 		h.evaluate(
 			`(()=>{const el=document.querySelector(${JSON.stringify(editor + ' ' + selector)});if(!el)throw new Error('Missing routing control '+${JSON.stringify(selector)});el.value=${JSON.stringify(value)};el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));return null;})()`,
 		);
-	const open = async (locale = 'en') => {
+	const open = async (locale = 'en', collapsedShot) => {
 		await h.click(surface + ' [data-action="board-menu"]');
 		await h.waitFor(
 			`(()=>{const item=[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Board settings');if(!item)return false;item.dataset.openRoutingSettings='true';return true;})()`,
@@ -87,7 +87,13 @@ export async function run(h, context) {
 		await h.evaluate(`localStorage.setItem('language',${JSON.stringify(locale)})`);
 		await h.click('[data-open-routing-settings]');
 		await h.waitFor(`document.querySelector(${JSON.stringify(modal)})`);
-		await h.click(modal + ' [data-section="routing"] > .jira-collapsible-header');
+		const header = modal + ' [data-section="routing"] > .jira-collapsible-header';
+		await h.waitFor(`document.querySelector('${header}')?.getAttribute('aria-expanded')==='false'`);
+		if (collapsedShot) {
+			await h.evaluate(`document.querySelector('${header}').scrollIntoView({block:'center'})`);
+			await shot(collapsedShot);
+		}
+		await h.click(header);
 	};
 	const cancel = async () => {
 		await h.click(modal + ' [data-action="cancel-board-settings"]');
@@ -161,6 +167,13 @@ export async function run(h, context) {
 	);
 	await addRule({ type: hints.type, transition: hints.transition });
 	assert.equal(await count('[data-routing-rule]'), 2);
+	await expand('bindings');
+	await h.click(editor + ' [data-status-binding] .extra-setting-button');
+	assert.equal(await count('[data-status-binding]'), 1);
+	assert(
+		await h.evaluate(`document.querySelector('${editor}').textContent.includes('Change or remove the rule first')`),
+	);
+	await shot('routing-dependency');
 	await h.assertVaultUnchanged(path, original);
 	h.check(
 		'explicit GET-only reference metadata supplies canonical IDs; draft add rejects duplicates and permits exact-type precedence without persisting or inferring bindings',
@@ -261,18 +274,23 @@ export async function run(h, context) {
 	);
 	for (const [locale, theme, width, height] of [
 		['en', 'dark', 1440, 1000],
+		['ru', 'dark', 1440, 1000],
+		['en', 'light', 520, 800],
 		['ru', 'light', 520, 800],
 	]) {
-		await open(locale);
-		await change('[data-routing-account]', a.account.connectionId);
-		await expand('bindings');
-		await expand('rules');
 		await h.client.send('Emulation.setDeviceMetricsOverride', {
 			width,
 			height,
 			deviceScaleFactor: 1,
 			mobile: false,
 		});
+		await h.evaluate(
+			`document.body.classList.remove('theme-dark','theme-light');document.body.classList.add('theme-${theme}')`,
+		);
+		await open(locale, `routing-collapsed-${locale}-${theme}-${width}`);
+		await change('[data-routing-account]', a.account.connectionId);
+		await expand('bindings');
+		await expand('rules');
 		await h.evaluate(
 			`document.body.classList.remove('theme-dark','theme-light');document.body.classList.add('theme-${theme}');document.querySelector('[data-section="routing"]').scrollIntoView({block:'start'})`,
 		);
@@ -299,6 +317,21 @@ export async function run(h, context) {
 		await h.client.send('Emulation.clearDeviceMetricsOverride');
 		await h.evaluate(`document.body.classList.remove('theme-light');document.body.classList.add('theme-dark')`);
 	}
+	await open();
+	await change('[data-routing-account]', a.account.connectionId);
+	await expand('rules');
+	await h.click(editor + ' [data-action="remove-routing-rule"]');
+	await expand('bindings');
+	await h.click(editor + ' [data-status-binding] .extra-setting-button');
+	await h.click(modal + ' [data-action="apply-board-settings"]');
+	await h.waitFor(`!document.querySelector('${modal}')`, 20000);
+	const automatic = JSON.parse(parse(await h.readVault(path)).views[0].jiraKanban);
+	assert.deepEqual(automatic.jira.statusBindings, []);
+	assert.deepEqual(automatic.jira.routing, []);
+	h.check(
+		'dependent binding deletion is blocked until its rule is removed; Apply returns to automatic matching',
+		true,
+	);
 	const noColumns = structuredClone(base),
 		emptyConfig = structuredClone(config),
 		emptyPath = 'V2 routing no columns.base';

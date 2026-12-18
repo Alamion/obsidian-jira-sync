@@ -12,6 +12,9 @@ export async function run(h, { vaultPath }) {
 		folder = 'import-cards',
 		key = 'IMPORT-701';
 	const initial = await h.readSettings();
+	const timers =
+		'```timekeep\r\n{"entries":[]}\r\n```\r\n~~~simple-time-tracker\n`jira-sync-line-key`unchanged\n~~~\n';
+	const template = '---\nkey:\nparent: OLD-1\nself:\nlink:\nopenlink:\nformula: "{{keep}}"\n---\n' + timers;
 	await h.seedJiraFixture('/jira-a', key);
 	const legacy = JSON.parse(parse(await h.readVault('moves.base')).views[0].jiraKanban);
 	const config = {
@@ -26,7 +29,7 @@ export async function run(h, { vaultPath }) {
 		},
 		unlistedPolicy: 'column',
 		presentation: {},
-		creation: { folder, templatePath: '' },
+		creation: { folder, templatePath: 'Import board template.md' },
 		columnPresentation: {},
 		cardPlacement: {},
 		filters: legacy.filters,
@@ -60,6 +63,7 @@ export async function run(h, { vaultPath }) {
 		const p=${plugin};
 		await p.saveSettings(()=>({fetchIssue:{...p.settings.fetchIssue,filenameTemplate:'{summary} ({key})',fields:['*all']}}));
 		await app.vault.createFolder(${JSON.stringify(folder)});
+		await app.vault.create('Import board template.md',${JSON.stringify(template)});
 		await app.vault.create(${JSON.stringify(folder + '/Seed.md')},'---\\nsummary: Local seed\\nstatus: To Do\\n---\\n');
 		await app.vault.create(${JSON.stringify(basePath)},${JSON.stringify(stringify(base))});
 		await app.workspace.openLinkText(${JSON.stringify(basePath)},'',false);return null;
@@ -107,6 +111,13 @@ export async function run(h, { vaultPath }) {
 	await h.waitFor(`!!app.vault.getFileByPath(${JSON.stringify(path)})`, 20000);
 	await h.waitFor(`document.querySelector('.jira-kanban-create-modal')?.textContent.includes('Open note')`, 20000);
 	const bytes = await h.readVault(path);
+	const fm = parse(bytes.split('---')[1]);
+	assert.equal(fm.parent, '');
+	assert.equal(fm.formula, '{{keep}}');
+	assert.equal(fm.link, initial.connections[0].jiraUrl.replace(/\/$/, '') + '/browse/' + key);
+	assert.equal(fm.openlink, `[${key}](${fm.link})`);
+	assert(fm.self.includes('/jira-a/rest/api/'));
+	assert(bytes.includes(timers));
 	assert(bytes.includes(`key: ${key}`) && bytes.includes('status: To Do'));
 	const saved = JSON.parse(parse(await h.readVault(basePath)).views[0].jiraKanban);
 	assert.equal(saved.jira.connectionBindings.length, 1);
@@ -243,20 +254,19 @@ export async function run(h, { vaultPath }) {
 		await p.saveSettings(()=>({collapsedSections:{...p.settings.collapsedSections,fieldMappings:true}}));
 		app.setting.open();app.setting.openTabById('jira-sync');return null;
 	})()`);
-	await h.click('.reload-field-mappings-btn');
-	await h.waitFor(`!!document.querySelector('.modal-button-container button')`);
-	await h.click('.modal-button-container button:first-child');
-	await h.waitFor(`[...document.querySelectorAll('.field-name-input')].some(el=>el.value==='parent_key')`);
-	const parentMapping = await h.evaluate(`(()=>{
-		const input=[...document.querySelectorAll('.field-name-input')].find(el=>el.value==='parent_key');
-		const row=input.closest('.field-mapping-item');row.scrollIntoView({block:'center'});
-		return {from:row.querySelector('.from-jira-input').value,to:row.querySelector('.to-jira-input').value,jiraField:row.querySelector('.jira-field-name-input').value};
-	})()`);
-	assert(parentMapping.from.includes('parent'));
-	assert.equal(parentMapping.to, 'null');
-	assert.equal(parentMapping.jiraField, 'parent');
+	await h.click('[data-mapping="catalog"]');
+	await h.waitFor(`!!document.querySelector('.jira-mapping-catalog')`);
+	await change('[data-mapping="catalog-select"]', 'parent_key');
+	await change('[data-mapping="catalog-name"]', 'parent_key', 'input');
+	await h.click('[data-mapping="catalog-copy"]');
+	await h.waitFor(`!!document.querySelector('.jira-mapping-authoring')`);
 	await shot('004-parent-key-default-settings-en-dark');
-	assert.equal((await h.readSettings()).fieldMapping.fieldMappingsStrings.parent_key.jiraFieldName, 'parent');
+	await h.click('[data-mapping="save"]');
+	await h.waitFor(`!document.querySelector('.jira-mapping-authoring')`);
+	const parentMapping = (await h.readSettings()).fieldMapping.fieldMappingsStrings.parent_key;
+	assert.equal(parentMapping.jiraFieldName, 'parent');
+	assert(parentMapping.fromJira.includes('parent'));
+	assert(parentMapping.toJira.includes('null'));
 	await h.evaluate(`app.setting.close()`);
 	await h.reload(`!!${plugin}?.kanbanRuntime`);
 	assert(
@@ -267,9 +277,6 @@ export async function run(h, { vaultPath }) {
 			mapping.toJira('PARENT-2',version)===null);
 	})()`),
 	);
-	h.check(
-		'Load Defaults exposes and persists null-safe read-only parent_key through the existing mapping editor',
-		true,
-	);
+	h.check('catalog copy persists null-safe read-only parent_key through the current mapping editor', true);
 	await runImportMatrix(h, { plugin, basePath, folder, board, view, open, close, change, shot });
 }

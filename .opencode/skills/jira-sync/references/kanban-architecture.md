@@ -61,11 +61,17 @@ different intents: do not infer one from a visual column change.
   and existing local/Jira move services according to the actual intent.
 - `src/kanban/moves/statusRouting.ts` and permission/metadata owners determine
   offered Jira actions. A bound key or target column is not permission to POST.
+  Use the exact Jira destination names in column values by default. Explicit
+  connection-scoped status bindings and rules override automatic matching.
   Shared coordination, uncertainty journals and property ownership guard commits.
 - `src/kanban/creation/LocalCardModal.ts` owns the one Add dialog and retained
   local/import/create panels. `src/kanban/creation/JiraCardForm.ts` supplies the
   existing Jira form. `src/kanban/creation/boardIssueImport.ts` materializes an
   existing Jira issue; `src/kanban/creation/noteJiraBinding.ts` confirms its binding.
+- `src/kanban/creation/boardJiraCreation.ts` and board import share
+  `src/tools/mapObsidianJiraFields.ts:projectBoardNote`. Only creation after a
+  successful POST permits partial mapping results. Follow the [creation and
+  recovery contracts](kanban.md) before changing templates or retry behavior.
 - Reuse these adapters and native UI/style owners; do not make a parallel board,
   field mapper, importer, modal framework or issue queue.
 

@@ -102,10 +102,12 @@ Preparation alone does not authorize Git remote writes or publication.
 ## Verification
 
 Use Yarn 1.22.22 / Node 22+, existing test harnesses and isolated loopback fixtures.
+These are local smoke checks. `.github/workflows/check.yml` owns the full CI
+matrix, including scanner, delivery, version and dependency checks.
 
 ```bash
 check() { bash tests/e2e/run-isolated.sh --check "$@"; }
-check yarn test --maxWorkers=2
+check bash -ec 'yarn compile_locale_once; yarn test --maxWorkers=2'
 check yarn lint
 check yarn build
 check bash -e -c 'yarn compile_locale_once; yarn validate_locale_once'
@@ -114,7 +116,8 @@ check yarn audit
 git diff --check
 ```
 
-- Targeted tests and native suite owners: [development map](references/development.md).
+- Each `check` gets a fresh copy. Compile locales in the same invocation as tests.
+  Targeted tests and native suite owners: [development map](references/development.md).
 - `tests/__tests__/kanban/sourceLayout.test.ts` checks module reachability,
   deliberate dependency boundaries and retired paths. Keep TS non-emitting;
   only localization compiler/validator are authored `.js` under `src/`.
